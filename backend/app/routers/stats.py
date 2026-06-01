@@ -354,13 +354,20 @@ async def get_dashboard(db: AsyncSession = Depends(get_db)) -> dict:
     since_24h = now - timedelta(hours=24)
 
     # --- Sequential scalar queries (safe for AsyncSession) ---
-    events_today     = await db.scalar(select(func.count()).select_from(SecurityEvent).where(SecurityEvent.timestamp >= today_start)) or 0
-    events_last_hour = await db.scalar(select(func.count()).select_from(SecurityEvent).where(SecurityEvent.timestamp >= one_hour_ago)) or 0
-    open_alerts      = await db.scalar(select(func.count()).select_from(Alert).where(Alert.status == "open")) or 0
-    critical_alerts  = await db.scalar(select(func.count()).select_from(Alert).where(Alert.status == "open", Alert.severity == "critical")) or 0
-    high_alerts      = await db.scalar(select(func.count()).select_from(Alert).where(Alert.status == "open", Alert.severity == "high")) or 0
-    active_rules     = await db.scalar(select(func.count()).select_from(CorrelationRule).where(CorrelationRule.enabled.is_(True))) or 0
-    threats_detected = await db.scalar(select(func.count()).select_from(ThreatIndicator)) or 0
+    async def _count(stmt):
+        try:
+            return await db.scalar(stmt) or 0
+        except Exception:
+            await db.rollback()
+            return 0
+
+    events_today     = await _count(select(func.count()).select_from(SecurityEvent).where(SecurityEvent.timestamp >= today_start))
+    events_last_hour = await _count(select(func.count()).select_from(SecurityEvent).where(SecurityEvent.timestamp >= one_hour_ago))
+    open_alerts      = await _count(select(func.count()).select_from(Alert).where(Alert.status == "open"))
+    critical_alerts  = await _count(select(func.count()).select_from(Alert).where(Alert.status == "open", Alert.severity == "critical"))
+    high_alerts      = await _count(select(func.count()).select_from(Alert).where(Alert.status == "open", Alert.severity == "high"))
+    active_rules     = await _count(select(func.count()).select_from(CorrelationRule).where(CorrelationRule.enabled.is_(True)))
+    threats_detected = await _count(select(func.count()).select_from(ThreatIndicator))
 
     overview = {
         "total_events_today": events_today,
