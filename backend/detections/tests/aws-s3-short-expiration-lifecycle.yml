@@ -1,0 +1,11 @@
+rule: aws-s3-short-expiration-lifecycle
+cases:
+  - name: real Stratus one-day expiry on the CloudTrail bucket fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-lifecycle-rule.json
+  - name: a 90-day retention rule stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-lifecycle-rule.json
+        patch: {requestParameters.LifecycleConfiguration.Rule.Expiration.Days: 90}

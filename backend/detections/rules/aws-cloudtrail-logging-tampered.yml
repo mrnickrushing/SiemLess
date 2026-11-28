@@ -1,6 +1,11 @@
 id: aws-cloudtrail-logging-tampered
 name: AWS CloudTrail Logging Disabled or Modified
-description: A trail was stopped, deleted or had its event selectors changed — a common step before malicious activity.
+description: >
+  A trail was stopped, deleted or updated, or its event selectors were narrowed
+  so management events (or writes) are no longer logged — a common step before
+  malicious activity. Event-selector changes that keep full management-event
+  logging (for example restoring it) are not flagged; that false positive was
+  found replaying Stratus Red Team's own clean-up.
 severity: critical
 category: cloud
 mitre:
@@ -12,8 +17,17 @@ condition:
   filters:
     - {field: log_type, op: equals, value: cloudtrail}
     - {field: parsed_fields.eventSource, op: equals, value: cloudtrail.amazonaws.com}
-    - {field: parsed_fields.eventName, op: in, value: [StopLogging, DeleteTrail, UpdateTrail, PutEventSelectors]}
     - {field: parsed_fields.errorCode, op: exists, value: false}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.eventName, op: in, value: [StopLogging, DeleteTrail, UpdateTrail]}
+        - operator: AND
+          filters:
+            - {field: parsed_fields.eventName, op: equals, value: PutEventSelectors}
+            - operator: OR
+              filters:
+                - {field: parsed_fields.requestParameters.eventSelectors.includeManagementEvents, op: equals, value: false}
+                - {field: parsed_fields.requestParameters.eventSelectors.readWriteType, op: in, value: [ReadOnly]}
 threshold: 1
 time_window: 3600
 alert:

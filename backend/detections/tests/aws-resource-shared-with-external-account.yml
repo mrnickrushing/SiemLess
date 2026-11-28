@@ -1,0 +1,22 @@
+rule: aws-resource-shared-with-external-account
+cases:
+  - name: real Stratus AMI share fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.ec2-share-ami.json
+  - name: real Stratus EBS snapshot share fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.ec2-share-ebs-snapshot.json
+  - name: real Stratus RDS snapshot share fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.rds-share-snapshot.json
+  - name: real Stratus clean-up removing the snapshot share stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-ebs-snapshot-share.json
+  - name: real Stratus clean-up removing the RDS share stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-rds-snapshot-share.json

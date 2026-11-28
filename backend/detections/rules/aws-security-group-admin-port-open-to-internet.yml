@@ -1,0 +1,31 @@
+id: aws-security-group-admin-port-open-to-internet
+name: AWS Security Group Opens SSH or RDP to the Internet
+description: A security group ingress rule allows 22/tcp, 3389/tcp or all traffic from 0.0.0.0/0 or ::/0.
+severity: high
+category: cloud
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1686.001]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventName, op: equals, value: AuthorizeSecurityGroupIngress}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.requestParameters.cidrIp, op: equals, value: 0.0.0.0/0}
+        - {field: parsed_fields.requestParameters.ipPermissions.items.ipRanges.items.cidrIp, op: equals, value: 0.0.0.0/0}
+        - {field: parsed_fields.requestParameters.ipPermissions.items.ipv6Ranges.items.cidrIpv6, op: equals, value: "::/0"}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.requestParameters.fromPort, op: in, value: [22, 3389, 0, -1]}
+        - {field: parsed_fields.requestParameters.ipPermissions.items.fromPort, op: in, value: [22, 3389, 0, -1]}
+        - {field: parsed_fields.requestParameters.ipPermissions.items.ipProtocol, op: equals, value: "-1"}
+threshold: 1
+time_window: 3600
+alert:
+  title: SSH/RDP opened to the internet by {group}
+  description: "{group} opened an administrative port to the whole internet from {source_ip}."
+tags: [aws, ec2, network, exposure]

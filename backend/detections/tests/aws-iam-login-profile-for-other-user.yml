@@ -1,0 +1,13 @@
+rule: aws-iam-login-profile-for-other-user
+cases:
+  - name: real Stratus login profile for another user fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-create-user-login-profile.json
+        record: {eventName: CreateLoginProfile}
+  - name: a user creating their own console password stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-create-user-login-profile.json
+        record: {eventName: CreateLoginProfile}
+        patch: {requestParameters.userName: bert-jan}

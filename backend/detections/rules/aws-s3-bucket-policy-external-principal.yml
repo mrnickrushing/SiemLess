@@ -1,0 +1,33 @@
+id: aws-s3-bucket-policy-external-principal
+name: AWS S3 Bucket Policy Grants Another Account or Everyone
+description: >
+  A bucket policy names an AWS principal outside the bucket's own account, or
+  "*". Policies that only grant AWS services (CloudTrail, ELB…) don't match.
+  Limitation: a statement naming both the own account and a foreign one is not
+  flagged.
+severity: high
+category: cloud
+mitre:
+  tactic: Exfiltration
+  techniques: [T1537]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventName, op: equals, value: PutBucketPolicy}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.requestParameters.bucketPolicy.Statement.Principal, op: equals, value: "*"}
+        - {field: parsed_fields.requestParameters.bucketPolicy.Statement.Principal.AWS, op: equals, value: "*"}
+        - operator: AND
+          filters:
+            - {field: parsed_fields.requestParameters.bucketPolicy.Statement.Principal.AWS, op: exists}
+            - {field: parsed_fields.requestParameters.bucketPolicy.Statement.Principal.AWS, op: contains, value_field: parsed_fields.recipientAccountId, negate: true}
+threshold: 1
+time_window: 3600
+alert:
+  title: Bucket policy grants outside access, set by {group}
+  description: "{group} attached a bucket policy granting another account or everyone access."
+tags: [aws, s3, exfiltration]

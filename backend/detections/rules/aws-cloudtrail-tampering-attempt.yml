@@ -1,0 +1,28 @@
+id: aws-cloudtrail-tampering-attempt
+name: AWS CloudTrail Tampering Attempt Failed
+description: >
+  A call to stop, delete or reconfigure a CloudTrail trail that AWS rejected
+  (AccessDenied, TrailNotFound…). A failed attempt is still an attempt to
+  blind the defenders — real Stratus Red Team detonations produced exactly
+  this when the target trail had already gone.
+severity: high
+category: cloud
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1685.002]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: cloudtrail.amazonaws.com}
+    - {field: parsed_fields.eventName, op: in, value: [StopLogging, DeleteTrail, UpdateTrail, PutEventSelectors, PutInsightSelectors]}
+    - {field: parsed_fields.errorCode, op: exists}
+threshold: 1
+time_window: 3600
+alert:
+  title: Failed CloudTrail tampering by {group}
+  description: "{group} tried to stop or change CloudTrail logging from {source_ip} and AWS refused. Find out why they tried."
+tags: [aws, cloudtrail, defense-evasion]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.defense-evasion.cloudtrail-stop/

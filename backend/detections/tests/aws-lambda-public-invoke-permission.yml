@@ -1,0 +1,15 @@
+rule: aws-lambda-public-invoke-permission
+cases:
+  - name: real Stratus principal "*" invoke permission fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.persistence.lambda-backdoor-function.json
+  - name: S3 event notification permission stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.persistence.lambda-backdoor-function.json
+        patch: {requestParameters.principal: s3.amazonaws.com}
+  - name: real Stratus clean-up RemovePermission stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-lambda-permission.json

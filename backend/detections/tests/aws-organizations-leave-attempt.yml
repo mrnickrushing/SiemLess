@@ -1,0 +1,13 @@
+rule: aws-organizations-leave-attempt
+cases:
+  - name: real Stratus LeaveOrganization (denied by SCP) fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.organizations-leave.json
+        record: {eventName: LeaveOrganization}
+  - name: describing the organization stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.organizations-leave.json
+        record: {eventName: LeaveOrganization}
+        patch: {eventName: DescribeOrganization, errorCode: null}
