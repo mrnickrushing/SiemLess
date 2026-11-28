@@ -1,0 +1,21 @@
+rule: entra-single-factor-admin-signin
+cases:
+  - name: single-factor Azure portal sign-in fires (Graph format)
+    expect: alert
+    events:
+      - sample: entra/signin_graph.json
+        patch: {authenticationRequirement: singleFactorAuthentication}
+  - name: MFA Azure portal sign-in stays quiet
+    expect: no_alert
+    events:
+      - sample: entra/signin_graph.json
+  - name: single-factor sign-in to Outlook stays quiet
+    expect: no_alert
+    events:
+      - sample: entra/signin_graph.json
+        patch: {authenticationRequirement: singleFactorAuthentication, appDisplayName: Office 365 Exchange Online}
+  - name: failed single-factor sign-in stays quiet
+    expect: no_alert
+    events:
+      - sample: entra/signin_graph.json
+        patch: {authenticationRequirement: singleFactorAuthentication, status.errorCode: 50126}

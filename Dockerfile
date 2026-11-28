@@ -21,6 +21,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app/ ./app/
 COPY backend/alembic/ ./alembic/
 COPY backend/alembic.ini .
+# Detection-as-code library (rules, test cases, sample logs) synced into the DB at startup
+COPY backend/detections/ ./detections/
 
 # React build output served by FastAPI
 COPY --from=frontend-build /frontend/dist ./static

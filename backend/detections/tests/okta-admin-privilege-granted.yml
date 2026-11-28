@@ -1,0 +1,11 @@
+rule: okta-admin-privilege-granted
+cases:
+  - name: user privilege grant fires
+    expect: alert
+    events:
+      - sample: okta/privilege_grant.json
+  - name: privilege revoke stays quiet
+    expect: no_alert
+    events:
+      - sample: okta/privilege_grant.json
+        patch: {eventType: user.account.privilege.revoke}

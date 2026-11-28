@@ -19,6 +19,7 @@ from app.config import settings
 from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_searches, search, stats, threat_intel
 from app.routers import watchlists
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
+from app.routers import agent, detections
 from app.services.correlation import correlation_engine
 from app.services.syslog_server import syslog_server
 from app.services.kafka_consumer import kafka_consumer_service
@@ -65,6 +66,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("Alembic: %s", (_out + _err).decode().strip() or "up to date")
     except Exception as _exc:
         logger.warning("Could not run alembic upgrade: %s", _exc)
+
+    # Sync the YAML detection library (backend/detections/rules) into the DB
+    if settings.DETECTIONS_SYNC_ON_STARTUP:
+        try:
+            from app.database import AsyncSessionLocal
+            from app.services.correlation import seed_default_rules
+            async with AsyncSessionLocal() as _db:
+                await seed_default_rules(_db, overwrite=settings.DETECTIONS_SYNC_OVERWRITE)
+        except Exception as exc:
+            logger.warning("Detection library sync failed: %s", exc)
 
     # Start correlation engine window-counter cleanup task
     if settings.CORRELATION_ENABLED:
@@ -159,6 +170,44 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------------------------
+# Agent audit trail: every request authenticated with an agent-scoped token is
+# recorded server-side (including requests the scope check refused), so the
+# log does not depend on the agent or the MCP server reporting honestly.
+# ---------------------------------------------------------------------------
+
+@app.middleware("http")
+async def agent_audit_middleware(request: Request, call_next):
+    import time
+
+    started = time.perf_counter()
+    response = await call_next(request)
+    principal = getattr(request.state, "principal", None)
+    if principal is not None and principal.scope == "agent":
+        try:
+            from app.database import AsyncSessionLocal
+            from app.models.agent import AgentAuditLog
+
+            async with AsyncSessionLocal() as db:
+                db.add(AgentAuditLog(
+                    agent=principal.username[:255],
+                    token_id=principal.token_id,
+                    tool=(request.headers.get("x-agent-tool") or "")[:100] or None,
+                    session_id=(request.headers.get("x-agent-session") or "")[:100] or None,
+                    method=request.method,
+                    path=request.url.path[:500],
+                    query=str(request.url.query)[:4000] or None,
+                    status_code=response.status_code,
+                    allowed=not getattr(request.state, "scope_denied", False),
+                    duration_ms=round((time.perf_counter() - started) * 1000, 1),
+                    client_ip=request.client.host if request.client else None,
+                ))
+                await db.commit()
+        except Exception as exc:  # never fail the request because auditing failed
+            logger.error("Agent audit write failed: %s", exc)
+    return response
+
+
+# ---------------------------------------------------------------------------
 # API routers  (all prefixed under /api)
 # ---------------------------------------------------------------------------
 
@@ -186,6 +235,9 @@ app.include_router(network_scanner.router, prefix=_API_PREFIX)
 app.include_router(admin.router, prefix=_API_PREFIX)
 app.include_router(integrations.router, prefix=_API_PREFIX)
 app.include_router(threat_feeds.router, prefix=_API_PREFIX)
+app.include_router(detections.router, prefix=_API_PREFIX)
+app.include_router(detections.attack_router, prefix=_API_PREFIX)
+app.include_router(agent.router, prefix=_API_PREFIX)
 
 # ---------------------------------------------------------------------------
 # Health check

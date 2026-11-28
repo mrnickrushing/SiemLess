@@ -1,20 +1,43 @@
 """Create threat_indicators table
 
-Revision ID: 0017
-Revises: 0016
+Revision ID: 0018
+Revises: 0017
 Create Date: 2026-06-01
+
+This file was originally committed as a second revision "0017", which gave
+Alembic two heads with the same id. It is now 0018. Because a database may
+already have been stamped "0017" after applying *either* of the two files,
+this revision is idempotent: it creates threat_indicators only if missing,
+and re-runs the network scanner migration if those tables are missing.
 """
+import importlib.util
+import os
+
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import UUID, JSON
 
-revision = '0017'
-down_revision = '0016'
+revision = '0018'
+down_revision = '0017'
 branch_labels = None
 depends_on = None
 
 
+def _ensure_network_scanner_tables() -> None:
+    inspector = sa.inspect(op.get_bind())
+    if inspector.has_table('network_scans'):
+        return
+    path = os.path.join(os.path.dirname(__file__), '0017_network_scanner.py')
+    spec = importlib.util.spec_from_file_location('_mig_0017_network_scanner', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    module.upgrade()
+
+
 def upgrade() -> None:
+    _ensure_network_scanner_tables()
+    if sa.inspect(op.get_bind()).has_table('threat_indicators'):
+        return
     op.create_table(
         'threat_indicators',
         sa.Column('id', UUID(as_uuid=True), primary_key=True),

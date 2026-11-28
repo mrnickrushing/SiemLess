@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,9 +20,19 @@ from app.schemas.rule import (
     CorrelationRuleRead,
     CorrelationRuleUpdate,
 )
+from app.deps import get_current_user
 from app.services.correlation import correlation_engine
 
-router = APIRouter(prefix="/rules", tags=["rules"])
+router = APIRouter(prefix="/rules", tags=["rules"], dependencies=[Depends(get_current_user)])
+
+
+def _sync_primary_technique(rule: CorrelationRule) -> None:
+    """Keep mitre_technique (primary, copied to alerts) and mitre_techniques consistent."""
+    techs = [t for t in (rule.mitre_techniques or []) if t]
+    if rule.mitre_technique and rule.mitre_technique not in techs:
+        techs.insert(0, rule.mitre_technique)
+    rule.mitre_techniques = techs or None
+    rule.mitre_technique = techs[0] if techs else None
 logger = logging.getLogger(__name__)
 
 
@@ -75,7 +86,8 @@ async def create_rule(
             detail=f"Rule with name '{rule_data.name}' already exists",
         )
 
-    rule = CorrelationRule(id=uuid.uuid4(), **rule_data.model_dump())
+    rule = CorrelationRule(id=uuid.uuid4(), source="custom", **rule_data.model_dump())
+    _sync_primary_technique(rule)
     db.add(rule)
     await db.commit()
     await db.refresh(rule)
@@ -123,6 +135,9 @@ async def update_rule(
 
     for field, value in update_dict.items():
         setattr(rule, field, value)
+    if "mitre_techniques" in update_dict and "mitre_technique" not in update_dict:
+        rule.mitre_technique = None  # primary follows the new list
+    _sync_primary_technique(rule)
 
     rule.updated_at = datetime.now(timezone.utc)
     db.add(rule)
@@ -236,4 +251,79 @@ async def test_rule(
         "group_by": group_by,
         "groups": would_trigger,
         "alert_would_fire": any(g["would_alert"] for g in would_trigger.values()),
+    }
+
+
+@router.get(
+    "/{rule_id}/sigma",
+    response_class=PlainTextResponse,
+    summary="Export a rule as Sigma YAML",
+)
+async def export_rule_sigma(rule_id: UUID, db: AsyncSession = Depends(get_db)) -> PlainTextResponse:
+    """Threshold / distinct-count rules export as a base rule plus a Sigma correlation rule."""
+    from app.services.sigma import SigmaConversionError, rule_to_sigma
+
+    rule = (await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))).scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
+    try:
+        text, warnings = rule_to_sigma(rule)
+    except SigmaConversionError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    headers = {"Content-Disposition": f'attachment; filename="{rule.rule_uid or rule.id}.yml"'}
+    if warnings:
+        headers["X-Sigma-Warnings"] = " | ".join(warnings)[:1000]
+    return PlainTextResponse(text, media_type="application/yaml", headers=headers)
+
+
+@router.get(
+    "/{rule_id}/yaml",
+    response_class=PlainTextResponse,
+    summary="Export a rule in SiemLess detection-as-code YAML",
+)
+async def export_rule_yaml(rule_id: UUID, db: AsyncSession = Depends(get_db)) -> PlainTextResponse:
+    """The format used by backend/detections/rules — commit it to add the rule to the tested library."""
+    import yaml
+
+    from app.services.detection.library import rule_to_spec_dict
+
+    rule = (await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))).scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
+    text = yaml.safe_dump(rule_to_spec_dict(rule), sort_keys=False, allow_unicode=True, width=120)
+    return PlainTextResponse(text, media_type="application/yaml", headers={
+        "Content-Disposition": f'attachment; filename="{rule.rule_uid or rule.id}.yml"'})
+
+
+@router.post("/{rule_id}/run-tests", summary="Run harness test cases against a rule")
+async def run_rule_tests(
+    rule_id: UUID,
+    body: dict = Body(..., examples=[{"cases": [{"name": "fires", "expect": "alert", "events": [
+        {"raw": "Jan 15 12:00:00 host sshd[1]: Failed password for root from 203.0.113.9 port 22 ssh2",
+         "repeat": 5}]}]}]),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """
+    Replay sample logs through the parser and this rule without storing
+    anything. Uses the same case format as backend/detections/tests. When no
+    cases are given, the rule's library suite is run (built-in rules only).
+    """
+    from app.services.detection.harness import run_suite
+    from app.services.detection.library import load_test_suites
+
+    rule = (await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))).scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
+    cases = body.get("cases")
+    if not cases and rule.rule_uid:
+        cases = (load_test_suites().get(rule.rule_uid) or {}).get("cases")
+    if not cases:
+        raise HTTPException(status_code=400, detail="No test cases given and the rule has no library suite")
+    if len(cases) > 50 or sum(int(e.get("repeat", 1)) for c in cases for e in c.get("events", [])) > 5000:
+        raise HTTPException(status_code=400, detail="Too many cases or events (max 50 cases / 5000 events)")
+    results = run_suite(rule, {"cases": cases})
+    return {
+        "rule_id": str(rule.id),
+        "passed": all(r.passed for r in results),
+        "results": [r.as_dict() for r in results],
     }

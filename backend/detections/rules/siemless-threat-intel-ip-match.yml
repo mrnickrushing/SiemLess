@@ -1,0 +1,19 @@
+id: siemless-threat-intel-ip-match
+name: Traffic to Known Malicious IP
+description: Network traffic involving an IP that matched a threat intelligence indicator at ingest time.
+severity: critical
+category: threat
+mitre:
+  tactic: Command and Control
+  techniques: [T1071]
+condition:
+  operator: AND
+  group_by: source_ip
+  filters:
+    - {field: tags, op: equals, value: threat-match}
+threshold: 1
+time_window: 86400
+alert:
+  title: Malware C2 Traffic Detected from {group}
+  description: Network traffic involving a known malicious indicator was detected {count} times from {group} in the last {window} seconds.
+tags: [threat-intel, c2, malware]

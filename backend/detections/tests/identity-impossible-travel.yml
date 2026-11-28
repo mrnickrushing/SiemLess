@@ -1,0 +1,58 @@
+rule: identity-impossible-travel
+cases:
+  - name: New York then Amsterdam 30 minutes later fires (Okta)
+    expect: alert
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 1800
+        patch:
+          client.ipAddress: 192.0.2.66
+          client.geographicalContext: {city: Amsterdam, country: Netherlands, geolocation: {lat: 52.3676, lon: 4.9041}}
+  - name: Okta then Entra ID for the same identity fires across sources
+    expect: alert
+    events:
+      - sample: entra/signin_graph.json
+        at: 0
+        patch: {userPrincipalName: jane.doe@example.com}
+      - sample: okta/session_start.json
+        at: 3600
+  - name: New York then Amsterdam ten hours later is plausible
+    expect: no_alert
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 36000
+        patch:
+          client.geographicalContext: {city: Amsterdam, country: Netherlands, geolocation: {lat: 52.3676, lon: 4.9041}}
+  - name: New York then Philadelphia (130 km) is under the distance floor
+    expect: no_alert
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 300
+        patch:
+          client.geographicalContext: {city: Philadelphia, country: United States, geolocation: {lat: 39.9526, lon: -75.1652}}
+  - name: different users in different cities stay quiet
+    expect: no_alert
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 600
+        patch:
+          actor.alternateId: someone.else@example.com
+          client.geographicalContext: {city: Amsterdam, country: Netherlands, geolocation: {lat: 52.3676, lon: 4.9041}}
+  - name: failed sign-in from far away does not count
+    expect: no_alert
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 600
+        patch:
+          outcome.result: FAILURE
+          client.geographicalContext: {city: Amsterdam, country: Netherlands, geolocation: {lat: 52.3676, lon: 4.9041}}

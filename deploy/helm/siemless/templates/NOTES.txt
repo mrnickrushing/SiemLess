@@ -1,0 +1,30 @@
+SiemLess {{ .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+1. Open the UI / API:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}/
+{{- end }}
+{{- else if .Values.nodePort.enabled }}
+   http://<node-ip>:{{ .Values.nodePort.http }}/   (kind: http://localhost:8080/ via extraPortMappings)
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "siemless.fullname" . }} 8000:{{ .Values.service.port }}
+   then open http://localhost:8000/   (API docs: /api/docs)
+{{- end }}
+
+2. Log in as "{{ .Values.config.adminUsername }}". The admin password is stored in the Secret:
+{{- if .Values.secrets.existingSecret }}
+   kubectl -n {{ .Release.Namespace }} get secret {{ .Values.secrets.existingSecret }} -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d; echo
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} get secret {{ include "siemless.fullname" . }} -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d; echo
+{{- end }}
+
+3. Send syslog to {{ include "siemless.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.config.syslog.port }} (UDP/TCP)
+{{- if .Values.nodePort.enabled }} or <node-ip>:{{ .Values.nodePort.syslog }}{{ end }}.
+
+{{- if gt (int .Values.replicaCount) 1 }}
+
+WARNING: replicaCount={{ .Values.replicaCount }}. The correlation engine keeps its
+threshold windows in process memory, so detections will be unreliable with
+more than one replica.
+{{- end }}

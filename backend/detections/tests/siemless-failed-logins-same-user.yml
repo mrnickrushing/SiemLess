@@ -1,0 +1,27 @@
+rule: siemless-failed-logins-same-user
+cases:
+  - name: three Windows logon failures for one account fires
+    expect: alert
+    events:
+      - raw: "<134>Jan 15 12:00:00 dc01 Security: Security Event ID 4625: Logon Failure Logon Type: 3 Account Name: svc-backup Source Network Address: 10.1.2.3"
+        repeat: 3
+        every: 30
+  - name: failures across SSH and AWS console for the same user name fire
+    expect: alert
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[1]: Failed password for mary.major from 203.0.113.42 port 22 ssh2"
+        repeat: 2
+      - sample: aws/console_login.json
+        patch:
+          responseElements.ConsoleLogin: Failure
+          errorMessage: Failed authentication
+  - name: two failures stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[1]: Failed password for alice from 203.0.113.42 port 22 ssh2"
+        repeat: 2
+  - name: failures for different users stay quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[1]: Failed password for user{i} from 203.0.113.42 port 22 ssh2"
+        repeat: 5

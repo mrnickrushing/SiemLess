@@ -1,60 +1,68 @@
-"""Tests for the login brute-force rate limiter in the auth router."""
+"""Tests for the login brute-force limiter in the auth router."""
 import time
-import pytest
 
+import pytest
 from fastapi import HTTPException
 
-from app.routers.auth import _check_and_record_failure, _failed_attempts
+from app.routers.auth import (
+    _LOGIN_FAILURE_WINDOW,
+    _LOGIN_LOCKOUT_DURATION,
+    _LOGIN_MAX_FAILURES,
+    _check_rate_limit,
+    _clear_rate_limit,
+    _failed_attempts,
+    _lockout_until,
+    _record_failure,
+)
 
 
-class TestBruteForceProtection:
-    def setup_method(self):
-        _failed_attempts.clear()
+@pytest.fixture(autouse=True)
+def _reset_state():
+    _failed_attempts.clear()
+    _lockout_until.clear()
+    yield
+    _failed_attempts.clear()
+    _lockout_until.clear()
 
-    def test_first_failure_allowed(self):
-        _check_and_record_failure("alice")  # should not raise
 
-    def test_nine_failures_allowed(self):
-        now = time.monotonic()
-        _failed_attempts["bob"] = [now] * 9
-        _check_and_record_failure("bob")  # 10th attempt — still within limit
+def test_first_attempt_allowed():
+    _check_rate_limit("alice", "10.0.0.1")  # should not raise
 
-    def test_ten_failures_raises_429(self):
-        now = time.monotonic()
-        _failed_attempts["carol"] = [now] * 10
-        with pytest.raises(HTTPException) as exc_info:
-            _check_and_record_failure("carol")
-        assert exc_info.value.status_code == 429
 
-    def test_retry_after_header_present(self):
-        now = time.monotonic()
-        _failed_attempts["dave"] = [now] * 10
-        with pytest.raises(HTTPException) as exc_info:
-            _check_and_record_failure("dave")
-        assert "Retry-After" in exc_info.value.headers
+def test_below_threshold_allowed():
+    for _ in range(_LOGIN_MAX_FAILURES - 1):
+        _record_failure("bob")
+    _check_rate_limit("bob", "10.0.0.1")
 
-    def test_old_failures_are_evicted(self):
-        old = time.monotonic() - 301  # outside 300s window
-        _failed_attempts["eve"] = [old] * 10
-        _check_and_record_failure("eve")  # all attempts expired — should not raise
 
-    def test_different_users_independent(self):
-        now = time.monotonic()
-        _failed_attempts["frank"] = [now] * 10
-        # Grace should be unaffected
-        _check_and_record_failure("grace")  # should not raise
+def test_threshold_triggers_lockout_with_retry_after():
+    for _ in range(_LOGIN_MAX_FAILURES):
+        _record_failure("carol")
+    with pytest.raises(HTTPException) as exc:
+        _check_rate_limit("carol", "10.0.0.1")
+    assert exc.value.status_code == 429
+    assert exc.value.headers["Retry-After"] == str(_LOGIN_LOCKOUT_DURATION)
+    # the hard lockout persists even though the window was reset
+    with pytest.raises(HTTPException):
+        _check_rate_limit("carol", "10.0.0.1")
 
-    def test_each_call_records_an_attempt(self):
-        _check_and_record_failure("henry")
-        assert len(_failed_attempts["henry"]) == 1
-        _check_and_record_failure("henry")
-        assert len(_failed_attempts["henry"]) == 2
 
-    def test_window_resets_after_expiry(self):
-        # Simulate 10 attempts just outside the window
-        old = time.monotonic() - 301
-        _failed_attempts["ivan"] = [old] * 10
-        # After expiry the counter resets, so one more should be fine
-        _check_and_record_failure("ivan")
-        # Now the window should have only the 1 fresh attempt
-        assert len(_failed_attempts["ivan"]) == 1
+def test_old_failures_are_evicted():
+    old = time.monotonic() - _LOGIN_FAILURE_WINDOW - 1
+    _failed_attempts["eve"] = [old] * (_LOGIN_MAX_FAILURES + 5)
+    _check_rate_limit("eve", "10.0.0.1")
+    _record_failure("eve")
+    assert len(_failed_attempts["eve"]) == 1
+
+
+def test_users_are_independent():
+    for _ in range(_LOGIN_MAX_FAILURES):
+        _record_failure("frank")
+    _check_rate_limit("grace", "10.0.0.1")
+
+
+def test_successful_login_clears_state():
+    for _ in range(_LOGIN_MAX_FAILURES):
+        _record_failure("henry")
+    _clear_rate_limit("henry")
+    _check_rate_limit("henry", "10.0.0.1")

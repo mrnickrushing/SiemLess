@@ -1,0 +1,35 @@
+{
+  "eventVersion": "1.09",
+  "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "AROAEXAMPLEID:attacker-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/DevOpsRole/attacker-session",
+    "accountId": "111122223333",
+    "accessKeyId": "ASIAEXAMPLEKEY",
+    "sessionContext": {
+      "sessionIssuer": {
+        "type": "Role",
+        "principalId": "AROAEXAMPLEID",
+        "arn": "arn:aws:iam::111122223333:role/DevOpsRole",
+        "accountId": "111122223333",
+        "userName": "DevOpsRole"
+      },
+      "attributes": {"creationDate": "2026-01-15T11:58:00Z", "mfaAuthenticated": "false"}
+    }
+  },
+  "eventTime": "2026-01-15T12:10:00Z",
+  "eventSource": "cloudtrail.amazonaws.com",
+  "eventName": "StopLogging",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "192.0.2.150",
+  "userAgent": "aws-cli/2.22.0",
+  "requestParameters": {"name": "arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail"},
+  "responseElements": null,
+  "requestID": "b1f0c2a8-EXAMPLE",
+  "eventID": "6e5d8a3c-EXAMPLE",
+  "readOnly": false,
+  "eventType": "AwsApiCall",
+  "managementEvent": true,
+  "recipientAccountId": "111122223333",
+  "eventCategory": "Management"
+}

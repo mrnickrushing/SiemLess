@@ -1,0 +1,16 @@
+rule: aws-root-account-usage
+cases:
+  - name: root API call fires
+    expect: alert
+    events:
+      - sample: aws/root_describe_instances.json
+  - name: IAM user API call stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/root_describe_instances.json
+        patch: {userIdentity: {type: IAMUser, userName: ops-admin, accountId: "111122223333", arn: "arn:aws:iam::111122223333:user/ops-admin"}}
+  - name: AWS service acting for root stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/root_describe_instances.json
+        patch: {userIdentity.invokedBy: support.amazonaws.com}

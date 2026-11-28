@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.deps import get_current_user
 from app.models.event import SecurityEvent
 from app.schemas.event import SecurityEventList, SecurityEventRead
 
-router = APIRouter(prefix="/events", tags=["events"])
+router = APIRouter(prefix="/events", tags=["events"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 # SSE subscriber registry: maps request id → asyncio.Queue

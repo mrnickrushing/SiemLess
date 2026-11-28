@@ -19,6 +19,8 @@ import UEBA from './pages/UEBA';
 import Connectors from './pages/Connectors';
 import Playbooks from './pages/Playbooks';
 import Assets from './pages/Assets';
+import DetectionMetrics from './pages/DetectionMetrics';
+import AgentActivity from './pages/AgentActivity';
 import Login from './pages/Login';
 import { getMe } from './api/auth';
 
@@ -70,6 +72,8 @@ const App: React.FC = () => {
                     <Route path="/events/:id" element={<EventDetailPage />} />
                     <Route path="/alerts" element={<Alerts />} />
                     <Route path="/rules" element={<Rules />} />
+                    <Route path="/detections/metrics" element={<DetectionMetrics />} />
+                    <Route path="/agent" element={<AgentActivity />} />
                     <Route path="/search" element={<Search />} />
                     <Route path="/saved-searches" element={<SavedSearches />} />
                     <Route path="/threat-intel" element={<ThreatIntel />} />

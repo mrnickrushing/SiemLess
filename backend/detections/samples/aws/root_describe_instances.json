@@ -1,0 +1,25 @@
+{
+  "eventVersion": "1.09",
+  "userIdentity": {
+    "type": "Root",
+    "principalId": "111122223333",
+    "arn": "arn:aws:iam::111122223333:root",
+    "accountId": "111122223333",
+    "accessKeyId": "ASIAROOTEXAMPLE"
+  },
+  "eventTime": "2026-01-15T12:20:00Z",
+  "eventSource": "ec2.amazonaws.com",
+  "eventName": "DescribeInstances",
+  "awsRegion": "eu-west-1",
+  "sourceIPAddress": "198.51.100.99",
+  "userAgent": "console.ec2.amazonaws.com",
+  "requestParameters": {"instancesSet": {}, "filterSet": {}},
+  "responseElements": null,
+  "requestID": "c7d2-EXAMPLE",
+  "eventID": "e3a1-EXAMPLE",
+  "readOnly": true,
+  "eventType": "AwsApiCall",
+  "managementEvent": true,
+  "recipientAccountId": "111122223333",
+  "eventCategory": "Management"
+}

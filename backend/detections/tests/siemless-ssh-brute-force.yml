@@ -1,0 +1,37 @@
+rule: siemless-ssh-brute-force
+cases:
+  - name: five failed passwords from one IP inside the window fires
+    expect: alert
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for root from 203.0.113.42 port 5432{i} ssh2"
+        repeat: 5
+        every: 20
+  - name: four failures stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for root from 203.0.113.42 port 5432{i} ssh2"
+        repeat: 4
+        every: 20
+  - name: five failures spread over ten minutes stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[4410]: Failed password for root from 203.0.113.42 port 54321 ssh2"
+        repeat: 5
+        every: 120
+  - name: five failures from five different IPs stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[4410]: Failed password for root from 203.0.113.4{i} port 54321 ssh2"
+        repeat: 5
+  - name: successful logins never count
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[4410]: Accepted publickey for alice from 203.0.113.42 port 49821 ssh2"
+        repeat: 10
+  - name: suppressed scanner IP stays quiet
+    expect: no_alert
+    suppressions:
+      - {field: source_ip, op: equals, value: 203.0.113.42}
+    events:
+      - raw: "Jan 15 12:00:00 bastion sshd[4410]: Failed password for root from 203.0.113.42 port 54321 ssh2"
+        repeat: 6

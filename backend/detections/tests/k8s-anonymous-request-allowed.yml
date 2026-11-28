@@ -1,0 +1,16 @@
+rule: k8s-anonymous-request-allowed
+cases:
+  - name: anonymous pod listing allowed fires
+    expect: alert
+    events:
+      - sample: k8s/anonymous_request.json
+  - name: anonymous health check stays quiet
+    expect: no_alert
+    events:
+      - sample: k8s/anonymous_request.json
+        patch: {requestURI: /readyz, objectRef: null, verb: get}
+  - name: anonymous request forbidden stays quiet
+    expect: no_alert
+    events:
+      - sample: k8s/anonymous_request.json
+        patch: {responseStatus.code: 403, annotations: {authorization.k8s.io/decision: forbid}}

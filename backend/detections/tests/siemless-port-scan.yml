@@ -1,0 +1,20 @@
+rule: siemless-port-scan
+cases:
+  - name: twenty distinct ports in under a minute fires
+    expect: alert
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: [1.0] IN=eth0 OUT= SRC=198.51.100.7 DST=10.0.0.5 LEN=40 PROTO=TCP SPT=40000 DPT=10{i} WINDOW=1024 SYN DROP"
+        repeat: 20
+        every: 2
+  - name: one hundred hits on the same port is not a scan
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: [1.0] IN=eth0 OUT= SRC=198.51.100.7 DST=10.0.0.5 LEN=40 PROTO=TCP SPT=40000 DPT=443 WINDOW=1024 SYN DROP"
+        repeat: 100
+        every: 0.5
+  - name: nineteen distinct ports stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: [1.0] IN=eth0 OUT= SRC=198.51.100.7 DST=10.0.0.5 LEN=40 PROTO=TCP SPT=40000 DPT=10{i} WINDOW=1024 SYN DROP"
+        repeat: 19
+        every: 2

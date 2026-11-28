@@ -1,0 +1,25 @@
+id: k8s-exec-into-pod
+name: Kubernetes Exec or Attach Into Pod
+description: >
+  An interactive shell was opened in a running container via pods/exec or
+  pods/attach. kubectl 1.30+ uses WebSockets (verb get) while older clients
+  use SPDY (verb create), so the verb is not filtered.
+severity: medium
+category: kubernetes
+mitre:
+  tactic: Execution
+  techniques: [T1609]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: k8s_audit}
+    - {field: parsed_fields.objectRef.subresource, op: in, value: [exec, attach]}
+    - {field: action, op: equals, value: success}
+    - {field: user, op: startswith, value: "system:serviceaccount:kube-system:", negate: true}
+threshold: 1
+time_window: 600
+alert:
+  title: Shell opened in a pod by {group}
+  description: "{group} exec'd into a container. Check the namespace and why interactive access was needed."
+tags: [kubernetes, exec, container]

@@ -91,6 +91,10 @@ def category_from_log_type(log_type: str) -> str:
         "firewall": "network",
         "windows": "authentication",
         "sudo": "system",
+        "cloudtrail": "cloud",
+        "okta": "identity",
+        "entra_id": "authentication",
+        "k8s_audit": "kubernetes",
         "generic": "system",
     }
     return mapping.get(log_type, "system")

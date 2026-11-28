@@ -1,0 +1,30 @@
+rule: aws-console-login-without-mfa
+cases:
+  - name: IAM user console login without MFA fires
+    expect: alert
+    events:
+      - sample: aws/console_login.json
+        patch: {additionalEventData.MFAUsed: "No", additionalEventData.MFAIdentifier: null}
+  - name: root console login without MFA fires
+    expect: alert
+    events:
+      - sample: aws/console_login.json
+        patch:
+          additionalEventData.MFAUsed: "No"
+          userIdentity: {type: Root, principalId: "111122223333", arn: "arn:aws:iam::111122223333:root", accountId: "111122223333"}
+  - name: console login with MFA stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/console_login.json
+  - name: failed console login without MFA stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/console_login.json
+        patch: {additionalEventData.MFAUsed: "No", responseElements.ConsoleLogin: Failure, errorMessage: Failed authentication}
+  - name: federated SSO login (AssumedRole) stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/console_login.json
+        patch:
+          additionalEventData.MFAUsed: "No"
+          userIdentity: {type: AssumedRole, arn: "arn:aws:sts::111122223333:assumed-role/AWSReservedSSO_Admin_abc/mary.major", accountId: "111122223333"}

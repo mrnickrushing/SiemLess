@@ -25,6 +25,8 @@ import {
   Cloud,
   Zap,
   Monitor,
+  Gauge,
+  Bot,
 } from 'lucide-react';
 import { checkBackendHealth } from '../../api/stats';
 import { getAlerts } from '../../api/alerts';
@@ -59,6 +61,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Investigate',
     items: [
       { to: '/cases', icon: <Briefcase className="w-5 h-5" />, label: 'Case Management' },
+      { to: '/agent', icon: <Bot className="w-5 h-5" />, label: 'Agent Activity' },
       { to: '/threat-intel', icon: <Crosshair className="w-5 h-5" />, label: 'Threat Intelligence', hint: 'g t' },
       { to: '/watchlist', icon: <List className="w-5 h-5" />, label: 'Watchlists', hint: 'g w' },
       { to: '/mitre', icon: <Target className="w-5 h-5" />, label: 'ATT&CK Coverage', hint: 'g m' },
@@ -69,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Detect',
     items: [
       { to: '/rules', icon: <BookOpen className="w-5 h-5" />, label: 'Detection Rules', hint: 'g r' },
+      { to: '/detections/metrics', icon: <Gauge className="w-5 h-5" />, label: 'Detection Metrics' },
       { to: '/ueba', icon: <Brain className="w-5 h-5" />, label: 'Behavior Analytics' },
       { to: '/playbooks', icon: <Zap className="w-5 h-5" />, label: 'Response Playbooks' },
     ],

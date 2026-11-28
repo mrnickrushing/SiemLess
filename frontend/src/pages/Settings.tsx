@@ -25,7 +25,13 @@ import {
 } from 'lucide-react';
 import { checkBackendHealth } from '../api/stats';
 import client from '../api/client';
-import type { OrgUser, APIToken, IntegrationConfig, ThreatFeedConnector } from '../types';
+import type { OrgUser, APIToken, IntegrationConfig, ThreatFeedConnector, TokenScope } from '../types';
+
+const TOKEN_SCOPE_HELP: Record<TokenScope, string> = {
+  full: 'Acts exactly like the user it is issued to. Use for scripts you fully trust.',
+  agent: 'For the MCP triage agent: reads alerts and events, drafts triage, proposes containment. Cannot approve, edit rules or manage users; every request is audited.',
+  ingest: 'For log shippers such as the Kubernetes audit webhook. Can only POST to /ingest/*.',
+};
 
 // ─── Shared display helpers ────────────────────────────────────────────────
 
@@ -361,7 +367,8 @@ const UsersSection: React.FC = () => {
 const APITokensSection: React.FC = () => {
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ description: '', expires_days: '' });
+  const [form, setForm] = useState<{ username: string; description: string; expires_days: string; scope: TokenScope }>(
+    { username: '', description: '', expires_days: '', scope: 'full' });
   const [newToken, setNewToken] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
 
@@ -377,8 +384,9 @@ const APITokensSection: React.FC = () => {
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof form) => {
-      const payload: Record<string, unknown> = { description: data.description };
-      if (data.expires_days) payload.expires_days = Number(data.expires_days);
+      const payload: Record<string, unknown> = { description: data.description, scope: data.scope };
+      if (data.username.trim()) payload.username = data.username.trim();
+      if (data.expires_days) payload.expires_in_days = Number(data.expires_days);
       const res = await client.post('/admin/tokens', payload);
       return res.data as APIToken;
     },
@@ -389,7 +397,7 @@ const APITokensSection: React.FC = () => {
         setShowToken(true);
       }
       setShowForm(false);
-      setForm({ description: '', expires_days: '' });
+      setForm({ username: '', description: '', expires_days: '', scope: 'full' });
     },
   });
 
@@ -432,6 +440,22 @@ const APITokensSection: React.FC = () => {
         <div className="p-4 border-b border-cyber-border bg-cyber-border/5">
           <div className="grid grid-cols-2 gap-3">
             <div>
+              <label className="block text-xs text-cyber-muted mb-1">Scope</label>
+              <select className="cyber-select w-full text-sm" value={form.scope}
+                onChange={(e) => setForm((f) => ({ ...f, scope: e.target.value as TokenScope }))}>
+                <option value="full">full — same rights as the user</option>
+                <option value="agent">agent — AI triage: read + propose only</option>
+                <option value="ingest">ingest — log shippers: POST /ingest/* only</option>
+              </select>
+              <p className="text-[10px] text-cyber-muted mt-1">{TOKEN_SCOPE_HELP[form.scope]}</p>
+            </div>
+            <div>
+              <label className="block text-xs text-cyber-muted mb-1">Identity (username)</label>
+              <input className="cyber-input w-full text-sm" value={form.username}
+                onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+                placeholder={form.scope === 'agent' ? 'triage-bot (becomes agent:triage-bot)' : form.scope === 'ingest' ? 'k8s-audit-webhook' : 'defaults to you'} />
+            </div>
+            <div>
               <label className="block text-xs text-cyber-muted mb-1">Description</label>
               <input className="cyber-input w-full text-sm" value={form.description}
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
@@ -462,7 +486,15 @@ const APITokensSection: React.FC = () => {
         {tokens?.items?.map((token) => (
           <div key={token.id} className="flex items-center gap-4 px-5 py-3">
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-cyber-text">{token.description ?? 'Unnamed token'}</p>
+              <p className="text-sm font-medium text-cyber-text flex items-center gap-2">
+                {token.description ?? 'Unnamed token'}
+                <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                  token.scope === 'agent' ? 'bg-purple-900/30 text-purple-400 border-purple-700/40'
+                    : token.scope === 'ingest' ? 'bg-sky-900/30 text-sky-400 border-sky-700/40'
+                      : 'bg-cyber-border/40 text-cyber-muted border-cyber-border'}`}>
+                  {token.scope ?? 'full'}
+                </span>
+              </p>
               <p className="text-xs text-cyber-muted">
                 @{token.username} ·
                 {token.expires_at

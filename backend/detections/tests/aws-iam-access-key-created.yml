@@ -1,0 +1,20 @@
+rule: aws-iam-access-key-created
+cases:
+  - name: CreateAccessKey fires
+    expect: alert
+    events:
+      - sample: aws/create_access_key.json
+  - name: CloudTrail log-file container with the event inside fires
+    expect: alert
+    events:
+      - raw: '{"Records":[{"eventVersion":"1.09","userIdentity":{"type":"IAMUser","userName":"ops-admin","accountId":"111122223333"},"eventTime":"2026-01-15T12:05:00Z","eventSource":"iam.amazonaws.com","eventName":"CreateAccessKey","awsRegion":"us-east-1","sourceIPAddress":"203.0.113.77","recipientAccountId":"111122223333"}]}'
+  - name: denied CreateAccessKey stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/create_access_key.json
+        patch: {errorCode: AccessDenied, errorMessage: "User is not authorized to perform iam:CreateAccessKey", responseElements: null}
+  - name: listing access keys stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/create_access_key.json
+        patch: {eventName: ListAccessKeys, responseElements: null}

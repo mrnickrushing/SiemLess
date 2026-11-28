@@ -1,0 +1,30 @@
+id: entra-single-factor-admin-signin
+name: Entra ID Single-Factor Sign-in to Admin Tools
+description: A successful single-factor sign-in to the Azure portal, Azure CLI/PowerShell or Microsoft Graph PowerShell.
+severity: high
+category: authentication
+mitre:
+  tactic: Initial Access
+  techniques: [T1078.004]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: entra_id}
+    - {field: action, op: equals, value: success}
+    - {field: parsed_fields.authenticationRequirement, op: equals, value: singleFactorAuthentication}
+    - field: parsed_fields.appDisplayName
+      op: in
+      value:
+        - Azure Portal
+        - Microsoft Azure CLI
+        - Microsoft Azure PowerShell
+        - Azure Active Directory PowerShell
+        - Microsoft Graph Command Line Tools
+        - Microsoft Graph PowerShell
+threshold: 1
+time_window: 3600
+alert:
+  title: Single-factor admin sign-in by {group}
+  description: "{group} signed in to an administrative Azure tool from {source_ip} without MFA."
+tags: [entra-id, azure, mfa]

@@ -6,7 +6,7 @@ All endpoints require authentication via get_current_user.
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -94,13 +94,19 @@ async def ingest_raw(
     Ingest a raw log string. The parser auto-detects format (syslog, JSON, CEF)
     and normalises it before storage.
     """
-    parsed = _parser.parse(payload.raw_log, log_source=payload.log_source)
-    if payload.hint and not parsed.get("log_type"):
-        parsed["log_type"] = payload.hint
-
-    event_schema = _parser.normalize(parsed)
-    # store_event commits internally; do not commit again here
-    event = await _store_event(db, event_schema, log_source=payload.log_source)
+    records = _parser.parse_records(payload.raw_log, log_source=payload.log_source)
+    if len(records) > 1000:
+        raise HTTPException(status_code=400, detail="Maximum 1000 records per request")
+    event = None
+    for parsed in records:
+        if payload.hint and parsed.get("log_type") in (None, "generic"):
+            parsed["log_type"] = payload.hint
+        event_schema = _parser.normalize(parsed)
+        # store_event commits internally; do not commit again here
+        event = await _store_event(db, event_schema, log_source=payload.log_source)
+    if event is None:
+        raise HTTPException(status_code=400, detail="No records found in payload")
+    # Multi-record payloads (CloudTrail log files, EventLists) return the last event
     await db.refresh(event)
     return event
 
@@ -139,7 +145,30 @@ async def ingest_file(
             detail="File exceeds 50 MB limit",
         )
 
-    lines = content.decode("utf-8", errors="replace").splitlines()
+    text = content.decode("utf-8", errors="replace")
+    stripped = text.lstrip()
+    # A CloudTrail log file, Kubernetes EventList or JSON array is one document,
+    # not one record per line.
+    if stripped.startswith(("{", "[")) and "\n" in stripped.strip():
+        import json as _json
+        try:
+            doc = _json.loads(stripped)
+        except ValueError:
+            doc = None
+        if doc is not None:
+            stored = errors = 0
+            records = _parser.parse_records(doc, log_source=log_source)
+            for parsed in records:
+                try:
+                    await _store_event(db, _parser.normalize(parsed), log_source=log_source)
+                    stored += 1
+                except Exception as exc:
+                    logger.debug("Error storing record: %s", exc)
+                    errors += 1
+            return {"filename": file.filename, "total_records": len(records),
+                    "stored": stored, "errors": errors}
+
+    lines = text.splitlines()
     stored = 0
     errors = 0
     batch_size = 200
@@ -151,13 +180,13 @@ async def ingest_file(
             if not line:
                 continue
             try:
-                parsed = _parser.parse(line, log_source=log_source)
-                if log_type_hint and not parsed.get("log_type"):
-                    parsed["log_type"] = log_type_hint
-                event_schema = _parser.normalize(parsed)
-                # store_event handles its own commit internally
-                await _store_event(db, event_schema, log_source=log_source)
-                stored += 1
+                for parsed in _parser.parse_records(line, log_source=log_source):
+                    if log_type_hint and parsed.get("log_type") in (None, "generic"):
+                        parsed["log_type"] = log_type_hint
+                    event_schema = _parser.normalize(parsed)
+                    # store_event handles its own commit internally
+                    await _store_event(db, event_schema, log_source=log_source)
+                    stored += 1
             except Exception as exc:
                 logger.debug("Error parsing line: %s | %s", line[:80], exc)
                 errors += 1
@@ -168,3 +197,35 @@ async def ingest_file(
         "stored": stored,
         "errors": errors,
     }
+
+
+@router.post(
+    "/k8s-audit",
+    summary="Kubernetes API-server audit webhook",
+)
+async def ingest_k8s_audit(
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    _username: str = Depends(get_current_user),
+) -> dict:
+    """
+    Point the kube-apiserver audit webhook backend here
+    (``--audit-webhook-config-file``). Accepts an ``audit.k8s.io/v1``
+    EventList (what the webhook sends) or a single Event. Authenticate with an
+    ``ingest``-scoped API token in the webhook kubeconfig. See deploy/kind.
+    """
+    kind = payload.get("kind")
+    if kind not in ("EventList", "Event"):
+        raise HTTPException(status_code=400, detail="Expected an audit.k8s.io EventList or Event")
+    records = _parser.parse_records(payload, log_source="k8s_audit_webhook")
+    if len(records) > 5000:
+        raise HTTPException(status_code=413, detail="Too many audit events in one batch")
+    stored = errors = 0
+    for parsed in records:
+        try:
+            await _store_event(db, _parser.normalize(parsed), log_source="k8s_audit_webhook")
+            stored += 1
+        except Exception as exc:
+            logger.warning("Failed to store k8s audit event: %s", exc)
+            errors += 1
+    return {"stored": stored, "errors": errors, "total": len(records)}

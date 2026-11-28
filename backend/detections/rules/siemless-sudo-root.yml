@@ -1,0 +1,22 @@
+id: siemless-sudo-root
+name: Privilege Escalation via Sudo
+description: A command was run as root through sudo.
+severity: high
+category: system
+mitre:
+  tactic: Privilege Escalation
+  techniques: [T1548.003]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: sudo}
+    - {field: parsed_fields.run_as, op: equals, value: root}
+threshold: 1
+time_window: 3600
+alert:
+  title: Privilege Escalation via sudo by {group}
+  description: User {group} executed a command as root via sudo. This was detected {count} times in {window} seconds.
+tags: [sudo, privilege-escalation, root]
+falsepositives:
+  - Administrators doing routine maintenance; suppress known admin accounts per host

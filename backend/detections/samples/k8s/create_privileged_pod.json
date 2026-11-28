@@ -1,0 +1,29 @@
+{
+  "kind": "Event",
+  "apiVersion": "audit.k8s.io/v1",
+  "level": "RequestResponse",
+  "auditID": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+  "stage": "ResponseComplete",
+  "requestURI": "/api/v1/namespaces/default/pods?fieldManager=kubectl-run",
+  "verb": "create",
+  "user": {"username": "dev-alice", "groups": ["developers", "system:authenticated"]},
+  "sourceIPs": ["172.18.0.1"],
+  "userAgent": "kubectl/v1.31.2 (linux/amd64) kubernetes/5864a46",
+  "objectRef": {"resource": "pods", "namespace": "default", "name": "debug-shell", "apiVersion": "v1"},
+  "responseStatus": {"metadata": {}, "code": 201},
+  "requestObject": {
+    "kind": "Pod",
+    "apiVersion": "v1",
+    "metadata": {"name": "debug-shell", "namespace": "default"},
+    "spec": {
+      "hostPID": false,
+      "containers": [
+        {"name": "sidecar", "image": "busybox:1.36", "securityContext": {"privileged": false}},
+        {"name": "shell", "image": "alpine:3.20", "command": ["sh"], "securityContext": {"privileged": true}}
+      ]
+    }
+  },
+  "requestReceivedTimestamp": "2026-01-15T12:00:00.000000Z",
+  "stageTimestamp": "2026-01-15T12:00:00.050000Z",
+  "annotations": {"authorization.k8s.io/decision": "allow", "authorization.k8s.io/reason": "RBAC: allowed by ClusterRoleBinding \"devs-admin\""}
+}

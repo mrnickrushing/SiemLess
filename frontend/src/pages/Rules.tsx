@@ -11,7 +11,12 @@ import {
   AlertTriangle,
   RefreshCw,
   X,
-  Shield,
+  Upload,
+  Download,
+  FileCode,
+  FileText,
+  FlaskConical,
+  Filter,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getRules, createRule, updateRule, deleteRule, toggleRule } from '../api/rules';
@@ -20,7 +25,19 @@ import { TableSkeleton } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
 import Pagination from '../components/shared/Pagination';
+import { exportAllSigma, exportRuleSigma, exportRuleYaml } from '../api/detections';
+import {
+  RuleTestsModal,
+  SigmaImportModal,
+  SourceBadge,
+  SuppressionsModal,
+  TechniqueChips,
+} from '../components/rules/RuleTools';
+import { downloadText } from '../utils/download';
 import type { CorrelationRule, RuleFormData, Severity } from '../types';
+
+const parseTechniques = (raw: string): string[] =>
+  raw.split(/[\s,]+/).map((t) => t.trim().toUpperCase()).filter(Boolean);
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 
@@ -59,6 +76,7 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
           enabled: initial.enabled,
           mitre_tactic: initial.mitre_tactic || '',
           mitre_technique: initial.mitre_technique || '',
+          mitre_techniques: initial.mitre_techniques || (initial.mitre_technique ? [initial.mitre_technique] : []),
           alert_title_template: initial.alert_title_template || '',
           alert_description_template: initial.alert_description_template || '',
         }
@@ -69,6 +87,10 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
     JSON.stringify(initial?.condition || DEFAULT_FORM.condition, null, 2)
   );
   const [conditionError, setConditionError] = useState('');
+  const [techniquesRaw, setTechniquesRaw] = useState(
+    (initial?.mitre_techniques?.length ? initial.mitre_techniques : initial?.mitre_technique ? [initial.mitre_technique] : []).join(', ')
+  );
+  const techniqueError = parseTechniques(techniquesRaw).find((t) => !/^T\d{4}(\.\d{3})?$/.test(t));
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
@@ -90,7 +112,14 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
     e.preventDefault();
     try {
       const condition = JSON.parse(conditionJson);
-      mutation.mutate({ ...form, condition });
+      const mitre_techniques = parseTechniques(techniquesRaw);
+      mutation.mutate({
+        ...form,
+        condition,
+        mitre_techniques,
+        // Primary technique (copied onto alerts) follows the list
+        mitre_technique: mitre_techniques[0] || '',
+      });
     } catch {
       setConditionError('Invalid JSON');
       return;
@@ -211,19 +240,22 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
                 type="text"
                 value={form.mitre_tactic}
                 onChange={(e) => setField('mitre_tactic', e.target.value)}
-                placeholder="e.g. TA0001"
+                placeholder="e.g. Credential Access"
                 className="cyber-input w-full"
               />
             </div>
             <div>
-              <label className="text-xs text-cyber-muted block mb-1">MITRE Technique</label>
+              <label className="text-xs text-cyber-muted block mb-1">
+                ATT&amp;CK Techniques {techniqueError && <span className="text-red-400 ml-2">invalid: {techniqueError}</span>}
+              </label>
               <input
                 type="text"
-                value={form.mitre_technique}
-                onChange={(e) => setField('mitre_technique', e.target.value)}
-                placeholder="e.g. T1110"
-                className="cyber-input w-full"
+                value={techniquesRaw}
+                onChange={(e) => setTechniquesRaw(e.target.value)}
+                placeholder="e.g. T1110.001, T1078"
+                className="cyber-input w-full font-mono text-xs"
               />
+              <p className="text-[10px] text-cyber-muted mt-1">Comma-separated. The first is the primary technique shown on alerts.</p>
             </div>
             <div>
               <label className="text-xs text-cyber-muted block mb-1">Alert Title Template</label>
@@ -268,7 +300,7 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
             </button>
             <button
               type="submit"
-              disabled={mutation.isPending || !!conditionError}
+              disabled={mutation.isPending || !!conditionError || !!techniqueError}
               className="cyber-btn-primary"
             >
               {mutation.isPending ? 'Saving...' : initial ? 'Save Changes' : 'Create Rule'}
@@ -285,7 +317,27 @@ const Rules: React.FC = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<CorrelationRule | null>(null);
   const [deletingRuleId, setDeletingRuleId] = useState<string | null>(null);
+  const [sigmaOpen, setSigmaOpen] = useState(false);
+  const [testingRule, setTestingRule] = useState<CorrelationRule | null>(null);
+  const [suppressingRule, setSuppressingRule] = useState<CorrelationRule | null>(null);
   const queryClient = useQueryClient();
+
+  const download = async (kind: 'sigma' | 'yaml', rule: CorrelationRule) => {
+    try {
+      const text = kind === 'sigma' ? await exportRuleSigma(rule.id) : await exportRuleYaml(rule.id);
+      downloadText(text, `${rule.rule_uid || rule.id}${kind === 'sigma' ? '.sigma' : ''}.yml`, 'application/yaml');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const downloadAll = async () => {
+    try {
+      downloadText(await exportAllSigma(true), 'siemless-sigma-rules.yml', 'application/yaml');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['rules', page],
@@ -326,7 +378,7 @@ const Rules: React.FC = () => {
     <div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-cyber-text">Correlation Rules</h1>
+          <h1 className="text-2xl font-bold text-cyber-text">Detection Rules</h1>
           <p className="text-sm text-cyber-muted mt-1">
             {data ? `${data.total} rules` : 'Manage detection rules'}
           </p>
@@ -334,6 +386,14 @@ const Rules: React.FC = () => {
         <div className="flex items-center gap-2">
           <button onClick={() => refetch()} disabled={isFetching} className="cyber-btn-secondary flex items-center gap-2">
             <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
+          </button>
+          <button onClick={downloadAll} className="cyber-btn-secondary flex items-center gap-2" title="Export enabled rules as a Sigma collection">
+            <Download className="w-4 h-4" />
+            Export Sigma
+          </button>
+          <button onClick={() => setSigmaOpen(true)} className="cyber-btn-secondary flex items-center gap-2">
+            <Upload className="w-4 h-4" />
+            Import Sigma
           </button>
           <button
             onClick={() => { setEditingRule(null); setFormOpen(true); }}
@@ -380,7 +440,7 @@ const Rules: React.FC = () => {
                     <th className="text-center px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">Enabled</th>
                     <th className="text-right px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">Triggers</th>
                     <th className="text-left px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">Last Triggered</th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">MITRE</th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">ATT&amp;CK</th>
                     <th className="text-right px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">Actions</th>
                   </tr>
                 </thead>
@@ -388,7 +448,15 @@ const Rules: React.FC = () => {
                   {data?.items.map((rule) => (
                     <tr key={rule.id} className="table-row-hover">
                       <td className="px-4 py-3">
-                        <div className="text-sm font-medium text-cyber-text">{rule.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium text-cyber-text">{rule.name}</span>
+                          <SourceBadge source={rule.source} />
+                          {!!rule.suppressed_count && (
+                            <span className="text-[10px] text-cyber-muted" title="Events dropped by suppressions">
+                              {rule.suppressed_count} suppressed
+                            </span>
+                          )}
+                        </div>
                         {rule.description && (
                           <div className="text-xs text-cyber-muted truncate max-w-xs">{rule.description}</div>
                         )}
@@ -417,17 +485,26 @@ const Rules: React.FC = () => {
                         {formatTs(rule.last_triggered)}
                       </td>
                       <td className="px-4 py-3">
-                        {(rule.mitre_tactic || rule.mitre_technique) && (
-                          <div className="flex items-center gap-1">
-                            <Shield className="w-3 h-3 text-purple-400" />
-                            <span className="text-xs text-purple-400 font-mono">
-                              {rule.mitre_technique || rule.mitre_tactic}
-                            </span>
-                          </div>
-                        )}
+                        <TechniqueChips rule={rule} />
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <button onClick={() => setTestingRule(rule)} title="Run test cases"
+                            className="p-1.5 rounded text-cyber-muted hover:text-emerald-400 hover:bg-cyber-border/40 transition-colors">
+                            <FlaskConical className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => setSuppressingRule(rule)} title="Suppressions"
+                            className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
+                            <Filter className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => download('sigma', rule)} title="Export as Sigma"
+                            className="p-1.5 rounded text-cyber-muted hover:text-sky-400 hover:bg-cyber-border/40 transition-colors">
+                            <FileCode className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => download('yaml', rule)} title="Export as SiemLess YAML (detection-as-code)"
+                            className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
+                            <FileText className="w-4 h-4" />
+                          </button>
                           <button
                             onClick={() => { setEditingRule(rule); setFormOpen(true); }}
                             className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors"
@@ -447,7 +524,7 @@ const Rules: React.FC = () => {
                 </tbody>
               </table>
             </div>
-            {data && (
+            {data && (data.pages ?? 1) > 1 && (
               <Pagination
                 page={data.page}
                 pages={data.pages}
@@ -468,6 +545,10 @@ const Rules: React.FC = () => {
           onSaved={() => { setFormOpen(false); setEditingRule(null); }}
         />
       )}
+
+      {sigmaOpen && <SigmaImportModal onClose={() => setSigmaOpen(false)} />}
+      {testingRule && <RuleTestsModal rule={testingRule} onClose={() => setTestingRule(null)} />}
+      {suppressingRule && <SuppressionsModal rule={suppressingRule} onClose={() => setSuppressingRule(null)} />}
 
       {/* Delete Confirm */}
       <ConfirmDialog

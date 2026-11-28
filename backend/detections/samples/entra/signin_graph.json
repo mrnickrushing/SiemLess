@@ -1,0 +1,29 @@
+{
+  "id": "66ea54eb-6301-4ee5-be62-ff5a759b0100",
+  "createdDateTime": "2026-01-15T12:00:00Z",
+  "userDisplayName": "Adele Vance",
+  "userPrincipalName": "adelev@contoso.example",
+  "userId": "d5e2a5f4-1f4a-4f9d-8f2b-6b9d0f0b1a11",
+  "appId": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+  "appDisplayName": "Azure Portal",
+  "ipAddress": "198.51.100.200",
+  "clientAppUsed": "Browser",
+  "correlationId": "d79f5bee-5860-4832-928f-3133e22ae912",
+  "conditionalAccessStatus": "notApplied",
+  "isInteractive": true,
+  "riskDetail": "none",
+  "riskLevelAggregated": "none",
+  "riskLevelDuringSignIn": "none",
+  "riskState": "none",
+  "authenticationRequirement": "multiFactorAuthentication",
+  "resourceDisplayName": "Windows Azure Service Management API",
+  "resourceId": "797f4846-ba00-4fd7-ba43-dac1f8f63013",
+  "status": {"errorCode": 0, "failureReason": "Other.", "additionalDetails": "MFA requirement satisfied by claim in the token"},
+  "deviceDetail": {"deviceId": "", "displayName": "", "operatingSystem": "Windows 10", "browser": "Edge 131.0.0", "isCompliant": false, "isManaged": false, "trustType": ""},
+  "location": {
+    "city": "Seattle",
+    "state": "Washington",
+    "countryOrRegion": "US",
+    "geoCoordinates": {"altitude": null, "latitude": 47.6062, "longitude": -122.3321}
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "time": "2026-01-15T12:00:00.0000000Z",
+  "resourceId": "/tenants/72f988bf-86f1-41af-91ab-2d7cd011db47/providers/Microsoft.aadiam",
+  "operationName": "Sign-in activity",
+  "operationVersion": "1.0",
+  "category": "SignInLogs",
+  "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+  "resultType": "50126",
+  "resultSignature": "None",
+  "resultDescription": "Error validating credentials due to invalid username or password.",
+  "durationMs": 0,
+  "callerIpAddress": "192.0.2.66",
+  "correlationId": "f3a8c1d2-0000-4000-8000-000000000001",
+  "identity": "user0@contoso.example",
+  "Level": 4,
+  "location": "NL",
+  "properties": {
+    "id": "a1b2c3d4-0000-4000-8000-000000000001",
+    "createdDateTime": "2026-01-15T12:00:00.0000000+00:00",
+    "userDisplayName": "user0",
+    "userPrincipalName": "user0@contoso.example",
+    "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+    "appDisplayName": "Azure Active Directory PowerShell",
+    "ipAddress": "192.0.2.66",
+    "status": {"errorCode": 50126, "failureReason": "Error validating credentials due to invalid username or password."},
+    "clientAppUsed": "Mobile Apps and Desktop clients",
+    "conditionalAccessStatus": "notApplied",
+    "authenticationRequirement": "singleFactorAuthentication",
+    "isInteractive": true,
+    "location": {"city": "Amsterdam", "state": "Noord-Holland", "countryOrRegion": "NL", "geoCoordinates": {"latitude": 52.3676, "longitude": 4.9041}}
+  }
+}

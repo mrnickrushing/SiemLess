@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "siemless.fullname" . }}
+  labels:
+    {{- include "siemless.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "siemless.selectorLabels" (dict "ctx" . "component" "backend") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+    {{- if and .Values.service.syslog .Values.config.syslog.enabled }}
+    - name: syslog-udp
+      port: {{ .Values.config.syslog.port }}
+      targetPort: syslog-udp
+      protocol: UDP
+    - name: syslog-tcp
+      port: {{ .Values.config.syslog.port }}
+      targetPort: syslog-tcp
+      protocol: TCP
+    {{- end }}
+{{- if .Values.nodePort.enabled }}
+---
+# Separate NodePort Service so the in-cluster Service type stays ClusterIP.
+# In kind, the kube-apiserver (hostNetwork on the control-plane node) posts
+# audit events to http://<node-ip>:{{ .Values.nodePort.http }}/api/v1/ingest/k8s-audit.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "siemless.fullname" . }}-nodeport
+  labels:
+    {{- include "siemless.labels" . | nindent 4 }}
+spec:
+  type: NodePort
+  selector:
+    {{- include "siemless.selectorLabels" (dict "ctx" . "component" "backend") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      nodePort: {{ .Values.nodePort.http }}
+      protocol: TCP
+    {{- if .Values.config.syslog.enabled }}
+    - name: syslog-udp
+      port: {{ .Values.config.syslog.port }}
+      targetPort: syslog-udp
+      nodePort: {{ .Values.nodePort.syslog }}
+      protocol: UDP
+    - name: syslog-tcp
+      port: {{ .Values.config.syslog.port }}
+      targetPort: syslog-tcp
+      nodePort: {{ .Values.nodePort.syslog }}
+      protocol: TCP
+    {{- end }}
+{{- end }}

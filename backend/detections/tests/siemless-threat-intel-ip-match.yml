@@ -1,0 +1,16 @@
+rule: siemless-threat-intel-ip-match
+cases:
+  - name: event tagged by threat-intel enrichment fires
+    expect: alert
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: IN=eth0 SRC=10.0.0.8 DST=192.0.2.200 PROTO=TCP SPT=51515 DPT=443 ACCEPT"
+        set: {tags: [firewall, threat-match, "threat-intel:abuseipdb"]}
+  - name: untagged traffic stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: IN=eth0 SRC=10.0.0.8 DST=192.0.2.200 PROTO=TCP SPT=51515 DPT=443 ACCEPT"
+  - name: a tag that merely contains the phrase stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: IN=eth0 SRC=10.0.0.8 DST=192.0.2.200 PROTO=TCP SPT=51515 DPT=443 ACCEPT"
+        set: {tags: [no-threat-match-found]}

@@ -1,0 +1,22 @@
+id: aws-cloudtrail-logging-tampered
+name: AWS CloudTrail Logging Disabled or Modified
+description: A trail was stopped, deleted or had its event selectors changed — a common step before malicious activity.
+severity: critical
+category: cloud
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1685.002]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: cloudtrail.amazonaws.com}
+    - {field: parsed_fields.eventName, op: in, value: [StopLogging, DeleteTrail, UpdateTrail, PutEventSelectors]}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+threshold: 1
+time_window: 3600
+alert:
+  title: CloudTrail logging tampered by {group}
+  description: "{group} called a CloudTrail logging-control API from {source_ip}. Verify the trail is still logging."
+tags: [aws, cloudtrail, defense-evasion]

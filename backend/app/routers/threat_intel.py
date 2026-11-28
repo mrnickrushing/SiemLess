@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.deps import get_current_user
 from app.models.threat_intel import ThreatIndicator
 from app.services.threat_intel import ThreatIntelService, _detect_indicator_type, threat_intel_service
 
-router = APIRouter(prefix="/threat-intel", tags=["threat-intel"])
+router = APIRouter(prefix="/threat-intel", tags=["threat-intel"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 

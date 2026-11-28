@@ -14,43 +14,27 @@ IMPORTANT — Single-process assumption:
 """
 import asyncio
 import logging
-import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.alert import Alert
 from app.models.event import SecurityEvent
-from app.models.rule import CorrelationRule
+from app.models.rule import CorrelationRule, RuleSuppression
+from app.services.detection.evaluator import (
+    DetectionState,
+    WindowCounter,  # noqa: F401  (re-exported for backwards compatibility)
+    get_field,
+    matches_condition,
+    render_template,
+    suppression_matches,
+)
 from app.services.risk_aggregation import risk_aggregation_service
 
 logger = logging.getLogger(__name__)
-
-
-class WindowCounter:
-    """Sliding-window event tracker for a single (rule_id, group_key)."""
-
-    def __init__(self, window_seconds: int):
-        self.window_seconds = window_seconds
-        self.events: list[tuple[float, str]] = []  # (timestamp_epoch, event_id)
-
-    def add(self, event_id: str, ts: float) -> None:
-        self.events.append((ts, event_id))
-        self._purge(ts)
-
-    def count(self, now: float) -> int:
-        self._purge(now)
-        return len(self.events)
-
-    def event_ids(self) -> list[str]:
-        return [eid for _, eid in self.events]
-
-    def _purge(self, now: float) -> None:
-        cutoff = now - self.window_seconds
-        self.events = [(t, eid) for t, eid in self.events if t >= cutoff]
 
 
 class CorrelationEngine:
@@ -58,13 +42,17 @@ class CorrelationEngine:
 
     def __init__(self) -> None:
         self._rules: list[CorrelationRule] = []
+        self._suppressions: list[RuleSuppression] = []
         self._rules_loaded_at: datetime | None = None
-        # counters[(rule_id, group_key)] -> WindowCounter
-        # Plain dict — each counter is constructed explicitly with the rule's time_window.
+        # Sliding windows + stateful detector memory, shared with the test harness.
         # NOTE: assumes single-process deployment (asyncio.Lock provides safe concurrency).
-        self._counters: dict[tuple[str, str], WindowCounter] = {}
+        self._state = DetectionState()
         self._lock = asyncio.Lock()
         self._cleanup_task: asyncio.Task | None = None
+
+    @property
+    def _counters(self) -> dict:
+        return self._state.counters
 
     # -----------------------------------------------------------------------
     # Rule loading
@@ -73,8 +61,23 @@ class CorrelationEngine:
     async def load_rules(self, db: AsyncSession) -> None:
         result = await db.execute(select(CorrelationRule).where(CorrelationRule.enabled == True))  # noqa: E712
         self._rules = list(result.scalars().all())
+        try:
+            now = datetime.now(timezone.utc)
+            sup_result = await db.execute(
+                select(RuleSuppression).where(
+                    RuleSuppression.enabled == True,  # noqa: E712
+                    or_(RuleSuppression.expires_at.is_(None), RuleSuppression.expires_at > now),
+                )
+            )
+            self._suppressions = list(sup_result.scalars().all())
+        except Exception as exc:  # table may not exist before migrations run
+            logger.debug("Could not load suppressions: %s", exc)
+            self._suppressions = []
         self._rules_loaded_at = datetime.now(timezone.utc)
-        logger.info("Loaded %d correlation rules", len(self._rules))
+        logger.info(
+            "Loaded %d correlation rules and %d suppressions",
+            len(self._rules), len(self._suppressions),
+        )
 
     async def reload_rules_if_stale(self, db: AsyncSession, max_age_seconds: int = 60) -> None:
         if self._rules_loaded_at is None:
@@ -102,118 +105,56 @@ class CorrelationEngine:
 
         return generated
 
+    def _suppressed_by(self, rule: CorrelationRule, event: Any) -> RuleSuppression | None:
+        now = datetime.now(timezone.utc)
+        for sup in self._suppressions:
+            if sup.rule_id is not None and sup.rule_id != rule.id:
+                continue
+            if sup.expires_at is not None and sup.expires_at <= now:
+                continue
+            if suppression_matches(event, sup):
+                return sup
+        return None
+
     async def _evaluate_rule(
         self, db: AsyncSession, rule: CorrelationRule, event: SecurityEvent
     ) -> Alert | None:
         condition = rule.condition or {}
-        if not self._matches_condition(event, condition):
+        if not matches_condition(event, condition):
             return None
 
-        # Determine grouping key for threshold tracking
-        group_by = condition.get("group_by", "source_ip")
-        group_value = self._get_field(event, group_by) or "__all__"
-        window_key = (str(rule.id), str(group_value))
+        suppression = self._suppressed_by(rule, event)
+        if suppression is not None:
+            suppression.hit_count = (suppression.hit_count or 0) + 1
+            suppression.last_hit_at = datetime.now(timezone.utc)
+            rule.suppressed_count = (rule.suppressed_count or 0) + 1
+            db.add(suppression)
+            db.add(rule)
+            return None
 
         now = event.timestamp.timestamp() if event.timestamp else datetime.now(timezone.utc).timestamp()
 
-        # FIX: perform counter add, threshold check, AND reset atomically under
-        # a single lock acquisition to prevent duplicate alerts from concurrent
-        # coroutines reading count > threshold before either resets the counter.
-        threshold_met = False
-        event_ids: list[str] = []
-        count = 0
-
+        # Counter update, threshold check and reset happen atomically under one
+        # lock acquisition so concurrent coroutines cannot double-fire.
         async with self._lock:
-            if window_key not in self._counters:
-                self._counters[window_key] = WindowCounter(rule.time_window)
-            counter = self._counters[window_key]
-            # Safe to mutate window_seconds here — we hold the lock, so the
-            # cleanup task (which also acquires self._lock) cannot be mid-purge.
-            counter.window_seconds = rule.time_window
-            counter.add(str(event.id), now)
-            count = counter.count(now)
-            if count >= rule.threshold:
-                threshold_met = True
-                event_ids = counter.event_ids()
-                # Reset immediately so the next window starts fresh and we
-                # don't fire a duplicate alert before the window expires.
-                self._counters[window_key] = WindowCounter(rule.time_window)
+            trigger = self._state.observe(rule, event, now, str(event.id))
 
-        if not threshold_met:
+        if trigger is None:
             return None
 
-        alert = await self._create_alert(db, rule, event, count, event_ids, str(group_value))
-        return alert
+        return await self._create_alert(
+            db, rule, event, trigger.count, trigger.event_ids, trigger.group_value, trigger.extra
+        )
 
     # -----------------------------------------------------------------------
-    # Condition matching
+    # Condition matching (thin wrappers kept for callers and tests)
     # -----------------------------------------------------------------------
 
     def _matches_condition(self, event: SecurityEvent, condition: dict) -> bool:
-        """Evaluate a condition dict against an event."""
-        op = condition.get("operator", "AND").upper()
-        filters = condition.get("filters", [])
-
-        # Simple single-condition format: {"field": ..., "op": ..., "value": ...}
-        if "field" in condition:
-            return self._eval_filter(event, condition)
-
-        if not filters:
-            return True
-
-        results = [self._eval_filter(event, f) for f in filters]
-        if op == "AND":
-            return all(results)
-        if op == "OR":
-            return any(results)
-        return False
-
-    def _eval_filter(self, event: SecurityEvent, flt: dict) -> bool:
-        field = flt.get("field", "")
-        op = flt.get("op", "equals")
-        value = flt.get("value")
-        negate = flt.get("negate", False)
-
-        event_value = self._get_field(event, field)
-
-        if op == "equals":
-            result = str(event_value).lower() == str(value).lower() if event_value is not None else False
-        elif op == "not_equals":
-            result = str(event_value).lower() != str(value).lower() if event_value is not None else True
-        elif op == "contains":
-            result = value.lower() in str(event_value).lower() if event_value is not None else False
-        elif op == "not_contains":
-            result = value.lower() not in str(event_value).lower() if event_value is not None else True
-        elif op == "regex":
-            result = bool(re.search(value, str(event_value), re.IGNORECASE)) if event_value is not None else False
-        elif op == "in":
-            result = str(event_value).lower() in [str(v).lower() for v in (value or [])]
-        elif op == "not_in":
-            result = str(event_value).lower() not in [str(v).lower() for v in (value or [])]
-        elif op == "exists":
-            result = event_value is not None
-        elif op == "gt":
-            try:
-                result = float(str(event_value)) > float(str(value))
-            except (ValueError, TypeError):
-                result = False
-        elif op == "lt":
-            try:
-                result = float(str(event_value)) < float(str(value))
-            except (ValueError, TypeError):
-                result = False
-        else:
-            result = False
-
-        return not result if negate else result
+        return matches_condition(event, condition)
 
     def _get_field(self, event: SecurityEvent, field: str) -> Any:
-        """Get a field value from the event, supporting dot notation for parsed_fields."""
-        if "." in field:
-            parts = field.split(".", 1)
-            if parts[0] == "parsed_fields" and event.parsed_fields:
-                return event.parsed_fields.get(parts[1])
-        return getattr(event, field, None)
+        return get_field(event, field)
 
     # -----------------------------------------------------------------------
     # Alert creation
@@ -227,6 +168,7 @@ class CorrelationEngine:
         count: int,
         event_ids: list[str],
         group_value: str,
+        extra: dict | None = None,
     ) -> Alert:
         """
         Create or update a correlation Alert for a rule-triggering event, using a deduplication key based on the rule and group.
@@ -244,18 +186,18 @@ class CorrelationEngine:
         Returns:
             Alert: The existing deduplicated alert updated, or the newly created alert.
         """
-        title = rule.alert_title_template.format(
-            rule_name=rule.name,
-            count=count,
-            window=rule.time_window,
-            group=group_value,
-        )
-        description = rule.alert_description_template.format(
-            rule_name=rule.name,
-            count=count,
-            window=rule.time_window,
-            group=group_value,
-        )
+        values = {
+            "rule_name": rule.name,
+            "count": count,
+            "window": rule.time_window,
+            "group": group_value,
+            "user": event.user or "",
+            "source_ip": event.source_ip or "",
+            "hostname": event.hostname or "",
+            **(extra or {}),
+        }
+        title = render_template(rule.alert_title_template, **values)[:500]
+        description = render_template(rule.alert_description_template, **values)
 
         source_ips = [str(event.source_ip)] if event.source_ip else []
         affected_users = [str(event.user)] if event.user else []
@@ -340,14 +282,9 @@ class CorrelationEngine:
     async def _purge_old_counters(self) -> None:
         now = datetime.now(timezone.utc).timestamp()
         async with self._lock:
-            to_delete = [
-                k for k, v in self._counters.items()
-                if v.count(now) == 0
-            ]
-            for k in to_delete:
-                del self._counters[k]
-        if to_delete:
-            logger.debug("Purged %d empty window counters", len(to_delete))
+            purged = self._state.purge(now)
+        if purged:
+            logger.debug("Purged %d idle detection state entries", purged)
 
     def stop_cleanup_task(self) -> None:
         if self._cleanup_task and not self._cleanup_task.done():
@@ -355,151 +292,49 @@ class CorrelationEngine:
 
 
 # ---------------------------------------------------------------------------
-# Default built-in rules (seeded on startup)
+# Built-in rules (detection-as-code, loaded from backend/detections/rules)
 # ---------------------------------------------------------------------------
 
-DEFAULT_RULES: list[dict] = [
-    {
-        "name": "SSH Brute Force Detection",
-        "description": "Detects more than 5 failed SSH authentication attempts from the same IP within 5 minutes.",
-        "enabled": True,
-        "severity": "high",
-        "category": "authentication",
-        "condition": {
-            "operator": "AND",
-            "group_by": "source_ip",
-            "filters": [
-                {"field": "log_type", "op": "equals", "value": "ssh"},
-                {"field": "action", "op": "equals", "value": "failed"},
-            ],
-        },
-        "threshold": 5,
-        "time_window": 300,
-        "mitre_tactic": "Credential Access",
-        "mitre_technique": "T1110.001",
-        "alert_title_template": "SSH Brute Force from {group}",
-        "alert_description_template": (
-            "Detected {count} failed SSH login attempts from {group} "
-            "within {window} seconds. Possible brute force attack."
-        ),
-        "tags": ["ssh", "brute-force", "authentication"],
-    },
-    {
-        "name": "Port Scan Detection",
-        "description": "Detects connections to more than 20 distinct destination ports from the same IP within 1 minute.",
-        "enabled": True,
-        "severity": "medium",
-        "category": "network",
-        "condition": {
-            "operator": "AND",
-            "group_by": "source_ip",
-            "filters": [
-                {"field": "log_type", "op": "equals", "value": "firewall"},
-                {"field": "category", "op": "equals", "value": "network"},
-            ],
-        },
-        "threshold": 20,
-        "time_window": 60,
-        "mitre_tactic": "Discovery",
-        "mitre_technique": "T1046",
-        "alert_title_template": "Port Scan Detected from {group}",
-        "alert_description_template": (
-            "Detected {count} firewall events from {group} within {window} seconds. "
-            "Possible network port scan activity."
-        ),
-        "tags": ["port-scan", "network", "discovery"],
-    },
-    {
-        "name": "Multiple Failed Logins Same User",
-        "description": "Detects more than 3 failed login attempts for the same user within 10 minutes.",
-        "enabled": True,
-        "severity": "medium",
-        "category": "authentication",
-        "condition": {
-            "operator": "AND",
-            "group_by": "user",
-            "filters": [
-                {"field": "category", "op": "equals", "value": "authentication"},
-                {"field": "action", "op": "equals", "value": "failed"},
-            ],
-        },
-        "threshold": 3,
-        "time_window": 600,
-        "mitre_tactic": "Credential Access",
-        "mitre_technique": "T1110",
-        "alert_title_template": "Multiple Failed Logins for user {group}",
-        "alert_description_template": (
-            "User {group} has {count} failed login attempts within {window} seconds."
-        ),
-        "tags": ["failed-login", "authentication", "credential-access"],
-    },
-    {
-        "name": "Privilege Escalation via Sudo",
-        "description": "Detects any sudo command run as root.",
-        "enabled": True,
-        "severity": "high",
-        "category": "system",
-        "condition": {
-            "operator": "AND",
-            "group_by": "user",
-            "filters": [
-                {"field": "log_type", "op": "equals", "value": "sudo"},
-                {"field": "parsed_fields.run_as", "op": "equals", "value": "root"},
-            ],
-        },
-        "threshold": 1,
-        "time_window": 3600,
-        "mitre_tactic": "Privilege Escalation",
-        "mitre_technique": "T1548.003",
-        "alert_title_template": "Privilege Escalation via sudo by {group}",
-        "alert_description_template": (
-            "User {group} executed a command as root via sudo. "
-            "This was detected {count} times in {window} seconds."
-        ),
-        "tags": ["sudo", "privilege-escalation", "root"],
-    },
-    {
-        "name": "Traffic to Known Malicious IP",
-        "description": "Detects network connections to IPs tagged as threat indicators.",
-        "enabled": True,
-        "severity": "critical",
-        "category": "threat",
-        "condition": {
-            "operator": "AND",
-            "group_by": "source_ip",
-            "filters": [
-                {"field": "tags", "op": "contains", "value": "threat-match"},
-            ],
-        },
-        "threshold": 1,
-        "time_window": 86400,
-        "mitre_tactic": "Command and Control",
-        "mitre_technique": "T1071",
-        "alert_title_template": "Malware C2 Traffic Detected from {group}",
-        "alert_description_template": (
-            "Network traffic involving a known malicious indicator was detected "
-            "{count} times from {group} in the last {window} seconds."
-        ),
-        "tags": ["threat-intel", "c2", "malware"],
-    },
-]
+async def seed_default_rules(db: AsyncSession, overwrite: bool = False) -> dict:
+    """
+    Sync the YAML detection library into the database.
 
+    New rules are inserted. Existing built-in rules (matched by ``rule_uid``,
+    then by name) are left alone unless ``overwrite`` is true, so analyst
+    tuning in the UI survives restarts. Returns counts for logging.
+    """
+    from app.services.detection.library import load_library
 
-async def seed_default_rules(db: AsyncSession) -> None:
-    """Insert default rules if they don't already exist."""
-    for rule_data in DEFAULT_RULES:
-        existing = await db.execute(
-            select(CorrelationRule).where(CorrelationRule.name == rule_data["name"])
+    inserted = updated = 0
+    for spec in load_library():
+        kwargs = spec.to_rule_kwargs()
+        result = await db.execute(
+            select(CorrelationRule).where(
+                or_(CorrelationRule.rule_uid == spec.id, CorrelationRule.name == spec.name)
+            ).limit(1)
         )
-        if existing.scalar_one_or_none() is None:
-            rule = CorrelationRule(
-                id=uuid.uuid4(),
-                **rule_data,
-            )
-            db.add(rule)
-            logger.info("Seeded default rule: %s", rule_data["name"])
+        existing = result.scalar_one_or_none()
+        if existing is None:
+            db.add(CorrelationRule(id=uuid.uuid4(), **kwargs))
+            inserted += 1
+            logger.info("Seeded built-in rule: %s", spec.name)
+            continue
+        if existing.rule_uid is None:
+            existing.rule_uid = spec.id
+            existing.source = "builtin"
+            if not existing.mitre_techniques:
+                existing.mitre_techniques = kwargs["mitre_techniques"]
+            db.add(existing)
+        if overwrite and existing.source == "builtin":
+            keep_enabled = existing.enabled
+            for key, value in kwargs.items():
+                setattr(existing, key, value)
+            existing.enabled = keep_enabled
+            db.add(existing)
+            updated += 1
     await db.commit()
-    logger.info("Default rule seeding complete.")
+    logger.info("Detection library sync complete: %d inserted, %d updated", inserted, updated)
+    return {"inserted": inserted, "updated": updated}
 
 
 # Module-level singleton

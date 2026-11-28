@@ -1,0 +1,21 @@
+rule: k8s-privileged-pod-created
+cases:
+  - name: pod with one privileged container fires
+    expect: alert
+    events:
+      - sample: k8s/create_privileged_pod.json
+  - name: pod with hostPID fires
+    expect: alert
+    events:
+      - sample: k8s/create_privileged_pod.json
+        patch: {requestObject.spec.hostPID: true, requestObject.spec.containers.1.securityContext.privileged: false}
+  - name: unprivileged pod stays quiet
+    expect: no_alert
+    events:
+      - sample: k8s/create_privileged_pod.json
+        patch: {requestObject.spec.containers.1.securityContext.privileged: false}
+  - name: privileged pod in kube-system (CNI, CSI) stays quiet
+    expect: no_alert
+    events:
+      - sample: k8s/create_privileged_pod.json
+        patch: {objectRef.namespace: kube-system}

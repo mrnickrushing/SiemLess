@@ -1,0 +1,21 @@
+rule: k8s-exec-into-pod
+cases:
+  - name: kubectl exec over SPDY (verb create) fires
+    expect: alert
+    events:
+      - sample: k8s/pod_exec.json
+  - name: kubectl exec over WebSockets (verb get) fires
+    expect: alert
+    events:
+      - sample: k8s/pod_exec.json
+        patch: {verb: get}
+  - name: reading pod logs stays quiet
+    expect: no_alert
+    events:
+      - sample: k8s/pod_exec.json
+        patch: {objectRef.subresource: log, verb: get, responseStatus.code: 200}
+  - name: exec denied by RBAC stays quiet
+    expect: no_alert
+    events:
+      - sample: k8s/pod_exec.json
+        patch: {responseStatus.code: 403, annotations: {authorization.k8s.io/decision: forbid}}

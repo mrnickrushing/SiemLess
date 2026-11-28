@@ -1,0 +1,74 @@
+# Kubernetes audit policy for the SiemLess kind demo.
+# The first matching rule wins, so the noise filters come first.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# Every request produces a RequestReceived and a ResponseComplete stage; keep
+# only the latter so each request becomes one SiemLess event.
+omitStages:
+  - RequestReceived
+rules:
+  # --- Noise -----------------------------------------------------------------
+  # Long-running watches from every controller.
+  - level: None
+    verbs: ["watch"]
+  # Kubelets reporting node and pod status.
+  - level: None
+    userGroups: ["system:nodes"]
+  # Leader-election lease renewals (scheduler, controller-manager, ...).
+  - level: None
+    resources:
+      - group: coordination.k8s.io
+        resources: ["leases"]
+  # Kubernetes Event objects (kubectl get events), not audit events.
+  - level: None
+    resources:
+      - group: ""
+        resources: ["events"]
+  # Health checks and discovery.
+  - level: None
+    nonResourceURLs:
+      - /healthz*
+      - /readyz*
+      - /livez*
+      - /metrics
+      - /openapi*
+      - /api
+      - /apis
+      - /api/v1
+  # Controller-manager and scheduler routine reads.
+  - level: None
+    users: ["system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy"]
+    verbs: ["get", "list"]
+
+  # --- Sensitive objects: never record bodies ---------------------------------
+  # Metadata only, so secret values and tokens never reach the SIEM.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "configmaps", "serviceaccounts/token"]
+      - group: authentication.k8s.io
+        resources: ["tokenreviews"]
+
+  # --- Workload changes and interactive access: full request + response --------
+  # Needed to detect privileged pods (spec.containers[].securityContext) and
+  # exec/attach into running containers.
+  - level: RequestResponse
+    resources:
+      - group: ""
+        resources:
+          - pods
+          - pods/exec
+          - pods/attach
+          - pods/portforward
+          - pods/ephemeralcontainers
+    verbs: ["create", "update", "patch", "delete"]
+
+  # --- RBAC changes: record what was granted -----------------------------------
+  - level: Request
+    resources:
+      - group: rbac.authorization.k8s.io
+        resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+    verbs: ["create", "update", "patch", "delete"]
+
+  # --- Everything else ----------------------------------------------------------
+  - level: Metadata

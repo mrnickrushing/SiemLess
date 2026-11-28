@@ -90,6 +90,18 @@ class Settings(BaseSettings):
     CORRELATION_ENABLED: bool = True
     CORRELATION_WINDOW_CLEANUP_INTERVAL: int = 60
 
+    # Detection-as-code library (backend/detections). On startup new built-in
+    # rules are inserted; set DETECTIONS_SYNC_OVERWRITE=true to also reset
+    # existing built-in rules to the library version (enabled flag is kept).
+    DETECTIONS_SYNC_ON_STARTUP: bool = True
+    DETECTIONS_SYNC_OVERWRITE: bool = False
+
+    # AI agent guardrails: proposed containment actions expire if no human
+    # approves them within this many minutes. Approved actions are POSTed to
+    # CONTAINMENT_WEBHOOK_URL (your SOAR / firewall automation) when set.
+    AGENT_ACTION_TTL_MINUTES: int = 240
+    CONTAINMENT_WEBHOOK_URL: Optional[str] = None
+
     # SLA tracking (minutes until breach; 0 = disabled for that severity)
     SLA_CRITICAL_MINUTES: int = 15
     SLA_HIGH_MINUTES: int = 60
