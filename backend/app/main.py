@@ -20,6 +20,7 @@ from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_se
 from app.routers import watchlists
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
+from app.routers import ai as ai_router
 from app.services.correlation import correlation_engine
 from app.services.syslog_server import syslog_server
 from app.services.kafka_consumer import kafka_consumer_service
@@ -138,7 +139,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("Threat feed manager failed to start: %s", exc)
 
+    # AI triage workers (+ auto-triage poller when AI_AUTO_TRIAGE is high/critical)
+    try:
+        from app.services.ai.llm import ai_configured
+        from app.services.ai.triage import triage_service
+        if ai_configured():
+            await triage_service.start()
+    except Exception as exc:
+        logger.warning("AI triage failed to start: %s", exc)
+
     yield
+
+    try:
+        from app.services.ai.triage import triage_service
+        await triage_service.stop()
+    except Exception:
+        pass
 
     # Shutdown
     if demo_task is not None:
@@ -275,6 +291,7 @@ app.include_router(detections.router, prefix=_API_PREFIX)
 app.include_router(detections.attack_router, prefix=_API_PREFIX)
 app.include_router(agent.router, prefix=_API_PREFIX)
 app.include_router(demo.router, prefix=_API_PREFIX)
+app.include_router(ai_router.router, prefix=_API_PREFIX)
 
 # ---------------------------------------------------------------------------
 # Health check
