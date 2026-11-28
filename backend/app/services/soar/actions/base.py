@@ -215,14 +215,19 @@ class ActionContext:
                               + (f" named {name!r}" if name else "") + " — add one under Settings → Integrations")
         return dict(row.config or {})
 
-    def http(self, base_url: str = "", headers: Optional[dict] = None,
-             ssl_context: Optional[ssl.SSLContext] = None) -> httpx.AsyncClient:
-        """Outbound client. TLS is always verified against the system store unless a caller passes its own
-        SSLContext (e.g. a Kubernetes cluster CA)."""
+    def http(self, base_url: str = "", headers: Optional[dict] = None) -> httpx.AsyncClient:
+        """Outbound client. TLS is always verified against the system trust store."""
+        return httpx.AsyncClient(
+            base_url=base_url, headers=headers or {}, timeout=self.timeout,
+            transport=self.http_transport, follow_redirects=False, verify=ssl.create_default_context(),
+        )
+
+    def http_with_ca(self, base_url: str, cadata: str, headers: Optional[dict] = None) -> httpx.AsyncClient:
+        """Outbound client that verifies TLS against a private CA (e.g. a Kubernetes cluster CA)."""
         return httpx.AsyncClient(
             base_url=base_url, headers=headers or {}, timeout=self.timeout,
             transport=self.http_transport, follow_redirects=False,
-            verify=ssl_context if ssl_context is not None else ssl.create_default_context(),
+            verify=ssl.create_default_context(cadata=cadata),
         )
 
     def boto3_client(self, service: str, cfg: dict):

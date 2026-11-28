@@ -9,7 +9,6 @@ docs/playbooks.md has the manifest.
 """
 from __future__ import annotations
 
-import ssl
 from typing import Literal, Optional
 
 from pydantic import Field
@@ -28,9 +27,11 @@ async def _k8s(ctx: ActionContext, p: ActionParams):
         raise ActionError("kubernetes integration needs 'api_server' and 'token'")
     # TLS is always verified. Lab clusters (kind/minikube) use a self-signed CA: paste it as ``ca_cert``
     # (``kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d``).
-    context = ssl.create_default_context(cadata=cfg["ca_cert"]) if cfg.get("ca_cert") else None
-    return ctx.http(cfg["api_server"].rstrip("/"), ssl_context=context, headers={
-        "Authorization": f"Bearer {cfg['token']}", "Accept": "application/json"})
+    base_url = cfg["api_server"].rstrip("/")
+    headers = {"Authorization": f"Bearer {cfg['token']}", "Accept": "application/json"}
+    if cfg.get("ca_cert"):
+        return ctx.http_with_ca(base_url, cfg["ca_cert"], headers=headers)
+    return ctx.http(base_url, headers=headers)
 
 
 class PodParams(ActionParams):
