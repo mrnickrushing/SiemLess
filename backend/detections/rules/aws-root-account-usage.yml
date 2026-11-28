@@ -1,0 +1,22 @@
+id: aws-root-account-usage
+name: AWS Root Account Usage
+description: An API call or console action made directly by the AWS account root user. Calls made on the root user's behalf by AWS services are excluded.
+severity: high
+category: cloud
+mitre:
+  tactic: Privilege Escalation
+  techniques: [T1078.004]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.userIdentity.type, op: equals, value: Root}
+    - {field: parsed_fields.userIdentity.invokedBy, op: exists, value: false}
+    - {field: parsed_fields.eventType, op: not_equals, value: AwsServiceEvent}
+threshold: 1
+time_window: 3600
+alert:
+  title: Root account used in {group}
+  description: The AWS root user was used from {source_ip}. Root should only be used for the few tasks that require it.
+tags: [aws, cloudtrail, root]

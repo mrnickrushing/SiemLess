@@ -1,0 +1,17 @@
+{
+  "kind": "Event",
+  "apiVersion": "audit.k8s.io/v1",
+  "level": "Request",
+  "auditID": "8d3c2b7e-7d1d-4f9a-9a35-0f3c8a1e5b21",
+  "stage": "ResponseStarted",
+  "requestURI": "/api/v1/namespaces/payments/pods/api-7d9f8b6c5-x2k4q/exec?command=sh&container=api&stdin=true&stdout=true&tty=true",
+  "verb": "create",
+  "user": {"username": "dev-alice", "groups": ["developers", "system:authenticated"]},
+  "sourceIPs": ["172.18.0.1"],
+  "userAgent": "kubectl/v1.31.2 (linux/amd64) kubernetes/5864a46",
+  "objectRef": {"resource": "pods", "namespace": "payments", "name": "api-7d9f8b6c5-x2k4q", "apiVersion": "v1", "subresource": "exec"},
+  "responseStatus": {"metadata": {}, "code": 101},
+  "requestReceivedTimestamp": "2026-01-15T12:00:00.123456Z",
+  "stageTimestamp": "2026-01-15T12:00:00.234567Z",
+  "annotations": {"authorization.k8s.io/decision": "allow", "authorization.k8s.io/reason": "RBAC: allowed by RoleBinding \"dev-exec/payments\""}
+}

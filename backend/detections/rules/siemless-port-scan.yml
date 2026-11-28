@@ -1,0 +1,23 @@
+id: siemless-port-scan
+name: Port Scan Detection
+description: Firewall events from one source IP touching 20 or more distinct destination ports within one minute.
+severity: medium
+category: network
+mitre:
+  tactic: Discovery
+  techniques: [T1046]
+condition:
+  operator: AND
+  group_by: source_ip
+  distinct: destination_port
+  filters:
+    - {field: log_type, op: equals, value: firewall}
+    - {field: destination_port, op: exists}
+threshold: 20
+time_window: 60
+alert:
+  title: Port Scan Detected from {group}
+  description: "{group} contacted {count} distinct destination ports within {window} seconds. Possible network service discovery."
+tags: [port-scan, network, discovery]
+falsepositives:
+  - Authorised vulnerability scanners (add a suppression for their source IPs)

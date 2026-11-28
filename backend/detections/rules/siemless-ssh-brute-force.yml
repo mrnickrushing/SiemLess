@@ -1,0 +1,22 @@
+id: siemless-ssh-brute-force
+name: SSH Brute Force Detection
+description: Five or more failed SSH authentication attempts from the same source IP within five minutes.
+severity: high
+category: authentication
+mitre:
+  tactic: Credential Access
+  techniques: [T1110.001]
+condition:
+  operator: AND
+  group_by: source_ip
+  filters:
+    - {field: log_type, op: equals, value: ssh}
+    - {field: action, op: equals, value: failed}
+threshold: 5
+time_window: 300
+alert:
+  title: SSH Brute Force from {group}
+  description: Detected {count} failed SSH login attempts from {group} within {window} seconds. Possible brute force attack.
+tags: [ssh, brute-force, authentication]
+falsepositives:
+  - Misconfigured automation retrying with a stale key or password

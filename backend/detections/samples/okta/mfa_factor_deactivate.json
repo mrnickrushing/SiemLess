@@ -1,0 +1,19 @@
+{
+  "uuid": "1f4e9a10-598d-11ef-9c2e-1d2b0f0e5c11",
+  "published": "2026-01-15T12:30:00.000Z",
+  "eventType": "user.mfa.factor.deactivate",
+  "version": "0",
+  "severity": "INFO",
+  "displayMessage": "Reset factor for user",
+  "actor": {"id": "00u1helpdesk", "type": "User", "alternateId": "helpdesk.admin@example.com", "displayName": "Helpdesk Admin"},
+  "client": {
+    "ipAddress": "203.0.113.45",
+    "geographicalContext": {"city": "Chicago", "state": "Illinois", "country": "United States", "geolocation": {"lat": 41.8781, "lon": -87.6298}}
+  },
+  "outcome": {"result": "SUCCESS"},
+  "target": [
+    {"id": "00u1qw1mqitPHM8AJ0g7", "type": "User", "alternateId": "jane.doe@example.com", "displayName": "Jane Doe"},
+    {"id": "mfa1abcd", "type": "Factor", "alternateId": "unknown", "displayName": "Okta Verify"}
+  ],
+  "debugContext": {"debugData": {"factor": "OKTA_VERIFY_PUSH"}}
+}

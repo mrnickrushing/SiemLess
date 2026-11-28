@@ -54,24 +54,19 @@ class AWSCloudTrailConnector(BaseConnector):
             logger.error("CloudTrail lookup_events failed: %s", exc)
             raise
 
+        from app.services.parsers import LogParser
+
+        parser = LogParser()
         events = response.get("Events", [])
         count = 0
         for evt in events:
             try:
-                await store_event(db, {
-                    "raw_log": str(evt),
-                    "source": "aws_cloudtrail",
-                    "log_source": "aws_cloudtrail",
-                    "log_type": "cloudtrail",
-                    "category": "system",
-                    "severity": "low",
-                    "timestamp": evt.get("EventTime"),
-                    "hostname": evt.get("Username", "aws"),
-                    "source_ip": evt.get("SourceIPAddress"),
-                    "message": evt.get("EventName", "CloudTrail event"),
-                    "user": evt.get("Username"),
-                })
-                count += 1
+                # Each lookup_events item carries the full record as a JSON
+                # string in CloudTrailEvent; parse that so detections see the
+                # same fields as CloudTrail log files and EventBridge.
+                for parsed in parser.parse_records(evt, log_source="aws_cloudtrail"):
+                    await store_event(db, parser.normalize(parsed), log_source="aws_cloudtrail")
+                    count += 1
             except Exception as exc:
                 logger.debug("CloudTrail event storage failed: %s", exc)
 

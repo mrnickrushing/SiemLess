@@ -1,0 +1,21 @@
+id: siemless-failed-logins-same-user
+name: Multiple Failed Logins Same User
+description: Three or more failed logins for the same account within ten minutes, from any authentication source (SSH, Windows, Okta, Entra ID, AWS console).
+severity: medium
+category: authentication
+mitre:
+  tactic: Credential Access
+  techniques: [T1110]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: category, op: equals, value: authentication}
+    - {field: action, op: equals, value: failed}
+    - {field: user, op: exists}
+threshold: 3
+time_window: 600
+alert:
+  title: Multiple Failed Logins for user {group}
+  description: User {group} has {count} failed login attempts within {window} seconds.
+tags: [failed-login, authentication, credential-access]

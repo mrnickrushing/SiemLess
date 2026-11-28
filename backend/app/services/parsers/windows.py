@@ -24,8 +24,23 @@ def _windows_logon_type(logon_type: int) -> str:
     return _LOGON_TYPES.get(logon_type, f"Unknown({logon_type})")
 
 
+_RE_EVENT_ID = re.compile(r"Event\s*ID[\s:=]*(\d{3,5})", re.IGNORECASE)
+
+
+def _with_event_id(result: dict, message: str) -> dict:
+    """Expose the numeric event ID as ``EventID`` (the Sigma field name)."""
+    m = _RE_EVENT_ID.search(message)
+    if m:
+        result.setdefault("parsed_fields", {})["EventID"] = int(m.group(1))
+    return result
+
+
 def parse_windows_event(message: str) -> dict:
     """Parse a Windows security event log message."""
+    return _with_event_id(_parse_windows_event(message), message)
+
+
+def _parse_windows_event(message: str) -> dict:
     result: dict = {"log_type": "windows", "category": "authentication"}
 
     # Determine event type first so we assign the correct action below.

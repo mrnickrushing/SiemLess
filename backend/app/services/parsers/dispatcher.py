@@ -22,6 +22,49 @@ from app.services.parsers.sudo import parse_sudo_log
 from app.services.parsers.windows import parse_windows_event
 from app.services.parsers.json_log import parse_json_log
 from app.services.parsers.cef import parse_cef
+from app.services.parsers.cloudtrail import is_cloudtrail, parse_cloudtrail
+from app.services.parsers.okta import is_okta, parse_okta
+from app.services.parsers.entra import is_entra_signin, parse_entra_signin
+from app.services.parsers.k8s_audit import is_k8s_audit, parse_k8s_audit
+
+# Structured JSON formats recognised by shape, checked in order.
+STRUCTURED_PARSERS = (
+    ("cloudtrail", is_cloudtrail, parse_cloudtrail),
+    ("k8s_audit", is_k8s_audit, parse_k8s_audit),
+    ("okta", is_okta, parse_okta),
+    ("entra_id", is_entra_signin, parse_entra_signin),
+)
+
+
+def split_records(data):
+    """
+    Expand container documents into individual records:
+    CloudTrail log files (``{"Records": [...]}``), Kubernetes ``EventList``,
+    Graph API pages (``{"value": [...]}``), EventBridge envelopes
+    (``{"detail-type": ..., "detail": {...}}``) and plain JSON arrays.
+    """
+    if isinstance(data, list):
+        out = []
+        for item in data:
+            out.extend(split_records(item))
+        return out
+    if isinstance(data, dict):
+        if isinstance(data.get("Records"), list):
+            return split_records(data["Records"])
+        if data.get("kind") == "EventList" and isinstance(data.get("items"), list):
+            return split_records(data["items"])
+        if isinstance(data.get("value"), list) and "@odata.context" in data:
+            return split_records(data["value"])
+        if isinstance(data.get("records"), list) and not data.get("eventType"):
+            return split_records(data["records"])  # Azure Monitor export
+        if "detail-type" in data and isinstance(data.get("detail"), dict):
+            return [data["detail"]]
+        if isinstance(data.get("CloudTrailEvent"), str):  # boto3 lookup_events item
+            try:
+                return [json.loads(data["CloudTrailEvent"])]
+            except json.JSONDecodeError:
+                pass
+    return [data]
 
 
 class LogParser:
@@ -31,11 +74,49 @@ class LogParser:
     # Public API
     # ------------------------------------------------------------------
 
+    def parse_records(self, raw: "str | dict | list", log_source: str = "api") -> list[dict]:
+        """
+        Parse a payload that may contain many records (a CloudTrail file, a
+        Kubernetes EventList, a JSON array) into one parsed dict per record.
+        Non-JSON input is treated as a single log line.
+        """
+        if isinstance(raw, str):
+            text = raw.strip()
+            if not text.startswith(("{", "[")):
+                return [self.parse(text, log_source=log_source)]
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError:
+                return [self.parse(text, log_source=log_source)]
+        else:
+            data = raw
+        return [self.parse_structured(rec, log_source=log_source) for rec in split_records(data)]
+
+    def parse_structured(self, record, log_source: str = "api") -> dict:
+        """Parse an already-decoded JSON record."""
+        raw_log = json.dumps(record, separators=(",", ":"), default=str)
+        parsed = None
+        if isinstance(record, dict):
+            for _name, detect, parse_fn in STRUCTURED_PARSERS:
+                if detect(record):
+                    parsed = parse_fn(record)
+                    break
+        if parsed is None:
+            parsed = parse_json_log(raw_log)
+        parsed["raw_log"] = raw_log
+        parsed["log_source"] = log_source
+        return parsed
+
     def parse(self, raw_log: str, log_source: str = "api") -> dict:
         raw_log = raw_log.strip()
         fmt = self.detect_format(raw_log)
 
         if fmt == "json":
+            records = split_records(json.loads(raw_log))
+            if len(records) == 1 and isinstance(records[0], dict):
+                parsed = self.parse_structured(records[0], log_source=log_source)
+                parsed["raw_log"] = raw_log
+                return parsed
             parsed = parse_json_log(raw_log)
         elif fmt == "cef":
             parsed = parse_cef(raw_log)
@@ -82,10 +163,8 @@ class LogParser:
             log_source=parsed.get("log_source", "api"),
             log_type=parsed.get("log_type", "generic"),
             severity=self.classify_severity(parsed),
-            category=parsed.get(
-                "category",
-                category_from_log_type(parsed.get("log_type", "generic")),
-            ),
+            category=parsed.get("category")
+            or category_from_log_type(parsed.get("log_type", "generic")),
             message=parsed.get("message"),
             raw_log=parsed.get("raw_log"),
             parsed_fields=parsed.get("parsed_fields"),

@@ -90,6 +90,68 @@ async def create_case(
     return CaseRead.model_validate(case)
 
 
+@router.post(
+    "/from-alert/{alert_id}",
+    status_code=status.HTTP_201_CREATED,
+    summary="Open a case from an alert and its related alerts",
+)
+async def create_case_from_alert(
+    alert_id: str,
+    payload: dict | None = None,
+    db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
+) -> dict:
+    """
+    Groups the alert with every unresolved alert that shares a source IP or
+    user within ``hours`` (default 24), links their events so the case
+    timeline is reconstructed automatically, and records why they were grouped.
+    """
+    from app.models.alert import Alert
+    from app.services.alert_grouping import SEVERITY_RANK, find_related_alerts
+
+    payload = payload or {}
+    hours = max(1, min(int(payload.get("hours", 24)), 720))
+    try:
+        alert_uuid = uuid.UUID(alert_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="alert_id must be a UUID")
+    alert = (await db.execute(select(Alert).where(Alert.id == alert_uuid))).scalar_one_or_none()
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    related = await find_related_alerts(db, alert, hours=hours, open_only=True)
+    group = [alert, *related]
+    severity = max((a.severity for a in group), key=lambda s: SEVERITY_RANK.get(s, 0))
+    entities = sorted({*(alert.source_ips or []), *(alert.affected_users or [])})
+    case = Case(
+        id=str(uuid.uuid4()),
+        title=(payload.get("title") or f"Investigation: {alert.title}")[:500],
+        description=(f"Opened from alert {alert.id}. Grouped {len(group)} alert(s) sharing "
+                     f"{', '.join(entities) or 'no entities'} within {hours}h."),
+        severity=severity,
+        status="investigating",
+        created_by=username,
+        tags={"auto_grouped": True, "entities": entities},
+    )
+    db.add(case)
+    await db.flush()
+    event_ids: list[str] = []
+    for a in group:
+        db.add(CaseAlert(id=str(uuid.uuid4()), case_id=case.id, alert_id=str(a.id)))
+        for eid in a.event_ids or []:
+            if eid not in event_ids:
+                event_ids.append(eid)
+    for eid in event_ids[:500]:
+        db.add(CaseEvent(id=str(uuid.uuid4()), case_id=case.id, event_id=eid, added_by=username))
+    db.add(CaseComment(
+        id=str(uuid.uuid4()), case_id=case.id, author=username,
+        body="Alerts grouped automatically:\n" + "\n".join(
+            f"- {a.created_at:%Y-%m-%d %H:%M} [{a.severity}] {a.title}" for a in group),
+    ))
+    await db.commit()
+    return {"case_id": case.id, "linked_alert_ids": [str(a.id) for a in group],
+            "linked_event_count": min(len(event_ids), 500)}
+
+
 @router.get("/{case_id}", response_model=dict, summary="Get case with linked data")
 async def get_case(
     case_id: str,

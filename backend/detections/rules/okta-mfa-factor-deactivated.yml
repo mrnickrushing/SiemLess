@@ -1,0 +1,21 @@
+id: okta-mfa-factor-deactivated
+name: Okta MFA Factor Reset or Deactivated
+description: An MFA factor was deactivated or all factors were reset for a user — often a social-engineering step against the help desk.
+severity: high
+category: identity
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1556.006]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: okta}
+    - {field: parsed_fields.eventType, op: in, value: [user.mfa.factor.deactivate, user.mfa.factor.reset_all]}
+    - {field: parsed_fields.outcome.result, op: equals, value: SUCCESS}
+threshold: 1
+time_window: 3600
+alert:
+  title: MFA factor removed by {group}
+  description: "{group} deactivated or reset an MFA factor from {source_ip}. Confirm the target user requested it."
+tags: [okta, mfa, identity]

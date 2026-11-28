@@ -56,6 +56,8 @@ class Alert(Base):
         DateTime(timezone=True), nullable=True
     )
     assigned_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # First time the alert left the "open" state — used for time-to-triage metrics
+    triaged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Deduplication and risk scoring
     hit_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")

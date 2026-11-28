@@ -1,0 +1,21 @@
+rule: aws-cloudtrail-logging-tampered
+cases:
+  - name: StopLogging fires
+    expect: alert
+    events:
+      - sample: aws/stop_logging.json
+  - name: DeleteTrail fires
+    expect: alert
+    events:
+      - sample: aws/stop_logging.json
+        patch: {eventName: DeleteTrail}
+  - name: StartLogging stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/stop_logging.json
+        patch: {eventName: StartLogging}
+  - name: denied StopLogging stays quiet
+    expect: no_alert
+    events:
+      - sample: aws/stop_logging.json
+        patch: {errorCode: AccessDenied}

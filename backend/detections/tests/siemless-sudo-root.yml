@@ -1,0 +1,10 @@
+rule: siemless-sudo-root
+cases:
+  - name: sudo to root fires
+    expect: alert
+    events:
+      - raw: "Jan 15 12:00:00 web1 sudo: alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/bash"
+  - name: sudo to a service account stays quiet
+    expect: no_alert
+    events:
+      - raw: "Jan 15 12:00:00 web1 sudo: bob : TTY=pts/1 ; PWD=/tmp ; USER=www-data ; COMMAND=/usr/bin/systemctl restart nginx"

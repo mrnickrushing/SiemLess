@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.deps import get_current_user
 from app.models.saved_search import SavedSearch
 from app.schemas.saved_search import (
     SavedSearchCreate,
@@ -18,7 +19,7 @@ from app.schemas.saved_search import (
     SavedSearchUpdate,
 )
 
-router = APIRouter(prefix="/saved-searches", tags=["saved-searches"])
+router = APIRouter(prefix="/saved-searches", tags=["saved-searches"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 

@@ -1,0 +1,21 @@
+rule: okta-mfa-factor-deactivated
+cases:
+  - name: factor deactivation fires
+    expect: alert
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+  - name: reset of all factors fires
+    expect: alert
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+        patch: {eventType: user.mfa.factor.reset_all}
+  - name: failed deactivation stays quiet
+    expect: no_alert
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+        patch: {outcome.result: FAILURE}
+  - name: factor activation stays quiet
+    expect: no_alert
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+        patch: {eventType: user.mfa.factor.activate}

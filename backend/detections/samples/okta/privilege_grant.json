@@ -1,0 +1,13 @@
+{
+  "uuid": "7a3c1b2e-598e-11ef-8b1d-6f1a2c3d4e5f",
+  "published": "2026-01-15T13:00:00.000Z",
+  "eventType": "user.account.privilege.grant",
+  "version": "0",
+  "severity": "INFO",
+  "displayMessage": "Grant user privilege",
+  "actor": {"id": "00u1admin", "type": "User", "alternateId": "it.admin@example.com", "displayName": "IT Admin"},
+  "client": {"ipAddress": "203.0.113.46", "geographicalContext": {"city": "Chicago", "country": "United States", "geolocation": {"lat": 41.8781, "lon": -87.6298}}},
+  "outcome": {"result": "SUCCESS"},
+  "target": [{"id": "00u1qw1mqitPHM8AJ0g7", "type": "User", "alternateId": "jane.doe@example.com", "displayName": "Jane Doe"}],
+  "debugContext": {"debugData": {"privilegeGranted": "Super administrator"}}
+}

@@ -13,10 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.deps import get_current_user
 from app.models.alert import Alert
 from app.schemas.alert import AlertCreate, AlertList, AlertRead, AlertUpdate
 
-router = APIRouter(prefix="/alerts", tags=["alerts"])
+router = APIRouter(prefix="/alerts", tags=["alerts"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 
@@ -112,6 +113,22 @@ async def get_alert(
     return alert
 
 
+@router.get("/{alert_id}/related", summary="Alerts sharing an IP or user within a time window")
+async def related_alerts(
+    alert_id: UUID,
+    hours: int = Query(24, ge=1, le=720),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    from app.services.alert_grouping import find_related_alerts
+
+    alert = (await db.execute(select(Alert).where(Alert.id == alert_id))).scalar_one_or_none()
+    if not alert:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+    related = await find_related_alerts(db, alert, hours=hours)
+    return {"alert_id": str(alert_id), "hours": hours,
+            "related": [AlertRead.model_validate(a).model_dump(mode="json") for a in related]}
+
+
 @router.patch("/{alert_id}", response_model=AlertRead, summary="Update alert status, notes, or assignment")
 async def update_alert(
     alert_id: UUID,
@@ -124,9 +141,14 @@ async def update_alert(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
 
     update_dict = update_data.model_dump(exclude_unset=True)
+    previous_status = alert.status
 
     for field, value in update_dict.items():
         setattr(alert, field, value)
+
+    # First move out of "open" marks the alert as triaged (time-to-triage metric)
+    if previous_status == "open" and alert.status != "open" and not alert.triaged_at:
+        alert.triaged_at = datetime.now(timezone.utc)
 
     # Auto-set resolved_at when status becomes resolved or false_positive
     if update_data.status in ("resolved", "false_positive") and not alert.resolved_at:

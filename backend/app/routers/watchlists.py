@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.deps import get_current_user
 from app.models.watchlist import WatchlistEntry
 from app.schemas.watchlist import (
     WatchlistEntryCreate,
@@ -20,7 +21,7 @@ from app.schemas.watchlist import (
     WatchlistEntryRead,
 )
 
-router = APIRouter(prefix="/watchlist", tags=["watchlist"])
+router = APIRouter(prefix="/watchlist", tags=["watchlist"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 _VALID_TYPES = {"ip", "user", "hash", "domain"}

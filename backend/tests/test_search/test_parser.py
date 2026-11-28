@@ -165,10 +165,11 @@ class TestBuildSearchClause:
         clause, terms = _build_search_clause("source_ip:10.0.0.1")
         assert "10.0.0.1" in terms
 
-    def test_unknown_field_falls_through_to_fulltext(self):
-        # 'foobar' is not in FIELD_MAP → treated as full-text term
-        clause, terms = _build_search_clause("foobar:value")
-        assert "foobar:value" in terms
+    def test_unknown_field_is_rejected(self):
+        # Unknown field names raise so the endpoint can return HTTP 400 with
+        # the list of valid fields (instead of silently searching full text).
+        with pytest.raises(ValueError, match="Unknown search field"):
+            _build_search_clause("foobar:value")
 
     def test_boolean_combination(self):
         clause, terms = _build_search_clause("severity:high AND user:admin")

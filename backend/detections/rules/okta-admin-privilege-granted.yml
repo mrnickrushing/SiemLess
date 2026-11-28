@@ -1,0 +1,21 @@
+id: okta-admin-privilege-granted
+name: Okta Administrator Privilege Granted
+description: An administrator role was granted to a user or group in Okta.
+severity: high
+category: identity
+mitre:
+  tactic: Persistence
+  techniques: [T1098.003]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: okta}
+    - {field: parsed_fields.eventType, op: in, value: [user.account.privilege.grant, group.privilege.grant]}
+    - {field: parsed_fields.outcome.result, op: equals, value: SUCCESS}
+threshold: 1
+time_window: 3600
+alert:
+  title: Okta admin privilege granted by {group}
+  description: "{group} granted an Okta administrator role. Verify against a change ticket."
+tags: [okta, privilege, identity]

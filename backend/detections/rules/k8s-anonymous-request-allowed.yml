@@ -1,0 +1,25 @@
+id: k8s-anonymous-request-allowed
+name: Kubernetes Anonymous Request Allowed
+description: The API server authorised a request from system:anonymous to something other than health and version endpoints.
+severity: high
+category: kubernetes
+mitre:
+  tactic: Initial Access
+  techniques: [T1078.001]
+condition:
+  operator: AND
+  group_by: source_ip
+  filters:
+    - {field: log_type, op: equals, value: k8s_audit}
+    - {field: user, op: equals, value: "system:anonymous"}
+    - {field: parsed_fields.annotations.authorization.k8s.io/decision, op: equals, value: allow}
+    - field: parsed_fields.requestURI
+      op: startswith
+      value: [/healthz, /livez, /readyz, /version, /.well-known/openid-configuration, /openid/v1/jwks]
+      negate: true
+threshold: 1
+time_window: 3600
+alert:
+  title: Anonymous Kubernetes API access from {group}
+  description: An unauthenticated request from {group} was allowed by RBAC. Look for bindings to system:anonymous or system:unauthenticated.
+tags: [kubernetes, anonymous, rbac]

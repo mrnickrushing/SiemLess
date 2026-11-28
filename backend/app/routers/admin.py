@@ -153,6 +153,9 @@ async def create_token(
         payload (dict): Optional keys:
             - "username" (str): Username to associate the token with; defaults to the requesting admin's username.
             - "description" (str): Human-readable description for the token.
+            - "scope" (str): "full" (default), "agent" (AI triage agent: read + propose only)
+              or "ingest" (POST /ingest/* only). See app/services/scopes.py.
+            - "expires_in_days" (int): Optional lifetime.
         db (AsyncSession): Database session (dependency-injected).
         req_username (str): Requesting admin's username (dependency-injected).
     
@@ -160,13 +163,30 @@ async def create_token(
         dict: A mapping containing the token record fields (`id`, `username`, `description`, `expires_at`, `created_at`) plus
         `raw_token` — the plain token value returned only on creation.
     """
+    from datetime import datetime, timedelta, timezone
+
+    from app.services.scopes import SCOPES
+
+    scope = payload.get("scope", "full")
+    if scope not in SCOPES:
+        raise HTTPException(status_code=400, detail=f"scope must be one of {SCOPES}")
+    username = payload.get("username", req_username)
+    if scope == "agent" and not username.startswith("agent:"):
+        # Agent identities are always distinguishable from humans in audit
+        # logs and are refused by require_human() even if mis-scoped later.
+        username = f"agent:{username}"
+    expires_at = None
+    if payload.get("expires_in_days"):
+        expires_at = datetime.now(timezone.utc) + timedelta(days=int(payload["expires_in_days"]))
     raw_token = secrets.token_urlsafe(48)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     token = APIToken(
         id=str(uuid.uuid4()),
-        username=payload.get("username", req_username),
+        username=username,
         token_hash=token_hash,
         description=payload.get("description"),
+        scope=scope,
+        expires_at=expires_at,
     )
     db.add(token)
     await db.commit()
@@ -255,6 +275,7 @@ def _token_to_dict(t: APIToken) -> dict:
         "id": t.id,
         "username": t.username,
         "description": t.description,
+        "scope": getattr(t, "scope", "full"),
         "expires_at": t.expires_at.isoformat() if t.expires_at else None,
         "created_at": t.created_at.isoformat(),
     }

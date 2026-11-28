@@ -1,0 +1,33 @@
+{
+  "eventVersion": "1.09",
+  "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDAJ45Q7YFFAREXAMPLE",
+    "arn": "arn:aws:iam::111122223333:user/ops-admin",
+    "accountId": "111122223333",
+    "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+    "userName": "ops-admin"
+  },
+  "eventTime": "2026-01-15T12:05:00Z",
+  "eventSource": "iam.amazonaws.com",
+  "eventName": "CreateAccessKey",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "203.0.113.77",
+  "userAgent": "aws-cli/2.22.0 Python/3.12.6 Linux/6.8 exe/x86_64",
+  "requestParameters": {"userName": "backup-svc"},
+  "responseElements": {
+    "accessKey": {
+      "accessKeyId": "AKIAI44QH8DHBEXAMPLE",
+      "status": "Active",
+      "userName": "backup-svc",
+      "createDate": "Jan 15, 2026 12:05:00 PM"
+    }
+  },
+  "requestID": "04832c2e-4b43-4f1b-9f64-EXAMPLE11111",
+  "eventID": "a0b4c9e1-6c2f-4b71-9d27-EXAMPLE22222",
+  "readOnly": false,
+  "eventType": "AwsApiCall",
+  "managementEvent": true,
+  "recipientAccountId": "111122223333",
+  "eventCategory": "Management"
+}

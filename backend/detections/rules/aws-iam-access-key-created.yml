@@ -1,0 +1,24 @@
+id: aws-iam-access-key-created
+name: AWS IAM Access Key Created
+description: A new long-lived IAM access key was created. Attackers create keys to keep access after the initial credential is rotated.
+severity: medium
+category: cloud
+mitre:
+  tactic: Persistence
+  techniques: [T1098.001]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: iam.amazonaws.com}
+    - {field: parsed_fields.eventName, op: equals, value: CreateAccessKey}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+threshold: 1
+time_window: 3600
+alert:
+  title: IAM access key created by {group}
+  description: "{group} created a new IAM access key from {source_ip}."
+tags: [aws, cloudtrail, iam, persistence]
+falsepositives:
+  - Planned key rotation by the platform team

@@ -1,0 +1,30 @@
+id: k8s-privileged-pod-created
+name: Kubernetes Privileged or Host-Namespace Pod Created
+description: A pod was created with a privileged container or with hostPID / hostNetwork / hostIPC, giving it a path to the node.
+severity: high
+category: kubernetes
+mitre:
+  tactic: Privilege Escalation
+  techniques: [T1611, T1610]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: k8s_audit}
+    - {field: parsed_fields.objectRef.resource, op: equals, value: pods}
+    - {field: parsed_fields.verb, op: equals, value: create}
+    - {field: action, op: equals, value: success}
+    - {field: parsed_fields.objectRef.namespace, op: equals, value: kube-system, negate: true}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.requestObject.spec.containers.securityContext.privileged, op: equals, value: true}
+        - {field: parsed_fields.requestObject.spec.initContainers.securityContext.privileged, op: equals, value: true}
+        - {field: parsed_fields.requestObject.spec.hostPID, op: equals, value: true}
+        - {field: parsed_fields.requestObject.spec.hostNetwork, op: equals, value: true}
+        - {field: parsed_fields.requestObject.spec.hostIPC, op: equals, value: true}
+threshold: 1
+time_window: 3600
+alert:
+  title: Privileged pod created by {group}
+  description: "{group} created a pod with privileged or host-namespace settings. Requires an audit policy that logs pod request bodies."
+tags: [kubernetes, privileged, container-escape]

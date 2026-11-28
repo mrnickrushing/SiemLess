@@ -1,0 +1,31 @@
+id: aws-console-login-without-mfa
+name: AWS Console Login Without MFA
+description: >
+  A successful AWS Management Console sign-in by an IAM user or the root user
+  without multi-factor authentication. Federated (AssumedRole) sign-ins are
+  excluded because MFA is enforced by the identity provider and CloudTrail
+  always records MFAUsed=No for them.
+severity: high
+category: authentication
+mitre:
+  tactic: Initial Access
+  techniques: [T1078.004]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventName, op: equals, value: ConsoleLogin}
+    - {field: parsed_fields.responseElements.ConsoleLogin, op: equals, value: Success}
+    - {field: parsed_fields.additionalEventData.MFAUsed, op: equals, value: "No"}
+    - {field: parsed_fields.userIdentity.type, op: in, value: [IAMUser, Root]}
+threshold: 1
+time_window: 3600
+alert:
+  title: AWS console login without MFA by {group}
+  description: "{group} signed in to the AWS console from {source_ip} without MFA."
+tags: [aws, cloudtrail, mfa, identity]
+references:
+  - https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html
+falsepositives:
+  - Break-glass accounts during a documented incident

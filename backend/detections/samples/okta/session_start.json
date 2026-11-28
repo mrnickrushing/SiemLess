@@ -1,0 +1,37 @@
+{
+  "uuid": "dc9fd3c0-598c-11ef-8478-2b7584bf8d5a",
+  "published": "2026-01-15T12:00:00.000Z",
+  "eventType": "user.session.start",
+  "version": "0",
+  "severity": "INFO",
+  "displayMessage": "User login to Okta",
+  "actor": {
+    "id": "00u1qw1mqitPHM8AJ0g7",
+    "type": "User",
+    "alternateId": "jane.doe@example.com",
+    "displayName": "Jane Doe"
+  },
+  "client": {
+    "userAgent": {
+      "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15",
+      "os": "Mac OS X",
+      "browser": "SAFARI"
+    },
+    "zone": "null",
+    "device": "Computer",
+    "ipAddress": "198.51.100.10",
+    "geographicalContext": {
+      "city": "New York",
+      "state": "New York",
+      "country": "United States",
+      "postalCode": "10001",
+      "geolocation": {"lat": 40.7128, "lon": -74.006}
+    }
+  },
+  "outcome": {"result": "SUCCESS"},
+  "target": [],
+  "transaction": {"type": "WEB", "id": "Zr3ExampleTxn"},
+  "authenticationContext": {"externalSessionId": "102bZDNFfWaQSyEZQuDgWt-uQ", "authenticationStep": 0},
+  "securityContext": {"asNumber": 64500, "asOrg": "example isp", "isp": "example isp", "domain": "example.net", "isProxy": false},
+  "debugContext": {"debugData": {"requestUri": "/api/v1/authn", "threatSuspected": "false"}}
+}
