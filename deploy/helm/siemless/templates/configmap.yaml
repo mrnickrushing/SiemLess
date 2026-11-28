@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "siemless.fullname" . }}
+  labels:
+    {{- include "siemless.labels" . | nindent 4 }}
+data:
+  DEBUG: {{ .Values.config.debug | toString | quote }}
+  PORT: {{ .Values.service.port | toString | quote }}
+  ADMIN_USERNAME: {{ .Values.config.adminUsername | quote }}
+  CORS_ORIGINS: {{ .Values.config.corsOrigins | quote }}
+  PUBLIC_BASE_URL: {{ .Values.config.publicBaseUrl | quote }}
+  REDIS_URL: {{ include "siemless.redisUrl" . | quote }}
+  SYSLOG_ENABLED: {{ .Values.config.syslog.enabled | toString | quote }}
+  SYSLOG_HOST: "0.0.0.0"
+  SYSLOG_PORT: {{ .Values.config.syslog.port | toString | quote }}
+  CORRELATION_ENABLED: {{ .Values.config.correlationEnabled | toString | quote }}
+  UEBA_ENABLED: {{ .Values.config.uebaEnabled | toString | quote }}
+  ASSET_DISCOVERY_ENABLED: {{ .Values.config.assetDiscoveryEnabled | toString | quote }}
+  EVENT_RETENTION_DAYS: {{ .Values.config.eventRetentionDays | toString | quote }}
+  {{- range $k, $v := .Values.config.extraEnv }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}

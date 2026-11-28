@@ -1,0 +1,18 @@
+apiVersion: v2
+name: siemless
+description: >-
+  SiemLess — a self-hosted SIEM (FastAPI + React + PostgreSQL + Redis).
+  Deploys the backend (which also serves the bundled React UI), plus optional
+  in-cluster PostgreSQL and Redis.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - siem
+  - security
+  - detection
+  - sigma
+  - kubernetes-audit
+home: https://github.com/mrnickrushing/siemless
+sources:
+  - https://github.com/mrnickrushing/siemless

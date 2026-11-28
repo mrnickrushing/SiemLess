@@ -1,0 +1,61 @@
+# kind cluster with kube-apiserver audit logging sent to SiemLess.
+#
+# This file is a template: up.sh replaces __AUDIT_DIR__ with the absolute path
+# of deploy/kind/.generated (which holds audit-policy.yaml and the rendered
+# audit-webhook-kubeconfig.yaml) and writes the result to
+# .generated/kind-config.yaml. The directory, not the individual files, is
+# mounted so that up.sh can rewrite the webhook kubeconfig after the cluster
+# exists (a single-file bind mount would keep pointing at the old inode).
+#
+# The kubeadm patch below uses the v1beta3 ClusterConfiguration map form of
+# extraArgs. up.sh pins a Kubernetes 1.30 node image, which kind configures
+# with kubeadm v1beta3. If you switch to a node image whose kind release uses
+# kubeadm v1beta4, extraArgs becomes a list of {name, value} pairs.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: siemless
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: __AUDIT_DIR__
+        containerPath: /etc/kubernetes/audit
+        readOnly: true
+    extraPortMappings:
+      # SiemLess UI/API (NodePort 30800) -> http://localhost:8080
+      - containerPort: 30800
+        hostPort: 8080
+        protocol: TCP
+      # Syslog (NodePort 30514) -> localhost:5514
+      - containerPort: 30514
+        hostPort: 5514
+        protocol: UDP
+      - containerPort: 30514
+        hostPort: 5514
+        protocol: TCP
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            audit-policy-file: /etc/kubernetes/audit/audit-policy.yaml
+            audit-webhook-config-file: /etc/kubernetes/audit/audit-webhook-kubeconfig.yaml
+            audit-webhook-mode: batch
+            audit-webhook-batch-max-wait: 5s
+            audit-webhook-initial-backoff: 5s
+            # Also keep a local copy on the node for debugging:
+            #   docker exec siemless-control-plane tail -f /var/log/kubernetes/audit/audit.log
+            audit-log-path: /var/log/kubernetes/audit/audit.log
+            audit-log-maxage: "1"
+            audit-log-maxbackup: "2"
+            audit-log-maxsize: "50"
+          extraVolumes:
+            - name: audit-config
+              hostPath: /etc/kubernetes/audit
+              mountPath: /etc/kubernetes/audit
+              readOnly: true
+              pathType: Directory
+            - name: audit-logs
+              hostPath: /var/log/kubernetes/audit
+              mountPath: /var/log/kubernetes/audit
+              readOnly: false
+              pathType: DirectoryOrCreate

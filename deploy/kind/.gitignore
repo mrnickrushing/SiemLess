@@ -1,0 +1,2 @@
+# Rendered configs; the webhook kubeconfig contains an API token.
+.generated/

@@ -1,0 +1,229 @@
+# Default values for the SiemLess chart.
+#
+# The image is built from the repository-root Dockerfile, which bundles the
+# React frontend into the FastAPI backend (UI and API are both served on 8000):
+#
+#   docker build -t siemless:dev .
+#
+# For kind, load it with `kind load docker-image siemless:dev` and set
+# image.pullPolicy=Never (deploy/kind/up.sh does all of this).
+
+image:
+  repository: siemless
+  tag: dev
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Keep this at 1. The correlation engine holds its sliding-window threshold
+# counters in process memory (see the header of
+# backend/app/services/correlation.py), and the syslog listener and background
+# loops (retention, connectors, threat feeds) also run in-process. With more
+# than one replica each pod would count events separately, so thresholds would
+# be reached late or never, and background jobs would run once per pod.
+# Scale out only after moving the window counters to Redis.
+replicaCount: 1
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # SiemLess never talks to the Kubernetes API, so it does not need a token.
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# The upstream python:3.12-slim base image has no USER directive and runs as
+# root by default. The app needs no root privileges (it listens on 8000 and
+# 5514 and writes only to /tmp), so the chart runs it as an arbitrary
+# unprivileged UID. Files in the image are root-owned but world-readable,
+# which is all the app needs.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  # The app writes Python bytecode caches and uploads; /tmp is an emptyDir,
+  # but the root filesystem is left writable to avoid surprises.
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: ["ALL"]
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# ---------------------------------------------------------------------------
+# Application configuration (non-secret) — rendered into a ConfigMap.
+# Names match backend/app/config.py.
+# ---------------------------------------------------------------------------
+config:
+  debug: false
+  adminUsername: admin
+  # Restrict to your UI origin(s) in production, e.g. "https://siem.example.com".
+  corsOrigins: "*"
+  # Absolute public URL, used for OIDC redirect URIs.
+  publicBaseUrl: "http://localhost:8000"
+  syslog:
+    enabled: true
+    port: 5514
+  correlationEnabled: true
+  uebaEnabled: false
+  assetDiscoveryEnabled: true
+  eventRetentionDays: 90
+  # Any additional environment variables (plain values), e.g.
+  #   SLACK_WEBHOOK_URL is a secret — put it in secrets.extra instead.
+  extraEnv: {}
+    # KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+    # S3_BUCKET: "my-archive-bucket"
+
+# ---------------------------------------------------------------------------
+# Secrets. Leave values empty to have the chart generate random ones on first
+# install; they are preserved across `helm upgrade` (looked up from the
+# existing Secret).
+# ---------------------------------------------------------------------------
+secrets:
+  # Use a pre-created Secret instead. It must contain the keys
+  # SECRET_KEY, ADMIN_PASSWORD and DATABASE_URL (and POSTGRES_PASSWORD when
+  # postgresql.enabled=true). When set, nothing below is used.
+  existingSecret: ""
+  secretKey: ""
+  adminPassword: ""
+  # Extra secret env vars, e.g. THREAT_INTEL_ABUSEIPDB_KEY, SLACK_WEBHOOK_URL.
+  extra: {}
+
+# ---------------------------------------------------------------------------
+# Services
+# ---------------------------------------------------------------------------
+service:
+  type: ClusterIP
+  port: 8000
+  # Also expose syslog (UDP + TCP) on the ClusterIP service.
+  syslog: true
+
+# Extra NodePort Service, used by the kind setup so the kube-apiserver audit
+# webhook (and your browser, via kind extraPortMappings) can reach SiemLess.
+nodePort:
+  enabled: false
+  http: 30800
+  # The same node port number is used for syslog UDP and TCP.
+  syslog: 30514
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: siemless.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Off by default. When enabled: the backend accepts traffic on 8000/5514 from
+# `networkPolicy.allowedFrom` (empty = anywhere), and PostgreSQL/Redis accept
+# traffic only from the backend pods.
+networkPolicy:
+  enabled: false
+  allowedFrom: []
+    # - namespaceSelector:
+    #     matchLabels:
+    #       kubernetes.io/metadata.name: ingress-nginx
+
+probes:
+  # Startup runs `alembic upgrade head` (up to 60s) before serving.
+  startup:
+    periodSeconds: 5
+    failureThreshold: 36
+  liveness:
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# ---------------------------------------------------------------------------
+# PostgreSQL (in-cluster, single instance). Disable and set
+# externalDatabase.url to use a managed database.
+# ---------------------------------------------------------------------------
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 16-alpine
+    pullPolicy: IfNotPresent
+  database: siemless
+  username: siemless
+  # Empty = generated on first install and preserved on upgrade.
+  password: ""
+  persistence:
+    size: 8Gi
+    storageClass: ""
+    accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # uid/gid 70 is the `postgres` user in the alpine image.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+
+externalDatabase:
+  # e.g. postgresql+asyncpg://user:pass@db.example.com:5432/siemless
+  # postgres:// and postgresql:// are converted automatically by the app.
+  url: ""
+
+# ---------------------------------------------------------------------------
+# Redis (in-cluster, ephemeral). Disable and set externalRedis.url to use an
+# existing Redis.
+# ---------------------------------------------------------------------------
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7-alpine
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  # uid/gid 999 is the `redis` user in the official image.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+
+externalRedis:
+  url: ""
