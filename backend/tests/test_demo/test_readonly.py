@@ -2,7 +2,7 @@
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 
 from app.config import settings
 from app.deps import create_access_token, get_current_user, require_human, require_human_viewer
