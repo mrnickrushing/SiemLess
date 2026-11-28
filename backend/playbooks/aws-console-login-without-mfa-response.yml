@@ -24,7 +24,7 @@ steps:
     name: Baseline the user's sign-ins (30 days)
     phase: detection_analysis
     action: user.signin_history
-    params: {user: "{{ alert.user }}", days: 30}
+    params: {user: "{{ alert.user }}", days: 30, exclude_event_ids: "{{ alert.event_ids }}"}
 
   - id: ti
     name: Threat intel on the source IP

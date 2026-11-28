@@ -266,25 +266,103 @@ async def suspend_s3_lifecycle(ctx: ActionContext, p: BucketParams) -> dict:
     return {"bucket": p.bucket, "removed_rules": current.get("Rules", [])}
 
 
+_OPEN_CIDRS = ("0.0.0.0/0", "::/0")
+
+
+def _items(value) -> list:
+    """CloudTrail wraps lists as ``{"items": [...]}``; accept that, a bare list, or nothing."""
+    if isinstance(value, dict):
+        value = value.get("items")
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _port(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _exposes_admin_port(protocol: str, from_port: int, to_port: int, ports: list[int]) -> bool:
+    if protocol in ("-1", "all"):
+        return True
+    if protocol != "tcp":
+        return False
+    if from_port in (-1, 0) and to_port in (-1, 0, 65535):
+        return True
+    return any(from_port <= port <= to_port for port in ports)
+
+
+def exposed_admin_rules(request_parameters: dict, ports: list[int]) -> list[dict]:
+    """Every (protocol, ports, CIDR) in an AuthorizeSecurityGroupIngress request that opens an admin port to
+    the whole internet — from the flat legacy format and the nested ``ipPermissions.items`` format, IPv4 and
+    IPv6. Port ranges are returned exactly as authorized so the revoke matches the rule AWS stored."""
+    rp = request_parameters if isinstance(request_parameters, dict) else {}
+    perms: list[dict] = []
+    if rp.get("cidrIp") or rp.get("cidrIpv6"):
+        perms.append({"ipProtocol": rp.get("ipProtocol"), "fromPort": rp.get("fromPort"), "toPort": rp.get("toPort"),
+                      "ipRanges": [{"cidrIp": rp["cidrIp"]}] if rp.get("cidrIp") else [],
+                      "ipv6Ranges": [{"cidrIpv6": rp["cidrIpv6"]}] if rp.get("cidrIpv6") else []})
+    perms.extend(_items(rp.get("ipPermissions")))
+    out: list[dict] = []
+    for perm in perms:
+        protocol = str(perm.get("ipProtocol") or "tcp").lower()
+        protocol = "tcp" if protocol == "6" else "-1" if protocol == "all" else protocol
+        from_port = _port(perm.get("fromPort"), -1)
+        to_port = _port(perm.get("toPort"), from_port)
+        if not _exposes_admin_port(protocol, from_port, to_port, ports):
+            continue
+        cidrs = [r.get("cidrIp") for r in _items(perm.get("ipRanges"))]
+        cidrs += [r.get("cidrIpv6") for r in _items(perm.get("ipv6Ranges"))]
+        for cidr in cidrs:
+            rule = {"protocol": protocol, "from_port": from_port, "to_port": to_port, "cidr": cidr}
+            if cidr in _OPEN_CIDRS and rule not in out:
+                out.append(rule)
+    return out
+
+
+class ExposedIngressParams(ActionParams):
+    request_parameters: Optional[dict] = None
+    ports: list[int] = Field(default_factory=lambda: [22, 3389], max_length=20)
+
+
+@action("aws.exposed_admin_ingress", title="Find internet-exposed admin ports in an ingress request",
+        provider="internal", category="enrichment", side_effects="none", risk="low", params=ExposedIngressParams,
+        plan=lambda p: {"check": f"which permissions open {p.ports} to 0.0.0.0/0 or ::/0"})
+async def exposed_admin_ingress(ctx: ActionContext, p: ExposedIngressParams) -> dict:
+    """Pure parser: lists exactly the exposed rules so the playbook revokes those and nothing else."""
+    rules = exposed_admin_rules(p.request_parameters or {}, p.ports)
+    summary = ", ".join(f"{r['protocol']}/{r['from_port']}-{r['to_port']} from {r['cidr']}" for r in rules)
+    return {"rules": rules, "count": len(rules), "summary": summary or "none"}
+
+
 class SgIngressParams(ActionParams):
     group_id: str = Field(..., pattern=r"^sg-[0-9a-f]{8,17}$")
     protocol: str = Field("tcp", pattern=r"^(tcp|udp|icmp|-1)$")
     from_port: int = Field(..., ge=-1, le=65535)
     to_port: int = Field(..., ge=-1, le=65535)
-    cidr: str = Field("0.0.0.0/0", max_length=50)
+    cidr: str = Field("0.0.0.0/0", max_length=50, pattern=r"^[0-9a-fA-F.:]+/\d{1,3}$")
     region: Optional[str] = None
+
+
+def _sg_permission(p: SgIngressParams) -> dict:
+    perm: dict = {"IpProtocol": p.protocol, "FromPort": p.from_port, "ToPort": p.to_port}
+    if ":" in p.cidr:
+        perm["Ipv6Ranges"] = [{"CidrIpv6": p.cidr}]
+    else:
+        perm["IpRanges"] = [{"CidrIp": p.cidr}]
+    return perm
 
 
 @action("aws.revoke_security_group_ingress", title="Revoke a security-group ingress rule", provider="aws",
         category="containment", side_effects="external", risk="medium", params=SgIngressParams,
         integration_type="aws",
-        plan=lambda p: sdk_plan("ec2.revoke_security_group_ingress", {
-            "GroupId": p.group_id, "IpPermissions": [{"IpProtocol": p.protocol, "FromPort": p.from_port,
-                                                      "ToPort": p.to_port, "IpRanges": [{"CidrIp": p.cidr}]}]}))
+        plan=lambda p: sdk_plan("ec2.revoke_security_group_ingress",
+                                {"GroupId": p.group_id, "IpPermissions": [_sg_permission(p)]}))
 async def revoke_security_group_ingress(ctx: ActionContext, p: SgIngressParams) -> dict:
-    """Close an internet-exposed admin port (SSH/RDP) opened outside change control. Idempotent."""
+    """Close an internet-exposed admin port (SSH/RDP) opened outside change control. IPv4 or IPv6. Idempotent."""
     ec2 = await _client(ctx, "ec2", p, p.region)
-    perm = {"IpProtocol": p.protocol, "FromPort": p.from_port, "ToPort": p.to_port, "IpRanges": [{"CidrIp": p.cidr}]}
+    perm = _sg_permission(p)
     try:
         resp = await asyncio.to_thread(ec2.revoke_security_group_ingress, GroupId=p.group_id, IpPermissions=[perm])
     except Exception as exc:
@@ -292,5 +370,5 @@ async def revoke_security_group_ingress(ctx: ActionContext, p: SgIngressParams) 
             return {"group_id": p.group_id, "revoked": "rule already absent"}
         raise ActionError(f"revoke_security_group_ingress failed: {_err_code(exc) or exc}") from None
     return {"group_id": p.group_id, "revoked": bool(resp.get("Return", True)), "rule": perm,
-            "rollback": f"aws ec2 authorize-security-group-ingress --group-id {p.group_id} --protocol {p.protocol} "
-                        f"--port {p.from_port}-{p.to_port} --cidr {p.cidr}"}
+            "rollback": f"aws ec2 authorize-security-group-ingress --group-id {p.group_id} "
+                        f"--ip-permissions '{json.dumps(perm, separators=(',', ':'))}'"}

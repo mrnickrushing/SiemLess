@@ -41,7 +41,7 @@ from app.services.soar.executor import ApprovalRequest, Executor, RunState
 
 RAN = ("ok", "planned", "approved")
 # Pure actions that are safe and meaningful to run for real in tests.
-REAL_IN_TESTS = {"network.check_block_safety"}
+REAL_IN_TESTS = {"network.check_block_safety", "aws.exposed_admin_ingress"}
 DEFAULT_MOCKS: dict[str, dict] = {
     "ti.lookup": {"found": False, "verdict": "unknown"},
     "asset.lookup": {"found": False, "criticality": "unknown", "owner": None},

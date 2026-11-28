@@ -15,15 +15,18 @@ trigger:
 vars:
   approved_groups: []          # sg-ids of sanctioned bastions
 steps:
+  - id: exposed
+    name: Find exactly which permissions are open to the internet
+    phase: detection_analysis
+    action: aws.exposed_admin_ingress
+    params:
+      request_parameters: "{{ alert.event.parsed_fields.requestParameters }}"
+
   - id: facts
     phase: detection_analysis
     action: set
     params:
       group_id: "{{ alert.event.parsed_fields.requestParameters.groupId }}"
-      from_port: "{{ int(default(alert.event.parsed_fields.requestParameters.fromPort, 22)) }}"
-      to_port: "{{ int(default(alert.event.parsed_fields.requestParameters.toPort, 22)) }}"
-      protocol: "{{ default(alert.event.parsed_fields.requestParameters.ipProtocol, 'tcp') }}"
-      cidr: "{{ default(alert.event.parsed_fields.requestParameters.cidrIp, '0.0.0.0/0') }}"
       region: "{{ alert.event.parsed_fields.awsRegion }}"
 
   - id: sanctioned
@@ -37,23 +40,38 @@ steps:
     if: "vars.group_id in vars.approved_groups"
     params: {reason: approved bastion}
 
+  - id: nothing-to-close
+    name: No internet-exposed admin rule found in the request
+    phase: detection_analysis
+    action: alert.update_status
+    if: "steps.exposed.count == 0"
+    params:
+      status: investigating
+      note: "Could not identify an internet-exposed SSH/RDP rule in the request for {{ vars.group_id }}; review manually."
+
+  - id: done-nothing
+    action: stop
+    if: "steps.exposed.count == 0"
+    params: {reason: no exposed rule identified}
+
   - id: close
-    name: Revoke the exposed ingress rule
+    name: Revoke each exposed ingress rule
     phase: containment
     action: aws.revoke_security_group_ingress
+    foreach: "steps.exposed.rules"
     params:
       group_id: "{{ vars.group_id }}"
-      protocol: "{{ vars.protocol }}"
-      from_port: "{{ vars.from_port }}"
-      to_port: "{{ vars.to_port }}"
-      cidr: "{{ vars.cidr }}"
+      protocol: "{{ item.protocol }}"
+      from_port: "{{ item.from_port }}"
+      to_port: "{{ item.to_port }}"
+      cidr: "{{ item.cidr }}"
       region: "{{ vars.region }}"
 
   - id: notify
     phase: recovery
     action: notify.slack
     params:
-      text: "Closed `{{ vars.protocol }}/{{ vars.from_port }}` from `{{ vars.cidr }}` on `{{ vars.group_id }}` (opened by `{{ alert.user }}`). Rollback: `{{ steps.close.rollback }}`"
+      text: "Closed {{ steps.exposed.summary }} on `{{ vars.group_id }}` (opened by `{{ alert.user }}`). Rollback commands are in the playbook run record."
     on_failure: continue
 
   - id: note
@@ -61,4 +79,4 @@ steps:
     action: alert.update_status
     params:
       status: investigating
-      note: "Exposed admin port closed automatically. Ask {{ alert.user }} to request access through the bastion."
+      note: "Exposed admin port(s) closed automatically: {{ steps.exposed.summary }}. Ask {{ alert.user }} to request access through the bastion."

@@ -22,3 +22,47 @@ cases:
       status: completed
       ran: [sanctioned, done-sanctioned]
       no_calls: [aws.revoke_security_group_ingress]
+
+  - name: nested ipPermissions RDP exposure → the RDP rule is revoked, not a default port-22 rule
+    alert: {rule_uid: aws-security-group-admin-port-open-to-internet, severity: high}
+    events:
+      - sample: attacks/stratus/benign/terraform-infrastructure-setup.json
+        record: {eventName: AuthorizeSecurityGroupIngress}
+        patch: {requestParameters.ipPermissions.items.0.fromPort: 3389, requestParameters.ipPermissions.items.0.toPort: 3389}
+    expect:
+      status: completed
+      calls:
+        - action: aws.revoke_security_group_ingress
+          params: {protocol: tcp, from_port: 3389, to_port: 3389, cidr: 0.0.0.0/0}
+        - {action: notify.slack}
+        - {action: alert.update_status}
+
+  - name: IPv6 ::/0 SSH exposure → the IPv6 rule is revoked
+    alert: {rule_uid: aws-security-group-admin-port-open-to-internet, severity: high}
+    events:
+      - sample: attacks/stratus/benign/terraform-infrastructure-setup.json
+        record: {eventName: AuthorizeSecurityGroupIngress}
+        patch:
+          requestParameters.ipPermissions.items:
+            - {ipProtocol: tcp, fromPort: 22, toPort: 22, ipRanges: {}, ipv6Ranges: {items: [{cidrIpv6: "::/0"}]}}
+    expect:
+      status: completed
+      calls:
+        - action: aws.revoke_security_group_ingress
+          params: {group_id: sg-04cfb7a4712d75b00, protocol: tcp, from_port: 22, to_port: 22, cidr: "::/0"}
+        - {action: notify.slack}
+        - {action: alert.update_status}
+
+  - name: 443 open to the internet + 22 open only to a private range → nothing revoked, flagged for review
+    alert: {rule_uid: aws-security-group-admin-port-open-to-internet, severity: high}
+    events:
+      - sample: attacks/stratus/benign/terraform-infrastructure-setup.json
+        record: {eventName: AuthorizeSecurityGroupIngress}
+        patch:
+          requestParameters.ipPermissions.items:
+            - {ipProtocol: tcp, fromPort: 443, toPort: 443, ipRanges: {items: [{cidrIp: 0.0.0.0/0}]}}
+            - {ipProtocol: tcp, fromPort: 22, toPort: 22, ipRanges: {items: [{cidrIp: 10.0.0.0/8}]}}
+    expect:
+      status: completed
+      ran: [nothing-to-close, done-nothing]
+      no_calls: [aws.revoke_security_group_ingress, notify.slack]

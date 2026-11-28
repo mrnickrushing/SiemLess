@@ -5,6 +5,7 @@ run shows the real decisions the playbook would take.
 """
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
@@ -90,6 +91,9 @@ async def asset_lookup(ctx: ActionContext, p: AssetParams) -> dict:
 class SigninHistoryParams(ActionParams):
     user: str = Field(..., min_length=1, max_length=320)
     days: int = Field(14, ge=1, le=90)
+    # The alert's own events: left out so the baseline describes the user *before* this sign-in
+    # (otherwise the triggering login's IP/country is always "known").
+    exclude_event_ids: list[str] = Field(default_factory=list, max_length=500)
 
 
 @action("user.signin_history", title="User sign-in history", provider="internal", category="enrichment",
@@ -103,13 +107,21 @@ async def signin_history(ctx: ActionContext, p: SigninHistoryParams) -> dict:
     from app.models.event import SecurityEvent
 
     since = datetime.now(timezone.utc) - timedelta(days=p.days)
-    rows = (await ctx.db.execute(
+    excluded = []
+    for raw in p.exclude_event_ids:
+        try:
+            excluded.append(uuid.UUID(str(raw)))
+        except ValueError:
+            continue
+    query = (
         select(SecurityEvent.action, SecurityEvent.country, SecurityEvent.source_ip, SecurityEvent.log_type,
                SecurityEvent.timestamp)
         .where(SecurityEvent.user == p.user, SecurityEvent.category == "authentication",
                SecurityEvent.timestamp >= since)
-        .order_by(SecurityEvent.timestamp.desc()).limit(2000)
-    )).all()
+    )
+    if excluded:
+        query = query.where(SecurityEvent.id.notin_(excluded))
+    rows = (await ctx.db.execute(query.order_by(SecurityEvent.timestamp.desc()).limit(2000))).all()
     countries: dict[str, int] = {}
     ips: dict[str, int] = {}
     failures = successes = 0

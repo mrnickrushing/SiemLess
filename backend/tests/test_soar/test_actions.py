@@ -317,3 +317,38 @@ async def test_aws_revoke_sg_ingress_absent_rule_is_success():
     out = await run("aws.revoke_security_group_ingress",
                     {"group_id": "sg-04cfb7a4712d75b00", "from_port": 22, "to_port": 22}, ctx(boto=b))
     assert out["revoked"] == "rule already absent"
+
+
+def test_exposed_admin_rules_reads_flat_nested_and_ipv6_formats():
+    from app.services.soar.actions.aws import exposed_admin_rules
+
+    flat = {"groupId": "sg-1", "ipPermissions": {}, "ipProtocol": "tcp", "fromPort": 22, "toPort": 22,
+            "cidrIp": "0.0.0.0/0"}
+    assert exposed_admin_rules(flat, [22, 3389]) == [
+        {"protocol": "tcp", "from_port": 22, "to_port": 22, "cidr": "0.0.0.0/0"}]
+    nested = {"ipPermissions": {"items": [
+        {"ipProtocol": "tcp", "fromPort": 443, "toPort": 443, "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}},
+        {"ipProtocol": "tcp", "fromPort": 3389, "toPort": 3389, "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]},
+         "ipv6Ranges": {"items": [{"cidrIpv6": "::/0"}]}},
+        {"ipProtocol": "tcp", "fromPort": 22, "toPort": 22, "ipRanges": {"items": [{"cidrIp": "10.0.0.0/8"}]}},
+        {"ipProtocol": "-1", "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}},
+    ]}}
+    assert exposed_admin_rules(nested, [22, 3389]) == [
+        {"protocol": "tcp", "from_port": 3389, "to_port": 3389, "cidr": "0.0.0.0/0"},
+        {"protocol": "tcp", "from_port": 3389, "to_port": 3389, "cidr": "::/0"},
+        {"protocol": "-1", "from_port": -1, "to_port": -1, "cidr": "0.0.0.0/0"},
+    ]
+    assert exposed_admin_rules({}, [22]) == []
+
+
+async def test_aws_revoke_sg_ingress_ipv6_uses_ipv6_ranges():
+    b = Boto()
+    b.client("ec2").add_response(
+        "revoke_security_group_ingress", {"Return": True},
+        {"GroupId": "sg-04cfb7a4712d75b00", "IpPermissions": [
+            {"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22, "Ipv6Ranges": [{"CidrIpv6": "::/0"}]}]})
+    out = await run("aws.revoke_security_group_ingress",
+                    {"group_id": "sg-04cfb7a4712d75b00", "from_port": 22, "to_port": 22, "cidr": "::/0"},
+                    ctx(boto=b))
+    assert out["revoked"] is True
+    assert "Ipv6Ranges" in out["rollback"]

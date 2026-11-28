@@ -34,7 +34,7 @@ steps:
   - id: history
     phase: detection_analysis
     action: user.signin_history
-    params: {user: "{{ vars.target }}", days: 14}
+    params: {user: "{{ vars.target }}", days: 14, exclude_event_ids: "{{ alert.event_ids }}"}
 
   - id: case
     phase: detection_analysis
