@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     ADMIN_USERNAME: str = "admin"
     ADMIN_PASSWORD: Optional[str] = None
 
+    # Role for authenticated users not listed in org_users (e.g. SSO users who
+    # were never provisioned): admin | analyst | readonly. Fails closed.
+    RBAC_DEFAULT_ROLE: str = "readonly"
+
     # CORS
     CORS_ORIGINS: str = "*"
 
