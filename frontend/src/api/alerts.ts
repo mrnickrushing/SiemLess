@@ -25,3 +25,16 @@ export async function updateAlert(id: string, data: AlertUpdateData): Promise<Al
 export async function deleteAlert(id: string): Promise<void> {
   await client.delete(`/alerts/${id}`);
 }
+
+export async function getRelatedAlerts(id: string, hours = 24): Promise<{ alert_id: string; related: Alert[] }> {
+  const response = await client.get<{ alert_id: string; related: Alert[] }>(`/alerts/${id}/related?hours=${hours}`);
+  return response.data;
+}
+
+export async function createCaseFromAlert(
+  id: string,
+  body: { hours?: number; title?: string } = {},
+): Promise<{ case_id: string; linked_alert_ids: string[] }> {
+  const response = await client.post<{ case_id: string; linked_alert_ids: string[] }>(`/cases/from-alert/${id}`, body);
+  return response.data;
+}

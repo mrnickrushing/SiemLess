@@ -45,6 +45,7 @@ export interface Alert {
   created_at: string;
   updated_at: string;
   resolved_at: string | null;
+  triaged_at?: string | null;
   assigned_to: string | null;
   notes: string | null;
   false_positive_reason: string | null;
@@ -87,6 +88,11 @@ export interface CorrelationRule {
   enabled: boolean;
   mitre_tactic: string | null;
   mitre_technique: string | null;
+  mitre_techniques?: string[] | null;
+  rule_uid?: string | null;
+  source?: RuleSource;
+  suppressed_count?: number;
+  tags?: string[] | null;
   alert_title_template: string | null;
   alert_description_template: string | null;
   created_at: string;
@@ -94,6 +100,8 @@ export interface CorrelationRule {
   trigger_count: number;
   last_triggered: string | null;
 }
+
+export type RuleSource = 'builtin' | 'sigma' | 'custom';
 
 export interface ThreatIndicator {
   id: string;
@@ -193,6 +201,7 @@ export interface RuleFormData {
   enabled: boolean;
   mitre_tactic: string;
   mitre_technique: string;
+  mitre_techniques?: string[];
   alert_title_template: string;
   alert_description_template: string;
 }
@@ -486,11 +495,237 @@ export interface OrgUser {
   created_at: string;
 }
 
+export type TokenScope = 'full' | 'agent' | 'ingest';
+
 export interface APIToken {
   id: string;
   username: string;
   description: string | null;
+  scope?: TokenScope;
   expires_at: string | null;
   created_at: string;
   raw_token?: string;
+}
+
+
+// ─── Detection engineering ─────────────────────────────────────────────────
+
+export interface RuleTestResult {
+  rule: string;
+  case: string;
+  expect: string;
+  alerts: number;
+  passed: boolean;
+  matched_events: number;
+  total_events: number;
+  suppressed: number;
+  error: string | null;
+}
+
+export interface RuleTestRun {
+  rule_id: string;
+  passed: boolean;
+  results: RuleTestResult[];
+}
+
+export type SigmaConflict = 'skip' | 'rename' | 'update';
+
+export interface SigmaImportResult {
+  name: string;
+  rule_uid: string;
+  enabled: boolean;
+  warnings: string[];
+  status: 'preview' | 'imported' | 'updated' | 'skipped';
+  id?: string;
+  reason?: string;
+  rule?: Record<string, unknown> | null;
+}
+
+export interface SigmaImportResponse {
+  dry_run: boolean;
+  imported: number;
+  updated: number;
+  skipped: number;
+  results: SigmaImportResult[];
+}
+
+export interface Suppression {
+  id: string;
+  rule_id: string | null;
+  name: string;
+  field: string | null;
+  op: string;
+  value: unknown;
+  condition: Record<string, unknown> | null;
+  reason: string | null;
+  enabled: boolean;
+  expires_at: string | null;
+  hit_count: number;
+  last_hit_at: string | null;
+  created_by: string | null;
+  created_at: string | null;
+}
+
+export interface SuppressionCreate {
+  rule_id?: string | null;
+  name: string;
+  field: string;
+  op: string;
+  value: unknown;
+  reason?: string;
+  expires_at?: string | null;
+}
+
+export interface RuleMetric {
+  rule_id: string;
+  name: string;
+  rule_uid: string | null;
+  source: RuleSource;
+  enabled: boolean;
+  severity: Severity;
+  mitre_technique: string | null;
+  alerts: number;
+  hits: number;
+  by_status: Record<string, number>;
+  open: number;
+  false_positive_rate: number | null;
+  mean_time_to_triage_min: number | null;
+  mean_time_to_resolve_min: number | null;
+  suppressed: number;
+  trigger_count: number;
+  last_triggered: string | null;
+}
+
+export interface DetectionMetrics {
+  days: number;
+  summary: {
+    alerts: number;
+    rules_firing: number;
+    rules_enabled: number;
+    silent_enabled_rules: number;
+    false_positive_rate: number | null;
+    mean_time_to_triage_min: number | null;
+    alerts_without_rule: number;
+  };
+  rules: RuleMetric[];
+}
+
+// ─── ATT&CK coverage ───────────────────────────────────────────────────────
+
+export type CoverageStatus = 'covered' | 'partial' | 'disabled' | 'gap';
+
+export interface CoverageRule {
+  id: string;
+  rule_uid: string | null;
+  name: string;
+  enabled: boolean;
+  severity: Severity | null;
+  source: RuleSource | null;
+  tested: boolean | null;
+}
+
+export interface CoverageSubtechnique {
+  id: string;
+  name: string;
+  status: CoverageStatus;
+  rules: CoverageRule[];
+  alerts: number;
+}
+
+export interface CoverageTechnique {
+  id: string;
+  name: string;
+  status: CoverageStatus;
+  url: string | null;
+  platforms: string[] | null;
+  rules: CoverageRule[];
+  rule_count: number;
+  alerts: number;
+  subtechniques: CoverageSubtechnique[];
+}
+
+export interface CoverageTactic {
+  id: string;
+  name: string;
+  shortname: string;
+  total: number;
+  covered: number;
+  coverage_pct: number;
+  techniques: CoverageTechnique[];
+}
+
+export interface AttackCoverage {
+  attack_version: string | null;
+  attribution: string | null;
+  platforms: string[] | null;
+  summary: {
+    total_techniques: number;
+    covered_techniques: number;
+    coverage_pct: number;
+    by_status: Partial<Record<CoverageStatus, number>>;
+    rules_mapped: number;
+    techniques_with_alerts: number;
+  };
+  tactics: CoverageTactic[];
+  unknown_techniques: Record<string, string[]>;
+}
+
+// ─── AI agent ──────────────────────────────────────────────────────────────
+
+export interface AgentEvidence {
+  type: 'event' | 'alert' | 'enrichment' | 'asset' | 'rule' | 'note';
+  ref: string;
+  note?: string | null;
+}
+
+export type AgentActionStatus =
+  | 'pending_approval' | 'approved' | 'rejected' | 'executed' | 'failed' | 'expired';
+
+export interface AgentAction {
+  id: string;
+  created_at: string | null;
+  action: 'block_ip' | 'disable_user' | 'isolate_host' | 'revoke_sessions';
+  target: string;
+  alert_id: string | null;
+  justification: string;
+  evidence: AgentEvidence[];
+  requested_by: string;
+  status: AgentActionStatus;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  expires_at: string | null;
+  result: Record<string, unknown> | null;
+}
+
+export type TriageVerdict = 'true_positive' | 'false_positive' | 'benign' | 'needs_review';
+
+export interface AgentTriageReport {
+  id: string;
+  created_at: string | null;
+  alert_id: string;
+  agent: string;
+  summary: string;
+  verdict: TriageVerdict;
+  confidence: number;
+  evidence: AgentEvidence[];
+  recommended_actions: string[] | null;
+  status: 'draft' | 'accepted' | 'discarded';
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+}
+
+export interface AgentAuditEntry {
+  id: string;
+  created_at: string | null;
+  agent: string;
+  tool: string | null;
+  session_id: string | null;
+  method: string;
+  path: string;
+  query: string | null;
+  status_code: number;
+  allowed: boolean;
+  duration_ms: number | null;
+  client_ip: string | null;
 }

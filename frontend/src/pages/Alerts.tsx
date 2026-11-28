@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
@@ -23,9 +24,13 @@ import {
   AlertTriangle,
   RefreshCw,
   TrendingUp,
+  Briefcase,
+  Link2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getAlerts, getAlert, updateAlert } from '../api/alerts';
+import { getAlerts, getAlert, updateAlert, getRelatedAlerts, createCaseFromAlert } from '../api/alerts';
+import { getTriageReports, decideTriage } from '../api/agent';
+import { TriageCard } from '../components/agent/AgentWidgets';
 import { getAlertTimeline } from '../api/stats';
 import { SeverityBadge } from '../components/shared/SeverityBadge';
 import { StatusBadge } from '../components/shared/StatusBadge';
@@ -42,6 +47,83 @@ const SEVERITY_COLORS: Record<string, string> = {
   high: '#ff8c00',
   medium: '#ffd700',
   low: '#4a9eff',
+};
+
+const RelatedAlerts: React.FC<{ alertId: string }> = ({ alertId }) => {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['alert-related', alertId],
+    queryFn: () => getRelatedAlerts(alertId, 24),
+    retry: false,
+  });
+  const caseMutation = useMutation({
+    mutationFn: () => createCaseFromAlert(alertId, { hours: 24 }),
+    onSuccess: (res) => {
+      toast.success(`Case created with ${res.linked_alert_ids.length} alert(s)`);
+      qc.invalidateQueries({ queryKey: ['cases'] });
+      navigate('/cases');
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const related = data?.related ?? [];
+  return (
+    <div className="border-t border-cyber-border pt-4">
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="text-sm font-semibold text-cyber-text flex items-center gap-2">
+          <Link2 className="w-4 h-4 text-cyber-muted" /> Related alerts (24h)
+        </h4>
+        <button onClick={() => caseMutation.mutate()} disabled={caseMutation.isPending}
+          className="cyber-btn-secondary text-xs flex items-center gap-1.5">
+          <Briefcase className="w-3.5 h-3.5" />
+          {caseMutation.isPending ? 'Creating…' : 'Create case from related alerts'}
+        </button>
+      </div>
+      {isLoading ? <LoadingSpinner size="sm" /> : isError ? (
+        <p className="text-xs text-cyber-muted">Related alerts are unavailable.</p>
+      ) : related.length === 0 ? (
+        <p className="text-xs text-cyber-muted">No other alerts share this alert&apos;s IPs or users in the last 24 hours.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {related.map((r) => (
+            <div key={r.id} className="flex items-center gap-2 text-xs bg-cyber-bg/40 border border-cyber-border/40 rounded px-2.5 py-1.5">
+              <SeverityBadge severity={r.severity} size="sm" />
+              <span className="flex-1 truncate text-cyber-text">{r.title}</span>
+              {r.mitre_technique && <span className="font-mono text-purple-400">{r.mitre_technique}</span>}
+              <StatusBadge status={r.status} size="sm" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const AlertTriageDraft: React.FC<{ alertId: string }> = ({ alertId }) => {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ['agent-triage', 'alert', alertId],
+    queryFn: () => getTriageReports({ alert_id: alertId, limit: 5 }),
+    retry: false,
+  });
+  const decide = useMutation({
+    mutationFn: ({ id, decision, note }: { id: string; decision: 'accept' | 'discard'; note: string }) => decideTriage(id, decision, note),
+    onSuccess: (r) => {
+      toast.success(`Triage ${r.status}`);
+      qc.invalidateQueries({ queryKey: ['agent-triage'] });
+      qc.invalidateQueries({ queryKey: ['alert', alertId] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const latest = data?.[0];
+  if (!latest) return null;
+  return (
+    <div className="border-t border-cyber-border pt-4">
+      <h4 className="text-sm font-semibold text-cyber-text mb-3">AI triage</h4>
+      <TriageCard report={latest} busy={decide.isPending}
+        onDecide={(decision, note) => decide.mutate({ id: latest.id, decision, note })} />
+    </div>
+  );
 };
 
 const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ alertId, onClose }) => {
@@ -147,6 +229,8 @@ const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ 
                   {alert.mitre_technique && <div className="flex gap-2 text-xs mt-1"><span className="text-cyber-muted">Technique:</span><span className="text-cyber-text font-mono">{alert.mitre_technique}</span></div>}
                 </div>
               )}
+              <AlertTriageDraft alertId={alertId} />
+              <RelatedAlerts alertId={alertId} />
               <div className="border-t border-cyber-border pt-4">
                 <h4 className="text-sm font-semibold text-cyber-text mb-3">Quick Actions</h4>
                 <div className="space-y-3">
