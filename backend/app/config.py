@@ -106,6 +106,20 @@ class Settings(BaseSettings):
     AGENT_ACTION_TTL_MINUTES: int = 240
     CONTAINMENT_WEBHOOK_URL: Optional[str] = None
 
+    # Public demo (see docs/demo.md). DEMO_MODE seeds scripted attack
+    # scenarios, replays one every DEMO_REPLAY_INTERVAL_MINUTES, prunes data
+    # older than DEMO_RETENTION_HOURS, and enables POST /auth/demo-login, which
+    # issues a read-only session. Never enable it on a SIEM holding real data:
+    # pruning deletes events, alerts and cases.
+    DEMO_MODE: bool = False
+    DEMO_USERNAME: str = "demo"
+    DEMO_SESSION_MINUTES: int = 120
+    DEMO_REPLAY_INTERVAL_MINUTES: int = 10
+    DEMO_RETENTION_HOURS: int = 24
+    DEMO_REPLAY_COOLDOWN_SECONDS: int = 120
+    DEMO_STEP_PAUSE_SECONDS: float = 2.5
+    DEMO_SCENARIOS: str = "cloud-account-takeover,kubernetes-breakout"
+
     # SLA tracking (minutes until breach; 0 = disabled for that severity)
     SLA_CRITICAL_MINUTES: int = 15
     SLA_HIGH_MINUTES: int = 60

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.deps import get_current_user, get_principal, require_human
+from app.deps import get_current_user, get_principal, require_human, require_human_viewer
 from app.models.agent import AgentAction, AgentAuditLog, AgentTriageReport
 from app.models.alert import Alert
 from app.models.event import SecurityEvent
@@ -378,7 +378,7 @@ async def audit_log(
     denied_only: bool = Query(False),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
-    _human: str = Depends(require_human),
+    _human: str = Depends(require_human_viewer),
 ) -> list[dict]:
     q = select(AgentAuditLog).order_by(AgentAuditLog.created_at.desc()).limit(limit)
     if agent:

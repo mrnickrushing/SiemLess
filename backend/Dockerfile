@@ -17,6 +17,7 @@ COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini .
 COPY detections/ ./detections/
+COPY demo/ ./demo/
 
 # Startup script: run Alembic migrations then start the server.
 # Using a shell script rather than CMD directly so we can capture

@@ -7,6 +7,10 @@ API token scopes — the server-side guardrail for machine clients.
                or execute containment, change rules, manage users or tokens.
 * ``ingest`` — log shippers (Kubernetes audit webhook, Fluent Bit…): POST
                /ingest/* only.
+* ``readonly`` — the public demo login (and any viewer token): every GET
+               except configuration that may hold credentials, plus a short
+               list of side-effect-free POSTs. Nothing is created, changed,
+               approved or deleted.
 
 Enforcement happens in ``app.deps.get_current_user`` for every authenticated
 route, so a new router is deny-by-default for scoped tokens until it is added
@@ -16,7 +20,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-SCOPES = ("full", "agent", "ingest")
+SCOPES = ("full", "agent", "ingest", "readonly")
 
 _API = "/api/v1"
 
@@ -50,6 +54,20 @@ _INGEST_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
 )
 
 
+# readonly: GET is allowed everywhere except these (connector / SSO / feed /
+# integration configuration, user and token administration).
+_READONLY_DENY_GET: tuple[re.Pattern, ...] = tuple(
+    re.compile(f"^{_API}{p}(/.*)?$")
+    for p in (r"/admin", r"/auth/oidc/configs", r"/connectors", r"/integrations", r"/threat-feeds", r"/retention")
+)
+# readonly: the only POSTs allowed — none of them stores or changes anything,
+# except /demo/replay, which only replays the scripted demo (rate-limited).
+_READONLY_ALLOW_POST: tuple[re.Pattern, ...] = tuple(
+    re.compile(f"^{_API}{p}$")
+    for p in (r"/auth/logout", r"/rules/[0-9a-fA-F-]{36}/run-tests", r"/demo/replay")
+)
+
+
 @dataclass
 class Principal:
     username: str
@@ -64,6 +82,14 @@ class Principal:
 def scope_allows(scope: str, method: str, path: str) -> bool:
     if scope == "full":
         return True
+    if scope == "readonly":
+        method = method.upper()
+        path = path.rstrip("/") or "/"
+        if method in ("GET", "HEAD", "OPTIONS"):
+            return not any(rx.match(path) for rx in _READONLY_DENY_GET)
+        if method == "POST":
+            return any(rx.match(path) for rx in _READONLY_ALLOW_POST)
+        return False
     rules = _AGENT_ALLOW if scope == "agent" else _INGEST_ALLOW if scope == "ingest" else ()
     method = method.upper()
     if method == "HEAD":

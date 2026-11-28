@@ -135,6 +135,31 @@ async def login(body: LoginRequest, request: Request, response: Response) -> Log
     return LoginResponse(username=body.username)
 
 
+@router.post("/demo-login", response_model=LoginResponse, summary="Read-only demo session")
+async def demo_login(request: Request, response: Response) -> LoginResponse:
+    """
+    Only when DEMO_MODE is on: issues a session whose JWT carries
+    ``scope=readonly``. The scope is enforced server-side on every request
+    (app/services/scopes.py), whether the token arrives as cookie or Bearer.
+    """
+    if not settings.DEMO_MODE:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    token = create_access_token(
+        settings.DEMO_USERNAME, scope="readonly", expires_minutes=settings.DEMO_SESSION_MINUTES
+    )
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite="lax",
+        max_age=settings.DEMO_SESSION_MINUTES * 60,
+        path="/",
+    )
+    logger.info("Demo session issued to %s", request.client.host if request.client else "unknown")
+    return LoginResponse(username=settings.DEMO_USERNAME)
+
+
 @router.post("/logout", summary="Clear session cookie")
 async def logout(response: Response) -> dict:
     response.delete_cookie(key="access_token", path="/", samesite="lax")
@@ -142,5 +167,10 @@ async def logout(response: Response) -> dict:
 
 
 @router.get("/me", summary="Current user info")
-async def me(username: str = Depends(get_current_user)) -> dict:
-    return {"username": username}
+async def me(request: Request, username: str = Depends(get_current_user)) -> dict:
+    principal = getattr(request.state, "principal", None)
+    return {
+        "username": username,
+        "scope": principal.scope if principal else "full",
+        "demo": settings.DEMO_MODE,
+    }

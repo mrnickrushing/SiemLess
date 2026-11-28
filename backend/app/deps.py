@@ -9,31 +9,40 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.services.scopes import Principal, scope_allows
+from app.services.scopes import SCOPES, Principal, scope_allows
 
 _bearer = HTTPBearer(auto_error=False)
 
 
-def create_access_token(subject: str) -> str:
+def create_access_token(subject: str, scope: str = "full", expires_minutes: Optional[int] = None) -> str:
+    """
+    Issue a session JWT. ``scope`` is carried as a claim and enforced exactly
+    like an API token's scope, so a ``readonly`` demo session stays read-only
+    whether the JWT arrives as the cookie or as a Bearer header.
+    """
     expire = datetime.now(timezone.utc) + timedelta(
-        minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+        minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
-    return jwt.encode(
-        {"sub": subject, "exp": expire},
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM,
-    )
+    claims = {"sub": subject, "exp": expire}
+    if scope != "full":
+        claims["scope"] = scope
+    return jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def _try_decode_jwt(token: str) -> Optional[str]:
-    """Return username from a valid JWT, or None if it is not a JWT.
+    """Return username from a valid JWT, or None if it is not a JWT."""
+    claims = _decode_jwt_claims(token)
+    return (claims or {}).get("sub") or None
+
+
+def _decode_jwt_claims(token: str) -> Optional[dict]:
+    """Return the claims of a valid JWT, or None if it is not a JWT.
 
     Raises HTTPException 401 immediately for expired JWTs so the caller
     does not fall through to the API token lookup path.
     """
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        return payload.get("sub") or None
+        return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     except ExpiredSignatureError:
         # Token is a valid JWT but has expired — reject immediately; do NOT
         # fall through to the API token path with the same raw token value.
@@ -90,9 +99,16 @@ async def get_current_user(
     # Try JWT first (fast path — no DB hit).
     # _try_decode_jwt raises 401 immediately for expired JWTs.
     principal: Optional[Principal] = None
-    username = _try_decode_jwt(raw_token)
-    if username:
-        principal = Principal(username=username, scope="full")
+    claims = _decode_jwt_claims(raw_token)
+    if claims and claims.get("sub"):
+        scope = claims.get("scope", "full")
+        if scope not in SCOPES:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token scope",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        principal = Principal(username=claims["sub"], scope=scope)
     else:
         # Fall back to API token lookup (DB hit, only when JWT decode fails)
         row = await _lookup_api_token(raw_token)
@@ -135,5 +151,19 @@ async def require_human(principal: Principal = Depends(get_principal)) -> str:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This action requires a human analyst session",
+        )
+    return principal.username
+
+
+async def require_human_viewer(principal: Principal = Depends(get_principal)) -> str:
+    """
+    Human sessions only, but read-only demo sessions may look. Used for views
+    that must stay hidden from agents (the agent audit log) yet are fine to
+    show a read-only human.
+    """
+    if not (principal.is_human or principal.scope == "readonly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This view requires a human analyst session",
         )
     return principal.username

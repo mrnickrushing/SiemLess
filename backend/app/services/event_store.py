@@ -213,6 +213,7 @@ async def store_event(
             logger.warning("Alert notification dispatch failed: %s", exc)
 
         try:
+            from app.database import AsyncSessionLocal
             from app.services.playbook_engine import playbook_engine
 
             alert_id = str(alert.id)

@@ -19,7 +19,7 @@ from app.config import settings
 from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_searches, search, stats, threat_intel
 from app.routers import watchlists
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
-from app.routers import agent, detections
+from app.routers import agent, demo, detections
 from app.services.correlation import correlation_engine
 from app.services.syslog_server import syslog_server
 from app.services.kafka_consumer import kafka_consumer_service
@@ -77,6 +77,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("Detection library sync failed: %s", exc)
 
+    # Public demo: seed scripted scenarios and replay one periodically
+    demo_task = None
+    if settings.DEMO_MODE:
+        try:
+            from app.services.demo.runner import start_demo_loop
+            demo_task = start_demo_loop()
+            logger.warning("DEMO_MODE is on: demo data is replayed and pruned automatically")
+        except Exception as exc:
+            logger.warning("Demo loop failed to start: %s", exc)
+
     # Start correlation engine window-counter cleanup task
     if settings.CORRELATION_ENABLED:
         await correlation_engine.start_cleanup_task(
@@ -132,6 +142,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
     # Shutdown
+    if demo_task is not None:
+        demo_task.cancel()
     await kafka_consumer_service.stop()
 
     if settings.SYSLOG_ENABLED and syslog_server.is_running:
@@ -238,6 +250,7 @@ app.include_router(threat_feeds.router, prefix=_API_PREFIX)
 app.include_router(detections.router, prefix=_API_PREFIX)
 app.include_router(detections.attack_router, prefix=_API_PREFIX)
 app.include_router(agent.router, prefix=_API_PREFIX)
+app.include_router(demo.router, prefix=_API_PREFIX)
 
 # ---------------------------------------------------------------------------
 # Health check
