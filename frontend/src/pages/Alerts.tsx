@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getAlerts, getAlert, updateAlert, getRelatedAlerts, createCaseFromAlert } from '../api/alerts';
+import { useReadOnly } from '../context/AuthContext';
 import { getTriageReports, decideTriage } from '../api/agent';
 import { TriageCard } from '../components/agent/AgentWidgets';
 import { getAlertTimeline } from '../api/stats';
@@ -50,6 +51,7 @@ const SEVERITY_COLORS: Record<string, string> = {
 };
 
 const RelatedAlerts: React.FC<{ alertId: string }> = ({ alertId }) => {
+  const readOnly = useReadOnly();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data, isLoading, isError } = useQuery({
@@ -73,11 +75,13 @@ const RelatedAlerts: React.FC<{ alertId: string }> = ({ alertId }) => {
         <h4 className="text-sm font-semibold text-cyber-text flex items-center gap-2">
           <Link2 className="w-4 h-4 text-cyber-muted" /> Related alerts (24h)
         </h4>
-        <button onClick={() => caseMutation.mutate()} disabled={caseMutation.isPending}
-          className="cyber-btn-secondary text-xs flex items-center gap-1.5">
-          <Briefcase className="w-3.5 h-3.5" />
-          {caseMutation.isPending ? 'Creating…' : 'Create case from related alerts'}
-        </button>
+        {!readOnly && (
+          <button onClick={() => caseMutation.mutate()} disabled={caseMutation.isPending}
+            className="cyber-btn-secondary text-xs flex items-center gap-1.5">
+            <Briefcase className="w-3.5 h-3.5" />
+            {caseMutation.isPending ? 'Creating…' : 'Create case from related alerts'}
+          </button>
+        )}
       </div>
       {isLoading ? <LoadingSpinner size="sm" /> : isError ? (
         <p className="text-xs text-cyber-muted">Related alerts are unavailable.</p>
@@ -100,6 +104,7 @@ const RelatedAlerts: React.FC<{ alertId: string }> = ({ alertId }) => {
 };
 
 const AlertTriageDraft: React.FC<{ alertId: string }> = ({ alertId }) => {
+  const readOnly = useReadOnly();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ['agent-triage', 'alert', alertId],
@@ -121,12 +126,13 @@ const AlertTriageDraft: React.FC<{ alertId: string }> = ({ alertId }) => {
     <div className="border-t border-cyber-border pt-4">
       <h4 className="text-sm font-semibold text-cyber-text mb-3">AI triage</h4>
       <TriageCard report={latest} busy={decide.isPending}
-        onDecide={(decision, note) => decide.mutate({ id: latest.id, decision, note })} />
+        onDecide={readOnly ? undefined : (decision, note) => decide.mutate({ id: latest.id, decision, note })} />
     </div>
   );
 };
 
 const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ alertId, onClose }) => {
+  const readOnly = useReadOnly();
   const queryClient = useQueryClient();
   const [editStatus, setEditStatus] = useState<AlertStatus | ''>('');
   const [assignTo, setAssignTo] = useState('');
@@ -254,11 +260,14 @@ const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ 
                       <input type="text" value={fpReason} onChange={(e) => setFpReason(e.target.value)} placeholder="Why is this a false positive?" className="cyber-input w-full" />
                     </div>
                   )}
-                  <div className="flex justify-end gap-2 pt-1">
-                    <button onClick={onClose} className="cyber-btn-secondary">Cancel</button>
-                    <button onClick={handleSave} disabled={mutation.isPending} className="cyber-btn-primary">
-                      {mutation.isPending ? 'Saving...' : 'Save Changes'}
-                    </button>
+                  <div className="flex justify-end items-center gap-2 pt-1">
+                    {readOnly && <span className="text-xs text-cyber-muted mr-auto">Read-only demo: changes are disabled.</span>}
+                    <button onClick={onClose} className="cyber-btn-secondary">{readOnly ? 'Close' : 'Cancel'}</button>
+                    {!readOnly && (
+                      <button onClick={handleSave} disabled={mutation.isPending} className="cyber-btn-primary">
+                        {mutation.isPending ? 'Saving...' : 'Save Changes'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

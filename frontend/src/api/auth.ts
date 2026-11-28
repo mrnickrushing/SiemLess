@@ -68,6 +68,21 @@ export async function getMe(): Promise<string | null> {
   }
 }
 
+export interface Session {
+  username: string;
+  scope: 'full' | 'agent' | 'ingest' | 'readonly';
+}
+
+/** The current session (username and token scope), or `null` when signed out. */
+export async function getSession(): Promise<Session | null> {
+  try {
+    const { data } = await client.get('/auth/me');
+    return { username: data.username as string, scope: (data.scope || 'full') as Session['scope'] };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetches available SSO/OIDC providers.
  *

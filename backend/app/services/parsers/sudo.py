@@ -9,7 +9,8 @@ RE_SUDO = re.compile(
 def parse_sudo_log(message: str) -> dict:
     """Parse a sudo log message into a normalised dict."""
     user = None
-    user_m = re.match(r"(\w+)\s*:", message)
+    # Linux usernames may contain '.', '-' and '_' (ops-sam, maria.k)
+    user_m = re.match(r"([\w.@-]+)\s*:", message)
     if user_m:
         user = user_m.group(1)
 

@@ -23,6 +23,8 @@ COPY backend/alembic/ ./alembic/
 COPY backend/alembic.ini .
 # Detection-as-code library (rules, test cases, sample logs) synced into the DB at startup
 COPY backend/detections/ ./detections/
+# Attack scenarios replayed when DEMO_MODE=true (see docs/demo.md)
+COPY backend/demo/ ./demo/
 
 # React build output served by FastAPI
 COPY --from=frontend-build /frontend/dist ./static

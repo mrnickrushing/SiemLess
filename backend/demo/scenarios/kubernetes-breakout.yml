@@ -1,0 +1,71 @@
+id: kubernetes-breakout
+name: Kubernetes breakout
+description: >
+  An exposed API server answers anonymous requests; the attacker uses a
+  developer's leaked kubeconfig to list secrets, schedules a privileged pod
+  and opens a shell in it to reach the node.
+attack: [T1078.001, T1552.007, T1611, T1609]
+expects:
+  - k8s-anonymous-request-allowed
+  - k8s-secrets-enumerated
+  - k8s-privileged-pod-created
+  - k8s-exec-into-pod
+vars:
+  attacker_ip: {choice: [192.0.2.140, 198.51.100.23, 203.0.113.88]}
+  dev: {choice: [dev-alice, dev-omar, dev-mei]}
+  pod: {choice: [node-debug, kube-proxy-helper, metrics-sidecar]}
+steps:
+  - title: Anonymous request to the API server is allowed
+    sample: k8s/anonymous_request.json
+    patch:
+      sourceIPs: ["{{attacker_ip}}"]
+
+  - title: "{{dev}}'s kubeconfig lists every secret in payments"
+    sample: k8s/list_secrets.json
+    patch:
+      user.username: "{{dev}}"
+      sourceIPs: ["{{attacker_ip}}"]
+
+  - title: Privileged pod {{pod}} scheduled in default
+    sample: k8s/create_privileged_pod.json
+    patch:
+      user.username: "{{dev}}"
+      sourceIPs: ["{{attacker_ip}}"]
+      objectRef.name: "{{pod}}"
+      requestObject.metadata.name: "{{pod}}"
+
+  - title: Shell opened inside {{pod}}
+    sample: k8s/pod_exec.json
+    patch:
+      user.username: "{{dev}}"
+      sourceIPs: ["{{attacker_ip}}"]
+      verb: get
+      objectRef: {resource: pods, namespace: default, name: "{{pod}}", apiVersion: v1, subresource: exec}
+      requestURI: "/api/v1/namespaces/default/pods/{{pod}}/exec?command=sh&container=shell&stdin=true&tty=true"
+
+after:
+  - action: open_case
+    rule: k8s-privileged-pod-created
+    title: "Container breakout attempt by {{dev}} from {{attacker_ip}}"
+  - action: triage_draft
+    rule: k8s-privileged-pod-created
+    verdict: true_positive
+    confidence: 0.88
+    cite_rules: [k8s-anonymous-request-allowed, k8s-secrets-enumerated, k8s-exec-into-pod]
+    summary: |
+      {{attacker_ip}} first reached the API server anonymously, then used {{dev}}'s credentials
+      to list all secrets in the payments namespace, created the privileged pod {{pod}} and
+      opened an interactive shell in it. A privileged container shares the node's kernel, so
+      this is a likely container escape. {{dev}}'s kubeconfig should be treated as leaked.
+    recommended_actions:
+      - "Delete pod {{pod}} and cordon its node"
+      - "Revoke {{dev}}'s credentials and rotate every secret in payments"
+      - "Remove the RBAC binding that lets system:anonymous list pods"
+  - action: propose
+    rule: k8s-privileged-pod-created
+    containment: isolate_host
+    target: "{{pod}}"
+    cite_rules: [k8s-privileged-pod-created, k8s-exec-into-pod]
+    justification: >
+      Privileged pod {{pod}} with an interactive shell, created with credentials that were used
+      from {{attacker_ip}} to enumerate secrets.

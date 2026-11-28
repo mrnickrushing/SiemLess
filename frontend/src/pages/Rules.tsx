@@ -35,6 +35,7 @@ import {
 } from '../components/rules/RuleTools';
 import { downloadText } from '../utils/download';
 import type { CorrelationRule, RuleFormData, Severity } from '../types';
+import { useReadOnly } from '../context/AuthContext';
 
 const parseTechniques = (raw: string): string[] =>
   raw.split(/[\s,]+/).map((t) => t.trim().toUpperCase()).filter(Boolean);
@@ -313,6 +314,7 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
 };
 
 const Rules: React.FC = () => {
+  const readOnly = useReadOnly();
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<CorrelationRule | null>(null);
@@ -391,17 +393,21 @@ const Rules: React.FC = () => {
             <Download className="w-4 h-4" />
             Export Sigma
           </button>
-          <button onClick={() => setSigmaOpen(true)} className="cyber-btn-secondary flex items-center gap-2">
-            <Upload className="w-4 h-4" />
-            Import Sigma
-          </button>
-          <button
-            onClick={() => { setEditingRule(null); setFormOpen(true); }}
-            className="cyber-btn-primary flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            Create Rule
-          </button>
+          {!readOnly && (
+            <>
+              <button onClick={() => setSigmaOpen(true)} className="cyber-btn-secondary flex items-center gap-2">
+                <Upload className="w-4 h-4" />
+                Import Sigma
+              </button>
+              <button
+                onClick={() => { setEditingRule(null); setFormOpen(true); }}
+                className="cyber-btn-primary flex items-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                Create Rule
+              </button>
+            </>
+          )}
         </div>
       </div>
 

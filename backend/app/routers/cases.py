@@ -107,7 +107,7 @@ async def create_case_from_alert(
     timeline is reconstructed automatically, and records why they were grouped.
     """
     from app.models.alert import Alert
-    from app.services.alert_grouping import SEVERITY_RANK, find_related_alerts
+    from app.services.alert_grouping import create_case_from_alert as _create
 
     payload = payload or {}
     hours = max(1, min(int(payload.get("hours", 24)), 720))
@@ -118,38 +118,9 @@ async def create_case_from_alert(
     alert = (await db.execute(select(Alert).where(Alert.id == alert_uuid))).scalar_one_or_none()
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found")
-    related = await find_related_alerts(db, alert, hours=hours, open_only=True)
-    group = [alert, *related]
-    severity = max((a.severity for a in group), key=lambda s: SEVERITY_RANK.get(s, 0))
-    entities = sorted({*(alert.source_ips or []), *(alert.affected_users or [])})
-    case = Case(
-        id=str(uuid.uuid4()),
-        title=(payload.get("title") or f"Investigation: {alert.title}")[:500],
-        description=(f"Opened from alert {alert.id}. Grouped {len(group)} alert(s) sharing "
-                     f"{', '.join(entities) or 'no entities'} within {hours}h."),
-        severity=severity,
-        status="investigating",
-        created_by=username,
-        tags={"auto_grouped": True, "entities": entities},
-    )
-    db.add(case)
-    await db.flush()
-    event_ids: list[str] = []
-    for a in group:
-        db.add(CaseAlert(id=str(uuid.uuid4()), case_id=case.id, alert_id=str(a.id)))
-        for eid in a.event_ids or []:
-            if eid not in event_ids:
-                event_ids.append(eid)
-    for eid in event_ids[:500]:
-        db.add(CaseEvent(id=str(uuid.uuid4()), case_id=case.id, event_id=eid, added_by=username))
-    db.add(CaseComment(
-        id=str(uuid.uuid4()), case_id=case.id, author=username,
-        body="Alerts grouped automatically:\n" + "\n".join(
-            f"- {a.created_at:%Y-%m-%d %H:%M} [{a.severity}] {a.title}" for a in group),
-    ))
+    result = await _create(db, alert, username=username, hours=hours, title=payload.get("title"))
     await db.commit()
-    return {"case_id": case.id, "linked_alert_ids": [str(a.id) for a in group],
-            "linked_event_count": min(len(event_ids), 500)}
+    return result
 
 
 @router.get("/{case_id}", response_model=dict, summary="Get case with linked data")
