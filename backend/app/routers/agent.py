@@ -16,7 +16,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -193,15 +193,20 @@ async def decide_triage(
     db: AsyncSession = Depends(get_db),
     username: str = Depends(require_human),
 ) -> dict:
+    reviewed_at = datetime.now(timezone.utc)
+    claimed = (await db.execute(
+        update(AgentTriageReport)
+        .where(AgentTriageReport.id == report_id, AgentTriageReport.status == "draft")
+        .values(status="accepted" if decision == "accept" else "discarded",
+                reviewed_by=username, reviewed_at=reviewed_at)
+        .returning(AgentTriageReport.id)
+    )).first()
     report = (await db.execute(
         select(AgentTriageReport).where(AgentTriageReport.id == report_id))).scalar_one_or_none()
     if not report:
         raise HTTPException(status_code=404, detail="Triage report not found")
-    if report.status != "draft":
+    if claimed is None:
         raise HTTPException(status_code=409, detail=f"Report already {report.status}")
-    report.status = "accepted" if decision == "accept" else "discarded"
-    report.reviewed_by = username
-    report.reviewed_at = datetime.now(timezone.utc)
     if decision == "accept":
         alert = await _get_alert(db, report.alert_id)
         stamp = report.reviewed_at.strftime("%Y-%m-%d %H:%M UTC")
@@ -323,30 +328,42 @@ async def decide_action(
     db: AsyncSession = Depends(get_db),
     username: str = Depends(require_human),
 ) -> dict:
+    now = datetime.now(timezone.utc)
+    # Atomically claim the proposal (compare-and-set on status) and commit the
+    # claim BEFORE any side effect, so two concurrent decisions cannot both
+    # see pending_approval: the loser gets 409 and nothing runs twice.
+    claimed = (await db.execute(
+        update(AgentAction)
+        .where(
+            AgentAction.id == action_id,
+            AgentAction.status == "pending_approval",
+            or_(AgentAction.expires_at.is_(None), AgentAction.expires_at > now),
+        )
+        .values(status="rejected" if decision == "reject" else "approved",
+                decided_by=username, decided_at=now, decision_note=body.note)
+        .returning(AgentAction.id)
+    )).first()
+    await db.commit()
     a = (await db.execute(select(AgentAction).where(AgentAction.id == action_id))).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Action not found")
-    _expire_if_stale(a)
-    if a.status != "pending_approval":
-        await db.commit()
+    if claimed is None:
+        if _expire_if_stale(a):
+            await db.commit()
         raise HTTPException(status_code=409, detail=f"Action is {a.status}, not pending approval")
-    a.decided_by = username
-    a.decided_at = datetime.now(timezone.utc)
-    a.decision_note = body.note
-    if decision == "reject":
-        a.status = "rejected"
-    else:
-        a.status = "approved"
+    if decision == "approve":
         try:
             a.result = await _execute(db, a, username)
             a.status = "executed"
         except Exception as exc:
             logger.error("Containment %s failed: %s", a.id, exc)
+            await db.rollback()
+            a = (await db.execute(select(AgentAction).where(AgentAction.id == action_id))).scalar_one()
             a.status = "failed"
-            a.result = {**(a.result or {}), "error": str(exc)[:500]}
-    db.add(a)
-    await db.commit()
-    await db.refresh(a)
+            a.result = {"error": str(exc)[:500]}
+        db.add(a)
+        await db.commit()
+        await db.refresh(a)
     logger.warning("Containment %s %s by %s: %s %s", a.id, a.status, username, a.action, a.target)
     return _action_dict(a)
 

@@ -203,16 +203,19 @@ def _field_item(ls: LogSource, key: str, raw_value: Any, warnings: list[str]) ->
             leaf["all"] = True
         return leaf
 
-    if "windash" in mods:
-        expanded = []
-        for v in values:
-            expanded.extend(_windash_variants(str(v)))
-        values = expanded
-
     mode = "equals"
     for m in ("contains", "startswith", "endswith"):
         if m in mods:
             mode = m
+
+    if "windash" in mods:
+        # Each original value matches if ANY of its dash spellings matches;
+        # |all then requires every original value (not every spelling).
+        groups = [
+            _combine([_string_leaf(path, variant, mode) for variant in _windash_variants(str(v))], "OR")
+            for v in values
+        ]
+        return _combine(groups, "AND" if match_all else "OR")
 
     leaves: list[dict] = []
     nulls = 0
@@ -568,6 +571,9 @@ def _apply_correlation(doc: dict, base: ConvertedRule) -> ConvertedRule:
         if len(group_by) > 1:
             warnings.append(f"correlation groups by {group_by}; SiemLess groups by the first field only")
         condition["group_by"] = sigma_field_to_path(ls, group_by[0])
+    else:
+        # No group-by in Sigma means one global count, not the base rule's default key
+        condition["group_by"] = None
     if ctype == "value_count":
         field_name = cond.get("field")
         if not field_name:

@@ -184,3 +184,40 @@ def test_library_round_trip(spec):
     ns = SimpleNamespace(id=spec.id, condition=r["condition"], threshold=r["threshold"], time_window=r["time_window"])
     failures = [c.name for c in run_suite(ns, SUITES[spec.id]) if not c.passed]
     assert failures == []
+
+
+def test_windash_all_groups_variants_per_value():
+    r = convert("""
+title: wd
+logsource: {product: siemless}
+detection:
+  selection: {message|windash|contains|all: [' -foo', ' -bar']}
+  condition: selection
+""").rule
+    assert matches_condition(DetectionEvent(message="cmd -foo -bar"), r["condition"])
+    assert matches_condition(DetectionEvent(message="cmd /foo -bar"), r["condition"])
+    assert not matches_condition(DetectionEvent(message="cmd -foo"), r["condition"])
+
+
+def test_correlation_without_group_by_counts_globally():
+    from app.services.detection.evaluator import DetectionState
+
+    out = sigma_to_rules("""
+title: base
+name: trail_change
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection: {eventName: UpdateTrail}
+  condition: selection
+---
+title: Two trail changes
+correlation: {type: event_count, rules: [trail_change], timespan: 5m, condition: {gte: 2}}
+""")
+    r = out[0].rule
+    assert r["condition"]["group_by"] is None
+    ns = SimpleNamespace(id="x", condition=r["condition"], threshold=r["threshold"], time_window=r["time_window"])
+    state = DetectionState()
+    alice = DetectionEvent(log_type="cloudtrail", user="alice", parsed_fields={"eventName": "UpdateTrail"})
+    bob = DetectionEvent(log_type="cloudtrail", user="bob", parsed_fields={"eventName": "UpdateTrail"})
+    assert state.observe(ns, alice, 0, "a") is None
+    assert state.observe(ns, bob, 10, "b") is not None
