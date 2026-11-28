@@ -3,7 +3,8 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # System dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Pull Debian security fixes newer than the base image (Trivy gates on fixable HIGH/CRITICAL)
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
