@@ -25,9 +25,13 @@ from typing import Any, Optional
 # only starts at word boundaries: both run in linear time on hostile input
 # (CodeQL flagged the earlier single-regex forms as polynomial).
 _RE_MSG = re.compile(r"msg=audit\((\d{1,20}(?:\.\d{1,9})?):(\d{1,20})\):")
-_RE_KV = re.compile(r"""(?<!\w)(\w+)=("([^"]*)"|'([^']*)'|(\S+))""")
 MAX_RECORD_LEN = 65536
-_HEX = re.compile(r"^(?:[0-9A-F]{2})+$")
+_HEX_DIGITS = frozenset("0123456789ABCDEF")
+
+
+def _is_hex(value: str) -> bool:
+    """auditd hex encoding: an even number of upper-case hex digits (no regex)."""
+    return bool(value) and len(value) % 2 == 0 and all(c in _HEX_DIGITS for c in value)
 # (record type, key pattern) whose unquoted values auditd hex-encodes
 _HEX_FIELDS = (("EXECVE", re.compile(r"a\d+$")), ("PROCTITLE", re.compile(r"proctitle$")),
                ("PATH", re.compile(r"name$")), ("CWD", re.compile(r"cwd$")))
@@ -49,7 +53,7 @@ def is_auditd_text(text: str) -> bool:
 
 
 def _decode(value: str, rtype: str, key: str, quoted: bool) -> str:
-    if quoted or not _HEX.match(value):
+    if quoted or not _is_hex(value):
         return value
     if not any(rtype == t and rx.match(key) for t, rx in _HEX_FIELDS):
         return value
@@ -59,6 +63,45 @@ def _decode(value: str, rtype: str, key: str, quoted: bool) -> str:
         return value
     text = raw.decode("utf-8", errors="replace")
     return text.replace("\x00", " ").strip() if rtype in ("PROCTITLE", "EXECVE") else text
+
+
+def _is_word(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _iter_kv(text: str):
+    """
+    Yield (key, value, quoted) for each ``key=value`` / ``key="v"`` / ``key='v'``.
+
+    A single left-to-right scan (each character is visited a bounded number of
+    times), so hostile records can't trigger regex backtracking. Same rules as
+    the old pattern ``(?<!\\w)(\\w+)=("([^"]*)"|'([^']*)'|(\\S+))``.
+    """
+    i, n = 0, len(text)
+    while i < n:
+        if not _is_word(text[i]):
+            i += 1
+            continue
+        start = i
+        while i < n and _is_word(text[i]):
+            i += 1
+        if i >= n or text[i] != "=":
+            continue  # a bare word, not a key
+        key = text[start:i]
+        i += 1  # skip '='
+        if i < n and text[i] in "\"'":
+            quote = text[i]
+            end = text.find(quote, i + 1)
+            if end >= 0:
+                yield key, text[i + 1:end], True
+                i = end + 1
+                continue
+        end = i
+        while end < n and not text[end].isspace():
+            end += 1
+        if end > i:
+            yield key, text[i:end], False
+        i = end
 
 
 def _split_header(text: str) -> Optional[tuple]:
@@ -98,10 +141,7 @@ def parse_record(line: str) -> Optional[dict]:
     body = body_text.split("\x1d", 1)  # enriched (ALL CAPS) part after GS
     fields: dict[str, Any] = {}
     for part_index, part in enumerate(body):
-        for km in _RE_KV.finditer(part):
-            key = km.group(1)
-            quoted = km.group(3) is not None or km.group(4) is not None
-            value = km.group(3) if km.group(3) is not None else km.group(4) if km.group(4) is not None else km.group(5)
+        for key, value, quoted in _iter_kv(part):
             if part_index == 1 and key.lower() == key:
                 key = key + "_enriched"
             fields[key] = _decode(value, rtype, key, quoted)
