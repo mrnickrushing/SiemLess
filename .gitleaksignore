@@ -1,0 +1,4 @@
+# False positive: AWS documentation-style placeholder key ID (ends in EXAMPLE),
+# copied from the redacted Stratus Red Team dataset into a playbook test fixture.
+b0cc853743ff26847d3bf7aed22a7505c69da4a3:backend/playbooks/tests/aws-access-key-created-response.yml:aws-access-token:15
+backend/playbooks/tests/aws-access-key-created-response.yml:aws-access-token:15
