@@ -1,0 +1,66 @@
+playbook: aws-cloudtrail-tampering-response
+cases:
+  - name: StopLogging by an assumed role → logging restarted automatically, sessions revoked after approval
+    alert: {rule_uid: aws-cloudtrail-logging-tampered, severity: critical}
+    events:
+      - sample: aws/stop_logging.json
+    expect:
+      status: completed
+      ran: [restart-logging, page, case, approve-contain, revoke-role-sessions, evidence]
+      skipped: [quarantine-user]
+      approvals: [approve-contain]
+      calls:
+        - action: aws.start_cloudtrail_logging
+          params: {trail_name: "arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail", region: us-east-1}
+        - {action: oncall.page, params: {severity: critical}}
+        - {action: case.create}
+        - {action: aws.revoke_role_sessions, params: {role_name: DevOpsRole}}
+      no_calls: [aws.quarantine_principal]
+
+  - name: real Stratus StopLogging attempts (failed) → no restart, IAM user quarantined after approval
+    alert: {rule_uid: aws-cloudtrail-tampering-attempt, severity: high}
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+    expect:
+      status: completed
+      skipped: [restart-logging, revoke-role-sessions]
+      calls:
+        - {action: oncall.page}
+        - {action: aws.quarantine_principal, params: {principal_type: user, name: bert-jan}}
+      no_calls: [aws.start_cloudtrail_logging]
+
+  - name: successful StopLogging by the same IAM user restarts the trail it named
+    alert: {rule_uid: aws-cloudtrail-logging-tampered, severity: critical}
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+        patch: {errorCode: null, errorMessage: null}
+    expect:
+      status: completed
+      calls:
+        - {action: aws.start_cloudtrail_logging, params: {trail_name: stratus-red-team-ct-stop-trail-qzbgnfqisx}}
+        - {action: aws.quarantine_principal, params: {principal_type: user, name: bert-jan}}
+
+  - name: real Stratus DeleteTrail attempt, approver rejects → page + case + evidence only
+    alert: {rule_uid: aws-cloudtrail-tampering-attempt, severity: high}
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-delete.json
+    approvals: {approve-contain: reject}
+    expect:
+      status: completed
+      skipped: [restart-logging]
+      ran: [page, case, evidence]
+      no_calls: [aws.start_cloudtrail_logging, aws.quarantine_principal, aws.revoke_role_sessions]
+
+  - name: StartLogging failing does not stop paging (retried 3x, then on_failure continue)
+    alert: {rule_uid: aws-cloudtrail-logging-tampered, severity: critical}
+    events:
+      - sample: aws/stop_logging.json
+    mocks:
+      restart-logging: {raise: "start_logging failed: AccessDenied"}
+    approvals: {approve-contain: timeout}
+    expect:
+      status: completed
+      failed: [restart-logging]
+      attempts: {restart-logging: 4}
+      ran: [page, case, evidence]
+      not_ran: [revoke-role-sessions]

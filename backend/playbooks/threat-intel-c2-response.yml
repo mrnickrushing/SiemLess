@@ -1,0 +1,89 @@
+id: threat-intel-c2-response
+name: Traffic to known C2 — block the destination, contain the host
+description: >
+  An internal host talked to an IP that threat intel lists as malicious.
+  Blocking the destination at the edge is automatic. Containing the host is
+  disruptive, so it is gated: crown-jewel assets (criticality high/critical)
+  always need approval and also page on-call; the approval summary carries the
+  asset owner and the intel confidence so the approver can decide in one read.
+severity: critical
+owner: soc
+attack: [T1071]
+trigger:
+  type: detection
+  rules: [siemless-threat-intel-ip-match]
+vars:
+  edr_provider: crowdstrike
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      internal_ip: "{{ alert.event.source_ip if is_private(alert.event.source_ip) else alert.event.destination_ip }}"
+      remote_ip: "{{ alert.event.destination_ip if is_private(alert.event.source_ip) else alert.event.source_ip }}"
+
+  - id: ti
+    phase: detection_analysis
+    action: ti.lookup
+    params: {value: "{{ vars.remote_ip }}", indicator_type: ip}
+
+  - id: asset
+    name: Which host and who owns it
+    phase: detection_analysis
+    action: asset.lookup
+    params: {ip: "{{ vars.internal_ip }}"}
+
+  - id: related
+    phase: detection_analysis
+    action: alert.related
+    params: {hours: 72}
+
+  - id: block-remote
+    phase: containment
+    action: cloudflare.block_ip
+    params: {ip: "{{ vars.remote_ip }}", note: "C2 destination (threat intel)"}
+    on_failure: continue
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "C2 traffic from {{ default(steps.asset.hostname, vars.internal_ip) }} to {{ vars.remote_ip }}"
+      severity: critical
+      tasks:
+        - "Pull EDR process tree for the connection to {{ vars.remote_ip }}"
+        - "Collect memory image before reimaging"
+        - "Hunt for {{ vars.remote_ip }} across all hosts (Hunt: destination_ip:{{ vars.remote_ip }})"
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    if: "steps.asset.criticality in ['high', 'critical']"
+    params: {summary: "Crown-jewel host {{ steps.asset.hostname }} talking to C2 {{ vars.remote_ip }}", severity: critical}
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Contain {{ default(steps.asset.hostname, vars.internal_ip) }} with {{ vars.edr_provider }}?"
+      summary: >
+        Host {{ default(steps.asset.hostname, vars.internal_ip) }} (criticality {{ steps.asset.criticality }},
+        owner {{ default(steps.asset.owner, 'unknown') }}) connected to {{ vars.remote_ip }}
+        (intel {{ steps.ti.verdict }}, confidence {{ default(steps.ti.confidence, 'n/a') }}).
+        {{ steps.related.count }} related alert(s) in 72h.
+      timeout_minutes: 15
+    on_timeout: "goto:escalate"
+
+  - id: isolate
+    phase: containment
+    action: edr.isolate_host
+    params: {hostname: "{{ default(steps.asset.hostname, alert.event.hostname) }}", provider: "{{ vars.edr_provider }}"}
+
+  - id: done
+    action: stop
+    params: {reason: contained}
+
+  - id: escalate
+    phase: containment
+    action: oncall.page
+    params: {summary: "Containment approval for {{ vars.internal_ip }} timed out — host is still talking to C2", severity: critical}

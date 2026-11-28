@@ -1,0 +1,22 @@
+playbook: k8s-exec-into-pod-response
+cases:
+  - name: exec in payments (sensitive) → capture, notify, case, page, evidence
+    alert: {rule_uid: k8s-exec-into-pod, severity: medium}
+    events:
+      - sample: k8s/pod_exec.json
+    expect:
+      status: completed
+      approvals: []
+      only_calls: [k8s.capture_pod_evidence, notify.slack, case.create, oncall.page, case.attach_evidence]
+      calls:
+        - {action: k8s.capture_pod_evidence, params: {namespace: payments, pod: api-7d9f8b6c5-x2k4q}}
+
+  - name: exec in a dev namespace → capture + notify only
+    alert: {rule_uid: k8s-exec-into-pod, severity: medium}
+    events:
+      - sample: k8s/pod_exec.json
+        patch: {objectRef.namespace: dev-alice}
+    expect:
+      status: completed
+      skipped: [case, page, evidence]
+      only_calls: [k8s.capture_pod_evidence, notify.slack]

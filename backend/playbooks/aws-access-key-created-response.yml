@@ -1,0 +1,104 @@
+id: aws-access-key-created-response
+name: IAM access key created for another user — deactivate the key
+description: >
+  A long-lived IAM access key was created. Keys a user creates for themselves
+  are routine; a key created *for a different user* is the classic
+  persistence backdoor (Stratus: aws.persistence.iam-backdoor-user). Those go
+  to an approver; on approval the new key is deactivated (kept, not deleted,
+  for forensics). If the creator's IP is known-bad, the creator is also
+  quarantined with a deny-all policy.
+severity: high
+owner: cloud-security
+attack: [T1098.001]
+trigger:
+  type: detection
+  rules: [aws-iam-access-key-created]
+steps:
+  - id: facts
+    name: Who created a key for whom
+    phase: detection_analysis
+    action: set
+    params:
+      actor: "{{ alert.user }}"
+      target_user: "{{ default(alert.event.parsed_fields.requestParameters.userName, alert.user) }}"
+      key_id: "{{ alert.event.parsed_fields.responseElements.accessKey.accessKeyId }}"
+      for_someone_else: "{{ default(alert.event.parsed_fields.requestParameters.userName, alert.user) != alert.user }}"
+
+  - id: ti
+    name: Threat intel on the creator's IP
+    phase: detection_analysis
+    action: ti.lookup
+    if: "is_ip(alert.source_ip)"
+    params: {value: "{{ alert.source_ip }}", indicator_type: ip}
+
+  - id: self-service
+    name: Self-service key with clean intel — record only
+    phase: post_incident
+    action: alert.update_status
+    if: "not vars.for_someone_else and steps.ti.verdict != 'malicious'"
+    params:
+      status: investigating
+      note: "{{ vars.actor }} created key {{ vars.key_id }} for themselves; owner asked to confirm and rotate the old key."
+
+  - id: done-self
+    action: stop
+    if: "not vars.for_someone_else and steps.ti.verdict != 'malicious'"
+    params: {reason: "self-service key creation"}
+
+  - id: notify
+    phase: detection_analysis
+    action: notify.slack
+    params:
+      text: "*Access key {{ vars.key_id }}* created for `{{ vars.target_user }}` by `{{ vars.actor }}` from `{{ alert.source_ip }}`"
+      severity: high
+    on_failure: continue
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Possible IAM backdoor: key for {{ vars.target_user }} created by {{ vars.actor }}"
+      severity: high
+      tasks:
+        - "Confirm with {{ vars.actor }} whether the key was requested via change control"
+        - "Review what {{ vars.key_id }} has called since creation (CloudTrail accessKeyId filter)"
+        - "Check {{ vars.target_user }} for other recent keys, policies and login profiles"
+
+  - id: approve
+    name: Approve key deactivation
+    phase: containment
+    action: approval
+    params:
+      title: "Deactivate access key {{ vars.key_id }} on {{ vars.target_user }}?"
+      summary: >
+        {{ vars.actor }} created a key for a different user ({{ vars.target_user }}).
+        Threat intel on {{ alert.source_ip }}: {{ default(steps.ti.verdict, 'n/a') }}.
+        Approving sets the key Inactive{{ ' and quarantines ' + vars.actor if steps.ti.verdict == 'malicious' else '' }}.
+      timeout_minutes: 30
+    on_reject: "goto:evidence"
+
+  - id: deactivate
+    name: Deactivate the new key
+    phase: containment
+    action: aws.deactivate_access_key
+    params: {user_name: "{{ vars.target_user }}", access_key_id: "{{ vars.key_id }}"}
+    retries: 2
+    backoff_seconds: 2
+
+  - id: quarantine-actor
+    name: Quarantine the creator (known-bad IP)
+    phase: containment
+    action: aws.quarantine_principal
+    if: "steps.ti.verdict == 'malicious'"
+    params: {principal_type: user, name: "{{ vars.actor }}"}
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: CreateAccessKey record
+      content: "{{ alert.event.parsed_fields }}"
+      artifacts:
+        - {type: other, value: "{{ vars.key_id }}", notes: "access key id"}
+        - {type: user, value: "{{ vars.target_user }}"}

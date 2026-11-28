@@ -1,0 +1,82 @@
+playbook: aws-console-login-without-mfa-response
+cases:
+  - name: new IP → case, approval, console password deleted and MFA enforced
+    alert: {rule_uid: aws-console-login-without-mfa, severity: high}
+    events:
+      - sample: aws/console_login.json
+        patch: {additionalEventData.MFAUsed: "No"}
+    mocks:
+      history: {known_ips: [192.0.2.10], countries: [United States]}
+    expect:
+      status: completed
+      ran: [history, ti, notify, case, approve-contain, disable-login, enforce-mfa, evidence]
+      skipped: [page-root, hygiene, done-if-benign]
+      approvals: [approve-contain]
+      calls:
+        - {action: notify.slack}
+        - {action: case.create}
+        - {action: aws.disable_console_login, params: {user_name: mary.major}}
+        - {action: aws.enforce_mfa, params: {user_name: mary.major}}
+        - {action: case.attach_evidence, params: {case_id: 00000000-case-test}}
+
+  - name: real Stratus Red Team detonation (unknown IP) takes the containment path
+    alert: {rule_uid: aws-console-login-without-mfa, severity: high}
+    events:
+      - sample: attacks/stratus/aws.initial-access.console-login-without-mfa.json
+    expect:
+      status: completed
+      ran: [approve-contain, disable-login, enforce-mfa]
+      approvals: [approve-contain]
+
+  - name: analyst rejects → no lockout, evidence still attached
+    alert: {rule_uid: aws-console-login-without-mfa, severity: high}
+    events:
+      - sample: aws/console_login.json
+        patch: {additionalEventData.MFAUsed: "No"}
+    approvals: {approve-contain: reject}
+    expect:
+      status: completed
+      ran: [case, evidence]
+      not_ran: [disable-login, enforce-mfa]
+      no_calls: [aws.disable_console_login, aws.enforce_mfa]
+
+  - name: known IP with clean intel → hygiene note only
+    alert: {rule_uid: aws-console-login-without-mfa, severity: high}
+    events:
+      - sample: aws/console_login.json
+        patch: {additionalEventData.MFAUsed: "No"}
+    mocks:
+      history: {known_ips: [198.51.100.24]}
+    expect:
+      status: completed
+      ran: [hygiene, done-if-benign]
+      not_ran: [case, approve-contain, disable-login]
+      approvals: []
+      no_calls: [aws.disable_console_login, case.create]
+
+  - name: root login pages on-call and never tries IAM-user containment
+    alert: {rule_uid: aws-console-login-without-mfa, severity: critical}
+    events:
+      - sample: aws/console_login.json
+        patch:
+          additionalEventData.MFAUsed: "No"
+          userIdentity: {type: Root, principalId: "111122223333", arn: "arn:aws:iam::111122223333:root", accountId: "111122223333"}
+    expect:
+      status: completed
+      ran: [page-root, case, evidence]
+      skipped: [approve-contain, disable-login, enforce-mfa]
+      approvals: []
+      calls:
+        - {action: oncall.page, params: {severity: critical}}
+      no_calls: [aws.disable_console_login]
+
+  - name: dry run plans every call and executes nothing
+    mode: dry_run
+    alert: {rule_uid: aws-console-login-without-mfa, severity: high}
+    events:
+      - sample: aws/console_login.json
+        patch: {additionalEventData.MFAUsed: "No"}
+    expect:
+      status: completed
+      ran: [disable-login, enforce-mfa]
+      approvals: [approve-contain]

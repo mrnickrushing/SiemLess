@@ -1,0 +1,27 @@
+playbook: aws-s3-destructive-lifecycle-response
+cases:
+  - name: real Stratus one-day expiry → rules saved and removed, public access blocked
+    alert: {rule_uid: aws-s3-short-expiration-lifecycle, severity: high}
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-lifecycle-rule.json
+    mocks:
+      remove-lifecycle: {bucket: stratus-red-team-ctlr-bucket-zqfsvooxqj, removed_rules: [{ID: nuke, Expiration: {Days: 1}}]}
+    expect:
+      status: completed
+      approvals: [approve]
+      calls:
+        - {action: oncall.page}
+        - {action: case.create}
+        - {action: aws.suspend_s3_lifecycle, params: {bucket: stratus-red-team-ctlr-bucket-zqfsvooxqj}}
+        - {action: aws.block_s3_public_access, params: {bucket: stratus-red-team-ctlr-bucket-zqfsvooxqj}}
+        - action: case.attach_evidence
+          params: {content: [{ID: nuke, Expiration: {Days: 1}}]}
+
+  - name: rejected → bucket untouched
+    alert: {rule_uid: aws-s3-short-expiration-lifecycle, severity: high}
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-lifecycle-rule.json
+    approvals: {approve: reject}
+    expect:
+      status: aborted
+      no_calls: [aws.suspend_s3_lifecycle, aws.block_s3_public_access]

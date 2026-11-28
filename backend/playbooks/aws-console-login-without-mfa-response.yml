@@ -1,0 +1,133 @@
+id: aws-console-login-without-mfa-response
+name: AWS console login without MFA — verify, then lock the console and enforce MFA
+description: >
+  An IAM user (or root) signed in to the AWS console without MFA. Baseline the
+  user's recent sign-ins and the source IP. A login from a known IP with clean
+  threat intel is treated as a hygiene problem (notify + nudge). A login from a
+  new IP or a known-bad one opens a case and, after human approval, deletes the
+  console password and attaches a deny-without-MFA policy so the account cannot
+  be used until MFA is enrolled. Root sign-ins page on-call instead: IAM
+  policies cannot restrict the root user.
+severity: high
+owner: cloud-security
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_configure-api-require.html
+trigger:
+  type: detection
+  rules: [aws-console-login-without-mfa]
+  cooldown_minutes: 120
+vars:
+  siemless_url: https://siemless.example.com
+steps:
+  - id: history
+    name: Baseline the user's sign-ins (30 days)
+    phase: detection_analysis
+    action: user.signin_history
+    params: {user: "{{ alert.user }}", days: 30, exclude_event_ids: "{{ alert.event_ids }}"}
+
+  - id: ti
+    name: Threat intel on the source IP
+    phase: detection_analysis
+    action: ti.lookup
+    if: "is_ip(alert.source_ip)"
+    params: {value: "{{ alert.source_ip }}", indicator_type: ip}
+
+  - id: assess
+    name: Decide how suspicious this is
+    phase: detection_analysis
+    action: set
+    params:
+      is_root: "{{ alert.event.parsed_fields.userIdentity.type == 'Root' }}"
+      new_ip: "{{ alert.source_ip not in default(steps.history.known_ips, []) }}"
+      bad_ip: "{{ steps.ti.verdict == 'malicious' }}"
+
+  - id: notify
+    name: Tell the cloud security channel
+    phase: detection_analysis
+    action: notify.slack
+    params:
+      text: "*Console login without MFA* by `{{ alert.user }}` from `{{ alert.source_ip }}`"
+      fields:
+        New IP for user: "{{ vars.new_ip }}"
+        Threat intel: "{{ default(steps.ti.verdict, 'n/a') }}"
+        Root: "{{ vars.is_root }}"
+      link: "{{ vars.siemless_url }}/alerts"
+    on_failure: continue
+
+  - id: page-root
+    name: Page on-call for root sign-in
+    phase: detection_analysis
+    action: oncall.page
+    if: "vars.is_root"
+    params:
+      summary: "AWS ROOT console login without MFA from {{ alert.source_ip }} in {{ alert.event.parsed_fields.recipientAccountId }}"
+      severity: critical
+
+  - id: hygiene
+    name: Known IP and clean intel — record and stop
+    phase: post_incident
+    action: alert.update_status
+    if: "not vars.new_ip and not vars.bad_ip and not vars.is_root"
+    params:
+      status: investigating
+      note: "Known source IP for {{ alert.user }}; no threat-intel hit. Treat as MFA hygiene: user asked to enrol MFA."
+
+  - id: done-if-benign
+    action: stop
+    if: "not vars.new_ip and not vars.bad_ip and not vars.is_root"
+    params: {reason: "low-risk login; hygiene follow-up only"}
+
+  - id: case
+    name: Open a case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "AWS console login without MFA: {{ alert.user }} from {{ alert.source_ip }}"
+      severity: high
+      tasks:
+        - "Contact {{ alert.user }} out-of-band and confirm the login"
+        - "Review CloudTrail for {{ alert.user }} actions in the last 24h"
+        - "Check for new access keys, login profiles or role trust changes"
+        - "Re-enable console access only after MFA enrolment"
+
+  - id: approve-contain
+    name: Approve console lockout
+    phase: containment
+    action: approval
+    if: "not vars.is_root"
+    params:
+      title: "Disable console login for {{ alert.user }} and require MFA?"
+      summary: >
+        {{ alert.user }} signed in without MFA from {{ alert.source_ip }}
+        (new IP: {{ vars.new_ip }}, threat intel: {{ default(steps.ti.verdict, 'n/a') }}).
+        Approving deletes the console password and attaches SiemLessDenyWithoutMFA.
+      timeout_minutes: 60
+    on_reject: "goto:evidence"
+    on_timeout: "goto:evidence"
+
+  - id: disable-login
+    name: Delete console password
+    phase: containment
+    action: aws.disable_console_login
+    if: "not vars.is_root"
+    params: {user_name: "{{ alert.user }}"}
+
+  - id: enforce-mfa
+    name: Deny everything without MFA
+    phase: containment
+    action: aws.enforce_mfa
+    if: "not vars.is_root"
+    params: {user_name: "{{ alert.user }}"}
+
+  - id: evidence
+    name: Attach the sign-in record to the case
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: "CloudTrail ConsoleLogin record"
+      content: "{{ alert.event.parsed_fields }}"
+      artifacts:
+        - {type: ip, value: "{{ alert.source_ip }}", notes: "console login source"}
+        - {type: user, value: "{{ alert.user }}"}

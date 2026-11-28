@@ -1,0 +1,61 @@
+id: aws-root-account-usage-response
+name: AWS root account used — page, open a case, verify with the account owner
+description: >
+  Root bypasses IAM: no identity policy can restrict it, so there is no safe
+  automated containment from inside the account (that needs an SCP from the
+  organization management account or a password reset by the owner). This
+  playbook does what a responder would do first: threat-intel the source,
+  page on-call with context, open a critical case with the verification
+  checklist, and record the evidence.
+severity: critical
+owner: cloud-security
+attack: [T1078.004]
+trigger:
+  type: detection
+  rules: [aws-root-account-usage]
+  cooldown_minutes: 240
+steps:
+  - id: ti
+    phase: detection_analysis
+    action: ti.lookup
+    if: "is_ip(alert.source_ip)"
+    params: {value: "{{ alert.source_ip }}", indicator_type: ip}
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    params:
+      summary: >-
+        AWS root user {{ alert.event.parsed_fields.eventName }} in account
+        {{ alert.event.parsed_fields.recipientAccountId }} from {{ alert.source_ip }}
+        (intel: {{ default(steps.ti.verdict, 'n/a') }})
+      severity: "{{ 'critical' if steps.ti.verdict == 'malicious' else 'error' }}"
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Root account used in {{ alert.event.parsed_fields.recipientAccountId }}"
+      severity: critical
+      tasks:
+        - "Reach the root credential owner (break-glass procedure) and confirm the activity"
+        - "If unconfirmed: reset root password, rotate/replace the root MFA device, delete any root access keys"
+        - "Review every root API call in the last 24h"
+        - "From the management account, apply an SCP denying root actions in this account"
+
+  - id: notify
+    phase: detection_analysis
+    action: notify.slack
+    params:
+      text: "*AWS root activity*: `{{ alert.event.parsed_fields.eventName }}` in `{{ alert.event.parsed_fields.recipientAccountId }}` from `{{ alert.source_ip }}`"
+      severity: critical
+    on_failure: continue
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: Root API call
+      content: "{{ alert.event.parsed_fields }}"
+      artifacts: [{type: ip, value: "{{ alert.source_ip }}"}]

@@ -1,0 +1,36 @@
+playbook: k8s-anonymous-access-response
+cases:
+  - name: binding named in the audit reason is deleted after approval
+    alert: {rule_uid: k8s-anonymous-request-allowed, severity: high}
+    events:
+      - sample: k8s/anonymous_request.json
+    expect:
+      status: completed
+      approvals: [approve]
+      calls:
+        - {action: watchlist.add, params: {value: 203.0.113.200}}
+        - {action: case.create}
+        - {action: k8s.revoke_binding, params: {kind: ClusterRoleBinding, name: oops-anon-view}}
+        - {action: case.attach_evidence}
+
+  - name: namespaced RoleBinding keeps its namespace
+    alert: {rule_uid: k8s-anonymous-request-allowed, severity: high}
+    events:
+      - sample: k8s/anonymous_request.json
+        patch:
+          annotations:
+            authorization.k8s.io/decision: allow
+            authorization.k8s.io/reason: 'RBAC: allowed by RoleBinding "anon-read/default" of Role "pod-reader" to Group "system:unauthenticated"'
+    expect:
+      status: completed
+      calls:
+        - {action: k8s.revoke_binding, params: {kind: RoleBinding, name: anon-read, namespace: default}}
+
+  - name: rejected → binding kept, case and watchlist only
+    alert: {rule_uid: k8s-anonymous-request-allowed, severity: high}
+    events:
+      - sample: k8s/anonymous_request.json
+    approvals: {approve: reject}
+    expect:
+      status: aborted
+      no_calls: [k8s.revoke_binding]

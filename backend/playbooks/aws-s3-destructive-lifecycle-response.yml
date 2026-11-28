@@ -1,0 +1,64 @@
+id: aws-s3-destructive-lifecycle-response
+name: Short-expiry S3 lifecycle rule — stop the timed deletion before it runs
+description: >
+  A lifecycle rule that expires objects after a day or two is a quiet way to
+  destroy logs or data (ransomware without encryption). Lifecycle actions run
+  asynchronously, so there is a window to undo it: after approval the rules
+  are saved to the run record and removed, public access is blocked on the
+  bucket, and a case is opened.
+severity: critical
+owner: cloud-security
+attack: [T1685.002, T1485]
+trigger:
+  type: detection
+  rules: [aws-s3-short-expiration-lifecycle]
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      bucket: "{{ default(alert.event.parsed_fields.requestParameters.bucketName, '') }}"
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    params:
+      summary: "Short-expiry lifecycle rule on s3://{{ vars.bucket }} by {{ alert.user }} — data deletion is scheduled"
+      severity: critical
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Destructive lifecycle rule on {{ vars.bucket }}"
+      severity: critical
+      tasks:
+        - "Check whether versioning / Object Lock protect s3://{{ vars.bucket }}"
+        - "Identify what else {{ alert.user }} changed in the last 24h"
+        - "Restore the intended lifecycle policy from IaC"
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Remove lifecycle rules and block public access on {{ vars.bucket }}?"
+      summary: "{{ alert.user }} added a lifecycle rule that will expire objects within days. The current rules are saved in this run before removal."
+      timeout_minutes: 30
+
+  - id: remove-lifecycle
+    phase: containment
+    action: aws.suspend_s3_lifecycle
+    params: {bucket: "{{ vars.bucket }}"}
+
+  - id: block-public
+    phase: containment
+    action: aws.block_s3_public_access
+    params: {bucket: "{{ vars.bucket }}"}
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: Lifecycle rules removed by SiemLess
+      content: "{{ steps['remove-lifecycle'].removed_rules }}"

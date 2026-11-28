@@ -1,0 +1,88 @@
+id: ssh-brute-force-response
+name: SSH brute force — block at the firewall; if a login succeeded, isolate the host
+description: >
+  Automated block of a public, non-allowlisted brute-force source (with a
+  TTL so the firewall table doesn't grow forever). Then the question that
+  separates noise from an incident: did the same IP *log in successfully*
+  afterwards? If so the host is treated as compromised — case, page, and EDR
+  network containment after approval.
+severity: high
+owner: infrastructure-security
+attack: [T1110.001]
+trigger:
+  type: detection
+  rules: [siemless-ssh-brute-force]
+vars:
+  never_block: [198.51.100.250/32]   # e.g. the vulnerability scanner
+  edr_provider: crowdstrike
+steps:
+  - id: safety
+    phase: detection_analysis
+    action: network.check_block_safety
+    params: {ip: "{{ alert.source_ip }}", allowlist: "{{ vars.never_block }}"}
+
+  - id: ti
+    phase: detection_analysis
+    action: ti.lookup
+    params: {value: "{{ alert.source_ip }}", indicator_type: ip}
+
+  - id: block
+    name: Block at the perimeter firewall (24h)
+    phase: containment
+    action: firewall.block_ip
+    if: "steps.safety.safe_to_block"
+    params:
+      ip: "{{ alert.source_ip }}"
+      allowlist: "{{ vars.never_block }}"
+      duration_minutes: "{{ 10080 if steps.ti.verdict == 'malicious' else 1440 }}"
+      reason: "SSH brute force against {{ alert.event.hostname }} ({{ alert.hit_count }} alert hits)"
+    on_failure: continue
+
+  - id: logins
+    name: Any successful SSH login from the attacker?
+    phase: detection_analysis
+    action: events.query
+    params: {source_ip: "{{ alert.source_ip }}", log_type: ssh, outcome: success, hours: 24}
+
+  - id: noise
+    phase: post_incident
+    action: alert.update_status
+    if: "steps.logins.count == 0"
+    params:
+      status: resolved
+      note: "Blocked {{ alert.source_ip }} ({{ default(steps.block.step_status, 'not blocked: ' + str(steps.safety.reason)) }}); no successful login from it."
+
+  - id: done-noise
+    action: stop
+    if: "steps.logins.count == 0"
+    params: {reason: brute force without success}
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "SSH brute force succeeded on {{ join(steps.logins.hosts) }} as {{ join(steps.logins.users) }}"
+      severity: critical
+      tasks:
+        - "Pull bash history / auth.log from {{ join(steps.logins.hosts) }}"
+        - "Rotate credentials for {{ join(steps.logins.users) }}; disable password auth in sshd"
+        - "Look for persistence: new users, authorized_keys, cron, systemd units"
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    params: {summary: "SSH brute force from {{ alert.source_ip }} SUCCEEDED on {{ join(steps.logins.hosts) }}", severity: critical}
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Network-contain {{ join(steps.logins.hosts) }} via {{ vars.edr_provider }}?"
+      summary: "{{ alert.source_ip }} logged in as {{ join(steps.logins.users) }} after {{ alert.hit_count }} brute-force bursts."
+      timeout_minutes: 20
+
+  - id: isolate
+    phase: containment
+    action: edr.isolate_host
+    foreach: "steps.logins.hosts"
+    params: {hostname: "{{ item }}", provider: "{{ vars.edr_provider }}"}

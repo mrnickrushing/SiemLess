@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     DETECTIONS_SYNC_ON_STARTUP: bool = True
     DETECTIONS_SYNC_OVERWRITE: bool = False
 
+    # Response playbook library (backend/playbooks). New library playbooks are
+    # inserted in dry_run mode; an admin switches each one live in the UI.
+    PLAYBOOKS_SYNC_ON_STARTUP: bool = True
+    PLAYBOOKS_SYNC_OVERWRITE: bool = False
+
     # AI agent guardrails: proposed containment actions expire if no human
     # approves them within this many minutes. Approved actions are POSTed to
     # CONTAINMENT_WEBHOOK_URL (your SOAR / firewall automation) when set.

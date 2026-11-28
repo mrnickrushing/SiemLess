@@ -1,0 +1,40 @@
+playbook: okta-mfa-reset-response
+cases:
+  - name: help desk resets jane's MFA → approval → jane suspended and sessions cleared
+    alert: {rule_uid: okta-mfa-factor-deactivated, severity: high}
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+    expect:
+      status: completed
+      ran: [facts, factors, history, case, approve, suspend, clear, notify, done]
+      skipped: [high-risk-group]
+      not_ran: [confirmed-legit]
+      approvals: [approve]
+      calls:
+        - {action: okta.user_factors, params: {user: jane.doe@example.com}}
+        - {action: case.create}
+        - {action: okta.suspend_user, params: {user: jane.doe@example.com}}
+        - {action: okta.clear_sessions, params: {user: jane.doe@example.com}}
+      no_calls: [okta.add_to_group]
+
+  - name: reset confirmed legitimate → goto note, no containment
+    alert: {rule_uid: okta-mfa-factor-deactivated, severity: high}
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+    approvals: {approve: reject}
+    expect:
+      status: completed
+      ran: [confirmed-legit]
+      not_ran: [suspend, clear]
+      no_calls: [okta.suspend_user]
+
+  - name: high-risk group configured → user also moved into it
+    alert: {rule_uid: okta-mfa-factor-deactivated, severity: high}
+    events:
+      - sample: okta/mfa_factor_deactivate.json
+        patch: {eventType: user.mfa.factor.reset_all}
+    vars: {high_risk_group: 00g1highrisk0000000}
+    expect:
+      status: completed
+      calls:
+        - {action: okta.add_to_group, params: {user: jane.doe@example.com, group_id: 00g1highrisk0000000}}

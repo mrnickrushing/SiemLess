@@ -121,3 +121,104 @@ export async function getPlaybookRuns(
   const res = await client.get<PaginatedResponse<PlaybookRun>>(`/playbooks/${id}/runs?${q.toString()}`);
   return res.data;
 }
+
+// ---------------------------------------------------------------------------
+// SOAR: playbook library, run audit trail, approvals
+// ---------------------------------------------------------------------------
+
+export interface SoarStep {
+  id: string;
+  name?: string;
+  action: string;
+  phase?: string;
+  if?: string;
+  params?: Record<string, unknown>;
+  on_failure?: string;
+  foreach?: string;
+}
+
+export interface SoarPlaybook {
+  id: string;
+  playbook_uid: string | null;
+  name: string;
+  description: string | null;
+  trigger_config: { rules?: string[]; min_severity?: string; severity?: string; if?: string; cooldown_minutes?: number } | null;
+  steps: SoarStep[];
+  enabled: boolean;
+  mode: 'dry_run' | 'live';
+  source: string;
+  severity: string | null;
+  attack: string[];
+  phases: string[];
+  approval_steps: number;
+  run_count: number;
+  pending_approvals: number;
+  last_run_status: string | null;
+  last_triggered_at: string | null;
+}
+
+export interface SoarStepResult {
+  id: string;
+  name: string;
+  action: string;
+  phase?: string;
+  status: string;
+  mode: string;
+  attempts?: number;
+  error?: string;
+}
+
+export interface SoarRun {
+  id: string;
+  playbook_id: string;
+  playbook_name: string | null;
+  alert_id: string | null;
+  triggered_by: string | null;
+  mode: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  steps_total: number;
+  steps_done: number;
+  step_results?: SoarStepResult[];
+}
+
+export interface SoarApproval {
+  id: string;
+  run_id: string;
+  playbook_name: string | null;
+  step_id: string;
+  alert_id: string | null;
+  mode: string;
+  title: string;
+  summary: string | null;
+  plan: { step?: string; action?: string; plan?: unknown }[];
+  status: string;
+  requested_at: string | null;
+  expires_at: string | null;
+}
+
+export async function listSoarPlaybooks(): Promise<SoarPlaybook[]> {
+  return (await client.get<SoarPlaybook[]>('/playbooks')).data;
+}
+
+export async function listSoarRuns(playbookId: string): Promise<SoarRun[]> {
+  return (await client.get<{ items: SoarRun[] }>(`/playbooks/${playbookId}/runs?page_size=15`)).data.items;
+}
+
+export async function listApprovals(): Promise<SoarApproval[]> {
+  return (await client.get<SoarApproval[]>('/playbooks/approvals?status=pending')).data;
+}
+
+export async function decideApproval(id: string, decision: 'approve' | 'reject', note?: string): Promise<void> {
+  await client.post(`/playbooks/approvals/${id}/${decision}`, { note });
+}
+
+export async function setPlaybookMode(id: string, mode: 'dry_run' | 'live'): Promise<void> {
+  await client.post(`/playbooks/${id}/mode`, { mode });
+}
+
+export async function setPlaybookEnabled(id: string, enabled: boolean): Promise<void> {
+  await client.patch(`/playbooks/${id}`, { enabled });
+}

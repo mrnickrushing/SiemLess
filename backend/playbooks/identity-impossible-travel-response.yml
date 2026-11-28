@@ -1,0 +1,85 @@
+id: identity-impossible-travel-response
+name: Impossible travel — revoke the session in whichever IdP saw it
+description: >
+  Two successful sign-ins too far apart to travel between. Corporate VPN
+  egress produces false positives, so sign-ins whose IPs fall in vars.vpn_egress
+  are noted and dropped. Otherwise the second IP is enriched and, after
+  approval, every session is revoked in the identity provider that recorded the
+  sign-in (Okta or Entra ID). A known-bad IP on Entra also marks the user
+  compromised in Identity Protection so risk-based Conditional Access applies.
+severity: high
+owner: identity-security
+attack: [T1078]
+trigger:
+  type: detection
+  rules: [identity-impossible-travel]
+vars:
+  vpn_egress: []
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      provider: "{{ alert.events[-1].log_type }}"
+      latest_ip: "{{ default(alert.events[-1].source_ip, alert.source_ip) }}"
+      via_vpn: "{{ cidr_match(default(alert.events[-1].source_ip, alert.source_ip), vars.vpn_egress) }}"
+
+  - id: vpn
+    phase: post_incident
+    action: alert.update_status
+    if: "vars.via_vpn"
+    params: {status: false_positive, note: "Second sign-in came from corporate VPN egress {{ vars.latest_ip }}."}
+
+  - id: done-vpn
+    action: stop
+    if: "vars.via_vpn"
+    params: {reason: VPN egress}
+
+  - id: ti
+    phase: detection_analysis
+    action: ti.lookup
+    params: {value: "{{ vars.latest_ip }}", indicator_type: ip}
+
+  - id: history
+    phase: detection_analysis
+    action: user.signin_history
+    params: {user: "{{ alert.user }}", days: 30, exclude_event_ids: "{{ alert.event_ids }}"}
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Impossible travel for {{ alert.user }}"
+      severity: high
+      tasks:
+        - "Ask {{ alert.user }} whether both sign-ins were theirs"
+        - "Check MFA method used for the second sign-in (push fatigue? new device?)"
+        - "Review mailbox rules / OAuth consents created after the second sign-in"
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Revoke all {{ vars.provider }} sessions for {{ alert.user }}?"
+      summary: >
+        {{ alert.description }} Latest IP {{ vars.latest_ip }} (intel: {{ steps.ti.verdict }});
+        usual countries: {{ join(steps.history.countries) }}.
+      timeout_minutes: 30
+
+  - id: revoke-okta
+    phase: containment
+    action: okta.clear_sessions
+    if: "vars.provider == 'okta'"
+    params: {user: "{{ alert.user }}", revoke_oauth_tokens: true}
+
+  - id: revoke-entra
+    phase: containment
+    action: entra.revoke_sessions
+    if: "vars.provider == 'entra_id'"
+    params: {user: "{{ alert.user }}"}
+
+  - id: confirm-compromised
+    phase: containment
+    action: entra.confirm_compromised
+    if: "vars.provider == 'entra_id' and steps.ti.verdict == 'malicious'"
+    params: {user: "{{ alert.user }}"}

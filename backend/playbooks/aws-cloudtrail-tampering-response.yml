@@ -1,0 +1,96 @@
+id: aws-cloudtrail-tampering-response
+name: CloudTrail logging stopped — restore visibility now, then contain the actor
+description: >
+  StopLogging / DeleteTrail / event-selector changes are how attackers go dark
+  before doing damage. Restarting logging is safe and reversible, so it runs
+  automatically (no approval) the moment the alert fires; on-call is paged and
+  a critical case opened. A *failed* attempt (AccessDenied, TrailNotFound —
+  what the real Stratus Red Team detonations produced) skips the restart but
+  is just as strong a signal about the principal. Containing that principal —
+  a deny-all policy for an IAM user, or revoking every session of an assumed
+  role — waits for human approval.
+severity: critical
+owner: cloud-security
+attack: [T1685.002]
+trigger:
+  type: detection
+  rules: [aws-cloudtrail-logging-tampered, aws-cloudtrail-tampering-attempt]
+  cooldown_minutes: 30
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      trail: "{{ default(alert.event.parsed_fields.requestParameters.name, '') }}"
+      succeeded: "{{ not alert.event.parsed_fields.errorCode }}"
+      api: "{{ alert.event.parsed_fields.eventName }}"
+      identity_type: "{{ alert.event.parsed_fields.userIdentity.type }}"
+      role_name: "{{ alert.event.parsed_fields.userIdentity.sessionContext.sessionIssuer.userName }}"
+      iam_user: "{{ alert.event.parsed_fields.userIdentity.userName }}"
+      region: "{{ alert.event.parsed_fields.awsRegion }}"
+
+  - id: restart-logging
+    name: Re-enable the trail (automatic)
+    phase: recovery
+    action: aws.start_cloudtrail_logging
+    if: "vars.succeeded and vars.api == 'StopLogging' and vars.trail"
+    params: {trail_name: "{{ vars.trail }}", region: "{{ vars.region }}"}
+    retries: 3
+    backoff_seconds: 2
+    on_failure: continue
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    params:
+      summary: "CloudTrail {{ vars.api }}{{ '' if vars.succeeded else ' ATTEMPT (failed: ' + str(alert.event.parsed_fields.errorCode) + ')' }} on {{ vars.trail }} by {{ alert.user }} ({{ alert.source_ip }}) — logging restart: {{ default(steps['restart-logging'].step_status, 'n/a') }}"
+      severity: critical
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "CloudTrail {{ vars.api }} by {{ alert.user }}"
+      severity: critical
+      tasks:
+        - "Confirm trail {{ vars.trail }} is logging to the expected bucket (get-trail-status)"
+        - "Pull the activity of {{ alert.user }} for the window logging was off from other sources (VPC flow logs, S3 access logs, GuardDuty)"
+        - "If DeleteTrail: recreate the trail from IaC and verify org-trail coverage"
+        - "Add an SCP denying cloudtrail:StopLogging/DeleteTrail outside the security account"
+
+  - id: approve-contain
+    name: Approve containment of the actor
+    phase: containment
+    action: approval
+    params:
+      title: "Contain {{ alert.user }} after CloudTrail {{ vars.api }}?"
+      summary: >
+        {{ vars.identity_type }} {{ alert.user }} called {{ vars.api }} on {{ vars.trail }} from {{ alert.source_ip }}.
+        Approving {{ 'revokes every active session of role ' + vars.role_name if vars.identity_type == 'AssumedRole'
+        else 'attaches a deny-all policy to IAM user ' + vars.iam_user }}.
+      timeout_minutes: 30
+    on_reject: "goto:evidence"
+    on_timeout: "goto:evidence"
+
+  - id: revoke-role-sessions
+    phase: containment
+    action: aws.revoke_role_sessions
+    if: "vars.identity_type == 'AssumedRole' and vars.role_name"
+    params: {role_name: "{{ vars.role_name }}"}
+
+  - id: quarantine-user
+    phase: containment
+    action: aws.quarantine_principal
+    if: "vars.identity_type == 'IAMUser' and vars.iam_user"
+    params: {principal_type: user, name: "{{ vars.iam_user }}"}
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: "{{ vars.api }} CloudTrail record"
+      content: "{{ alert.event.parsed_fields }}"
+      artifacts:
+        - {type: ip, value: "{{ alert.source_ip }}"}
+        - {type: user, value: "{{ alert.user }}"}
