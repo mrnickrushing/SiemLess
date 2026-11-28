@@ -475,8 +475,8 @@ def _timeout_error(message: str) -> HTTPException:
 
 def _log_safe(value: str, limit: int) -> str:
     """Neutralise CR/LF and other control characters so user input can't forge log lines."""
-    text = "".join(ch if ch.isprintable() else f"\\x{ord(ch):02x}" for ch in str(value))
-    return text[:limit]
+    text = str(value)[:limit].replace("\r", "\\r").replace("\n", "\\n")
+    return "".join(ch if ch.isprintable() else f"\\x{ord(ch):02x}" for ch in text)
 
 
 async def _run_pipe_query(db: AsyncSession, username: str, body: PipeQueryRequest) -> dict:
