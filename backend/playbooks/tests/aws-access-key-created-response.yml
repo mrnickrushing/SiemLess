@@ -12,7 +12,7 @@ cases:
       calls:
         - {action: case.create}
         - action: aws.deactivate_access_key
-          params: {user_name: stratus-red-team-backdoor-u-user, access_key_id: AKIATFQR7NSC3ZO6PKAZ}
+          params: {user_name: stratus-red-team-backdoor-u-user, access_key_id: AKIA8D904A23FEXAMPLE}
       no_calls: [aws.quarantine_principal]
 
   - name: malicious creator IP → creator quarantined as well

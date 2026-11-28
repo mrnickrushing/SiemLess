@@ -83,10 +83,17 @@ def _cidr_match(value: Any, cidrs: Any) -> bool:
     return False
 
 
+# A quantified group that itself contains a quantifier ("(a+)+", "(\\w*)*") is the
+# classic catastrophic-backtracking shape; refuse it rather than run it on log data.
+_NESTED_QUANTIFIER = re.compile(r"\([^()]*[+*}][^()]*\)[+*{]")
+
+
 def _regex(value: Any, pattern: Any) -> bool:
     pattern = str(pattern)
     if len(pattern) > 200:
         raise ExpressionError("regex pattern too long")
+    if _NESTED_QUANTIFIER.search(pattern):
+        raise ExpressionError("regex pattern has nested quantifiers (catastrophic backtracking)")
     return re.search(pattern, "" if value is None else str(value)[:MAX_STR]) is not None
 
 

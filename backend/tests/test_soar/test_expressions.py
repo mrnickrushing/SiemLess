@@ -83,6 +83,13 @@ def test_runtime_type_errors_are_expression_errors():
         evaluate("regex('x', '" + "a" * 300 + "')", CTX)
 
 
+@pytest.mark.parametrize("pattern", ["(a+)+$", "(\\\\w*)*x", "([a-z]+)*@"])
+def test_regex_refuses_catastrophic_backtracking(pattern):
+    with pytest.raises(ExpressionError, match="nested quantifiers"):
+        evaluate(f"regex('{'a' * 40}!', '{pattern}')", CTX)
+    assert evaluate("regex('svc-backup01', '^svc-[a-z]+[0-9]{2}$')", CTX) is True
+
+
 def test_truthy_defaults():
     assert truthy(None, CTX) is True
     assert truthy(False, CTX) is False

@@ -22,6 +22,12 @@ from app.services.soar.expressions import ExpressionError, truthy
 
 logger = logging.getLogger(__name__)
 
+
+def _log_safe(value: Any, limit: int = 200) -> str:
+    """Neutralise CR/LF and control characters so alert/user data can't forge log lines."""
+    text = "".join(ch if ch.isprintable() else repr(ch)[1:-1] for ch in str(value))
+    return text[:limit]
+
 SEV_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 MAX_CONTEXT_EVENTS = 10
 
@@ -53,7 +59,7 @@ async def alert_context(db: AsyncSession, alert: Optional[Alert]) -> tuple[dict,
                     "parsed_fields": e.parsed_fields or {},
                 })
         except Exception as exc:  # malformed ids should not break playbooks
-            logger.debug("alert_context events: %s", exc)
+            logger.debug("alert_context events: %s", _log_safe(exc))
     a = {
         "id": str(alert.id), "title": alert.title, "description": alert.description, "severity": alert.severity,
         "status": alert.status, "rule_id": str(alert.rule_id) if alert.rule_id else None,
@@ -87,7 +93,7 @@ class PlaybookEngine:
                 asyncio.create_task(self._safe_start(pb.id, str(alert.id), "system", run_id))
                 started.append(run_id)
         except Exception as exc:
-            logger.warning("Playbook evaluation failed: %s", exc)
+            logger.warning("Playbook evaluation failed: %s", _log_safe(exc))
         return started
 
     def matches(self, pb: Playbook, alert: dict, rule: dict) -> bool:
@@ -112,7 +118,7 @@ class PlaybookEngine:
             try:
                 return truthy(cfg["if"], {"alert": alert, "rule": rule, "events": alert.get("events") or []})
             except ExpressionError as exc:
-                logger.warning("Playbook %s trigger condition error: %s", pb.name, exc)
+                logger.warning("Playbook %s trigger condition error: %s", _log_safe(pb.name), _log_safe(exc))
                 return False
         return True
 
@@ -134,7 +140,7 @@ class PlaybookEngine:
         try:
             await self.start_run(playbook_id, alert_id, triggered_by, run_id=run_id, mode=mode)
         except Exception as exc:
-            logger.error("Playbook run %s crashed: %s", run_id, exc)
+            logger.error("Playbook run %s crashed: %s", _log_safe(run_id), _log_safe(exc))
 
     async def start_run(self, playbook_id: str, alert_id: Optional[str], triggered_by: str,
                         run_id: Optional[str] = None, mode: Optional[str] = None,
@@ -179,7 +185,7 @@ class PlaybookEngine:
             db.add(appr)
             await db.flush()
             logger.warning("Playbook %s run %s waiting for approval %s: %s",
-                           run.playbook_name, run.id, appr.id, req.title)
+                           _log_safe(run.playbook_name), run.id, appr.id, _log_safe(req.title))
             return "pending", {"approval_id": appr.id, "title": req.title, "expires_at": appr.expires_at.isoformat()}
 
         ctx = ActionContext(alert=alert, run_id=run.id, playbook_name=run.playbook_name or "", db=db,
@@ -213,7 +219,7 @@ class PlaybookEngine:
             run.finished_at = datetime.now(timezone.utc)
         db.add(run)
         await db.commit()
-        logger.info("Playbook '%s' run %s (%s): %s", run.playbook_name, run.id, run.mode, run.status)
+        logger.info("Playbook '%s' run %s (%s): %s", _log_safe(run.playbook_name), run.id, run.mode, run.status)
 
     # ------------------------------------------------------------------
     # Approvals
@@ -279,7 +285,7 @@ class PlaybookEngine:
             try:
                 await self.expire_approvals()
             except Exception as exc:
-                logger.debug("approval expiry sweep failed: %s", exc)
+                logger.debug("approval expiry sweep failed: %s", _log_safe(exc))
 
     # ------------------------------------------------------------------
     # Manual trigger + simulation

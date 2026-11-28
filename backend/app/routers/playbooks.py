@@ -27,6 +27,7 @@ from app.models.alert import Alert
 from app.models.soar import Playbook, PlaybookApproval, PlaybookRun
 from app.services.playbook_engine import playbook_engine
 from app.services.soar.executor import PHASE_LABELS, normalise_steps
+from app.services.soar.engine import _log_safe
 
 router = APIRouter(prefix="/playbooks", tags=["playbooks"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
@@ -266,7 +267,7 @@ async def set_mode(
     pb.updated_by = username
     await db.commit()
     await db.refresh(pb)
-    logger.warning("Playbook %s switched to %s by %s", pb.name, body.mode, username)
+    logger.warning("Playbook %s switched to %s by %s", _log_safe(pb.name), body.mode, _log_safe(username))
     return _pb_to_dict(pb)
 
 

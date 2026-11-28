@@ -147,9 +147,9 @@ def load_all() -> None:
     global _loaded
     if _loaded:
         return
-    from app.services.soar.actions import (  # noqa: F401
-        aws, collab, enrichment, entra, kubernetes, network, okta,
-    )
+    import importlib
+    for mod in ("aws", "collab", "enrichment", "entra", "kubernetes", "network", "okta"):
+        importlib.import_module(f"app.services.soar.actions.{mod}")
     _loaded = True
 
 
