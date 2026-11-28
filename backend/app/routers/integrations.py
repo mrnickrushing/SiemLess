@@ -15,7 +15,11 @@ from app.services.integrations.manager import integration_manager
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 logger = logging.getLogger(__name__)
 
-INTEGRATION_TYPES = ["jira", "servicenow", "generic"]
+INTEGRATION_TYPES = [
+    "jira", "servicenow", "generic",
+    # SOAR response integrations (credentials referenced by name from playbooks; see docs/playbooks.md)
+    "aws", "okta", "entra_id", "kubernetes", "cloudflare", "slack", "pagerduty", "edr", "firewall_webhook",
+]
 
 
 @router.get("", summary="List integrations")
@@ -215,7 +219,7 @@ def _integration_to_dict(i: IntegrationConfig) -> dict:
     safe_config = {}
     if i.config:
         for k, v in i.config.items():
-            if any(s in k.lower() for s in ("key", "secret", "password", "token")):
+            if any(s in k.lower() for s in ("key", "secret", "password", "token", "webhook_url", "credential")):
                 safe_config[k] = "****"
             else:
                 safe_config[k] = v

@@ -248,6 +248,43 @@ def lint_library(base: Optional[Path] = None) -> list[str]:
     return problems
 
 
+async def sync_library(db, overwrite: bool = False) -> dict:
+    """
+    Insert library playbooks missing from the DB (in dry_run mode). Existing
+    builtin playbooks keep their mode, enabled flag and any edits unless
+    ``overwrite`` is set, in which case steps/trigger/meta are refreshed from
+    the YAML but mode and enabled are preserved.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    from sqlalchemy import or_, select
+
+    from app.models.soar import Playbook
+
+    inserted = updated = 0
+    for spec in load_library():
+        kwargs = spec.to_model_kwargs()
+        existing = (await db.execute(select(Playbook).where(
+            or_(Playbook.playbook_uid == spec.id, Playbook.name == spec.name)).limit(1))).scalars().first()
+        if existing is None:
+            db.add(Playbook(id=str(uuid.uuid4()), enabled=True, mode="dry_run", **kwargs))
+            inserted += 1
+            continue
+        if existing.playbook_uid is None:
+            existing.playbook_uid = spec.id
+            existing.source = "builtin"
+        if overwrite and existing.source == "builtin":
+            for k in ("description", "trigger_type", "trigger_config", "steps", "meta"):
+                setattr(existing, k, kwargs[k])
+            existing.updated_at = datetime.now(timezone.utc)
+            existing.updated_by = "library-sync"
+            updated += 1
+        db.add(existing)
+    await db.commit()
+    return {"inserted": inserted, "updated": updated}
+
+
 def graph(steps: list) -> dict:
     """Nodes/edges for the UI flow graph and Mermaid export."""
     steps = normalise_steps(steps)

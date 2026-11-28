@@ -64,7 +64,9 @@ _READONLY_DENY_GET: tuple[re.Pattern, ...] = tuple(
 # except /demo/replay, which only replays the scripted demo (rate-limited).
 _READONLY_ALLOW_POST: tuple[re.Pattern, ...] = tuple(
     re.compile(f"^{_API}{p}$")
-    for p in (r"/auth/logout", r"/rules/[0-9a-fA-F-]{36}/run-tests", r"/demo/replay")
+    for p in (r"/auth/logout", r"/rules/[0-9a-fA-F-]{36}/run-tests", r"/demo/replay",
+              # playbook simulation / validation render plans and never touch anything
+              r"/playbooks/[0-9a-fA-F-]{36}/simulate", r"/playbooks/validate")
 )
 
 

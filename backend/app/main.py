@@ -76,6 +76,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("Detection library sync failed: %s", exc)
 
+    # Sync the response playbook library (backend/playbooks) — new ones arrive in dry_run mode
+    if settings.PLAYBOOKS_SYNC_ON_STARTUP:
+        try:
+            from app.database import AsyncSessionLocal
+            from app.services.soar.library import sync_library
+            async with AsyncSessionLocal() as _db:
+                res = await sync_library(_db, overwrite=settings.PLAYBOOKS_SYNC_OVERWRITE)
+            logger.info("Playbook library sync: %s", res)
+        except Exception as exc:
+            logger.warning("Playbook library sync failed: %s", exc)
+
+    # Expire playbook approvals nobody answered (resumes runs with their on_timeout policy)
+    approval_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.soar.engine import engine as _soar_engine
+        approval_task = _asyncio.create_task(_soar_engine.approval_loop())
+    except Exception as exc:
+        logger.warning("Playbook approval sweep failed to start: %s", exc)
+
     # Public demo: seed scripted scenarios and replay one periodically
     demo_task = None
     if settings.DEMO_MODE:
@@ -143,6 +164,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown
     if demo_task is not None:
         demo_task.cancel()
+    if approval_task is not None:
+        approval_task.cancel()
     await kafka_consumer_service.stop()
 
     if settings.SYSLOG_ENABLED and syslog_server.is_running:
