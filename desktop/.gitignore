@@ -1,0 +1,5 @@
+node_modules/
+dist/
+release/
+# Icons and installer resources live in build/ (ignored by the root .gitignore)
+!build/

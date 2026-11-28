@@ -1,0 +1,66 @@
+appId: io.siemless.desktop
+productName: SiemLess
+copyright: Copyright © SiemLess contributors
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**
+  - package.json
+  - "!**/*.map"
+
+asar: true
+electronLanguages: [en-US]
+
+linux:
+  category: Network;Security;Monitor
+  synopsis: SiemLess SIEM desktop client
+  description: >-
+    Desktop client for a SiemLess server: alert queue, ATT&CK coverage, hunting
+    and AI-triage approvals, with tray status and desktop notifications for new
+    high and critical alerts.
+  icon: build/icons
+  executableName: siemless
+  syncDesktopName: true
+  maintainer: SiemLess contributors <siemless@users.noreply.github.com>
+  vendor: SiemLess
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+    - target: rpm
+      arch: [x64]
+  desktop:
+    entry:
+      StartupWMClass: SiemLess
+      Keywords: siem;security;soc;alerts;
+
+deb:
+  depends: [libnotify4, libxtst6, libnss3, libsecret-1-0, libgtk-3-0, libayatana-appindicator3-1]
+
+win:
+  icon: build/icon.ico
+  executableName: SiemLess
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SiemLess
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+
+portable:
+  artifactName: ${productName}-Portable-${version}-${arch}.${ext}
+
+publish: null
