@@ -1,0 +1,10 @@
+rule: win-regsvr32-scriptlet
+cases:
+  - name: Empire regsvr32 /i:http://.../launcher.sct scrobj.dll (OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon1_regsvr32_scriptlet.json}]
+  - name: regsvr32 registering a local DLL stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon1_regsvr32_scriptlet.json
+        patch: {CommandLine: 'regsvr32.exe /s "C:\Program Files\Vendor\plugin.dll"'}

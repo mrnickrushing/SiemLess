@@ -1,0 +1,22 @@
+id: ps-scriptblock-download-cradle
+name: PowerShell Download Cradle in Script Block
+description: A PowerShell script block (4104) that uses Net.WebClient to download and run content — how stagers fetch their second stage.
+severity: high
+category: endpoint
+mitre:
+  tactic: Execution
+  techniques: [T1059.001, T1105]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: powershell}
+    - {field: parsed_fields.sigma_category, op: equals, value: ps_script}
+    - {field: parsed_fields.ScriptBlockText, op: contains, value: 'Net.WebClient'}
+    - {field: parsed_fields.ScriptBlockText, op: contains, value: [DownloadString, DownloadData, DownloadFile, OpenRead]}
+threshold: 1
+time_window: 3600
+alert:
+  title: PowerShell download cradle on {group}
+  description: "A script block on {group} downloads remote content with Net.WebClient."
+tags: [windows, powershell, stager]

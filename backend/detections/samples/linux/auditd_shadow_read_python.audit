@@ -1,0 +1,4 @@
+node=web01 type=SYSCALL msg=audit(1767873620.303:51003): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd2a1b3c40 a2=0 a3=0 items=1 ppid=4120 pid=4301 auid=1000 uid=1000 gid=1000 euid=0 suid=0 fsuid=0 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=12 comm="python3" exe="/usr/bin/python3.12" key="shadow_read"
+node=web01 type=CWD msg=audit(1767873620.303:51003): cwd="/tmp"
+node=web01 type=PATH msg=audit(1767873620.303:51003): item=0 name="/etc/shadow" inode=393240 dev=08:01 mode=0100640 ouid=0 ogid=42 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+node=web01 type=PROCTITLE msg=audit(1767873620.303:51003): proctitle=707974686F6E33002F6574632F736861646F77

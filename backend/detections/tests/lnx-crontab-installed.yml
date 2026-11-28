@@ -1,0 +1,8 @@
+rule: lnx-crontab-installed
+cases:
+  - name: crontab installing a job file from a hidden /tmp directory fires
+    expect: alert
+    events: [{sample: linux/auditd_crontab_install.audit}]
+  - name: crontab -l stays quiet
+    expect: no_alert
+    events: [{sample: linux/auditd_crontab_list.audit}]

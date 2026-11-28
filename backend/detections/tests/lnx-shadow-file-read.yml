@@ -1,0 +1,12 @@
+rule: lnx-shadow-file-read
+cases:
+  - name: python3 opening /etc/shadow as euid 0 fires
+    expect: alert
+    events: [{sample: linux/auditd_shadow_read_python.audit}]
+  - name: unix_chkpwd verifying a password stays quiet
+    expect: no_alert
+    events: [{sample: linux/auditd_shadow_read_chkpwd.audit}]
+  - name: python3 opening /etc/passwd stays quiet
+    expect: no_alert
+    events:
+      - raw: "node=web01 type=SYSCALL msg=audit(1767873620.303:51010): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd2a1b3c40 a2=0 a3=0 items=1 ppid=4120 pid=4301 auid=1000 uid=1000 gid=1000 euid=1000 comm=\"python3\" exe=\"/usr/bin/python3.12\" key=\"passwd_read\"\nnode=web01 type=PATH msg=audit(1767873620.303:51010): item=0 name=\"/etc/passwd\" nametype=NORMAL"

@@ -1,0 +1,26 @@
+id: win-uac-bypass-shell-open-command
+name: UAC Bypass via shell\open\command Hijack
+description: >
+  A user writes a shell\open\command handler under ms-settings or mscfile in
+  HKCU — the registry hijack behind the fodhelper / computerdefaults /
+  eventvwr auto-elevation UAC bypasses.
+severity: high
+category: endpoint
+mitre:
+  tactic: Privilege Escalation
+  techniques: [T1548.002]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: sysmon}
+    - {field: parsed_fields.sigma_category, op: equals, value: registry_set}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.TargetObject, op: contains, value: ['\ms-settings\shell\open\command', '\mscfile\shell\open\command', '\exefile\shell\open\command', '\Folder\shell\open\command']}
+    - {field: parsed_fields.TargetObject, op: contains, value: ['HKU\', 'HKCU\', '\Classes\']}
+threshold: 1
+time_window: 3600
+alert:
+  title: UAC bypass registry hijack on {group}
+  description: "{process} hijacked an auto-elevating shell\\open\\command handler on {group}."
+tags: [windows, uac-bypass, privilege-escalation]

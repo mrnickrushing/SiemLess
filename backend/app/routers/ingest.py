@@ -149,24 +149,29 @@ async def ingest_file(
     stripped = text.lstrip()
     # A CloudTrail log file, Kubernetes EventList or JSON array is one document,
     # not one record per line.
+    doc = None
     if stripped.startswith(("{", "[")) and "\n" in stripped.strip():
         import json as _json
         try:
             doc = _json.loads(stripped)
         except ValueError:
             doc = None
-        if doc is not None:
-            stored = errors = 0
-            records = _parser.parse_records(doc, log_source=log_source)
-            for parsed in records:
-                try:
-                    await _store_event(db, _parser.normalize(parsed), log_source=log_source)
-                    stored += 1
-                except Exception as exc:
-                    logger.debug("Error storing record: %s", exc)
-                    errors += 1
-            return {"filename": file.filename, "total_records": len(records),
-                    "stored": stored, "errors": errors}
+    # auditd writes one event as several lines sharing msg=audit(ts:serial);
+    # group the whole file instead of storing each record line separately.
+    from app.services.parsers.auditd import is_auditd_text
+    is_audit_log = doc is None and is_auditd_text(text[:4096])
+    if doc is not None or is_audit_log:
+        stored = errors = 0
+        records = _parser.parse_records(doc if doc is not None else text, log_source=log_source)
+        for parsed in records:
+            try:
+                await _store_event(db, _parser.normalize(parsed), log_source=log_source)
+                stored += 1
+            except Exception as exc:
+                logger.debug("Error storing record: %s", exc)
+                errors += 1
+        return {"filename": file.filename, "total_records": len(records),
+                "stored": stored, "errors": errors}
 
     lines = text.splitlines()
     stored = 0

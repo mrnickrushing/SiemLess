@@ -1,0 +1,25 @@
+id: win-run-key-script-persistence
+name: Run Key Set to a Script Interpreter or User-Writable Path
+description: A Run / RunOnce registry value that launches PowerShell, cmd, mshta, rundll32, a script host, or a binary from AppData / Temp / Public.
+severity: high
+category: endpoint
+mitre:
+  tactic: Persistence
+  techniques: [T1547.001]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: sysmon}
+    - {field: parsed_fields.sigma_category, op: equals, value: registry_set}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.TargetObject, op: contains, value: ['\CurrentVersion\Run\', '\CurrentVersion\RunOnce\', '\CurrentVersion\Policies\Explorer\Run\']}
+    - field: parsed_fields.Details
+      op: contains
+      value: [powershell, 'cmd.exe /c', 'cmd /c', mshta, rundll32, regsvr32, wscript, cscript, '\AppData\', '\Temp\', '\Users\Public\', ' -enc']
+threshold: 1
+time_window: 3600
+alert:
+  title: Run key persistence on {group}
+  description: "{process} wrote a Run key that launches a script interpreter on {group}."
+tags: [windows, persistence, registry]

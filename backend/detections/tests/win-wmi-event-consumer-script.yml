@@ -1,0 +1,15 @@
+rule: win-wmi-event-consumer-script
+cases:
+  - name: Empire WMI consumer launching hidden encoded PowerShell (OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon20_wmi_consumer.json}]
+  - name: ActiveScript consumer fires
+    expect: alert
+    events:
+      - sample: windows/sysmon20_wmi_consumer.json
+        patch: {Type: Script, Destination: 'Set objShell = CreateObject("WScript.Shell")'}
+  - name: a monitoring agent's command-line consumer stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon20_wmi_consumer.json
+        patch: {Destination: '"C:\Program Files\Monitor\collector.exe" --event disk-full'}

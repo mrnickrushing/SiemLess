@@ -1,0 +1,17 @@
+rule: lnx-arp-cache-discovery
+cases:
+  - name: Atomic T1018 'arp -a' captured by auditd (OTRF) fires
+    expect: alert
+    events: [{sample: linux/auditd_arp_cache.audit}]
+  - name: ip neigh fires
+    expect: alert
+    events:
+      - event: {log_type: auditd, hostname: web01, parsed_fields: {sigma_category: process_creation, os: linux, Image: /usr/sbin/ip, CommandLine: 'ip neigh'}}
+  - name: deleting an ARP entry stays quiet
+    expect: no_alert
+    events:
+      - event: {log_type: auditd, hostname: web01, parsed_fields: {sigma_category: process_creation, os: linux, Image: /usr/sbin/arp, CommandLine: 'arp -d 10.0.0.9'}}
+  - name: grep in the same pipeline (OTRF) stays quiet
+    expect: no_alert
+    events:
+      - event: {log_type: auditd, hostname: web01, parsed_fields: {sigma_category: process_creation, os: linux, Image: /bin/grep, CommandLine: 'grep -v ^?'}}
