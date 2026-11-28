@@ -1,0 +1,59 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:10:08Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "AuthorizeSecurityGroupIngress",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_2142a106-933f-4595-ad51-0ff5dfff60b7",
+   "requestParameters": {
+    "groupId": "sg-04cfb7a4712d75b00",
+    "ipPermissions": {},
+    "ipProtocol": "tcp",
+    "fromPort": 22,
+    "toPort": 22,
+    "cidrIp": "0.0.0.0/0"
+   },
+   "responseElements": {
+    "requestId": "30f339b8-9c7f-4033-931e-55afb53986a6",
+    "_return": true,
+    "securityGroupRuleSet": {
+     "items": [
+      {
+       "groupOwnerId": "123837392027",
+       "groupId": "sg-04cfb7a4712d75b00",
+       "securityGroupRuleId": "sgr-0a11552a7d225f5c7",
+       "isEgress": false,
+       "ipProtocol": "tcp",
+       "fromPort": 22,
+       "toPort": 22,
+       "cidrIpv4": "0.0.0.0/0"
+      }
+     ]
+    }
+   },
+   "requestID": "30f339b8-9c7f-4033-931e-55afb53986a6",
+   "eventID": "74bd84b4-6729-4895-b2a4-e2beb7c6b377",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

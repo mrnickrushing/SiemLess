@@ -1,0 +1,12 @@
+rule: aws-rolesanywhere-trust-anchor-created
+cases:
+  - name: real Stratus trust anchor creation fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.persistence.rolesanywhere-create-trust-anchor.json
+        record: {eventName: CreateTrustAnchor}
+  - name: real Stratus clean-up deleting the anchor stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-rolesanywhere-trust-anchor.json
+        record: {eventName: DeleteTrustAnchor}

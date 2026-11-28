@@ -19,3 +19,11 @@ cases:
     events:
       - sample: aws/stop_logging.json
         patch: {errorCode: AccessDenied}
+  - name: real Stratus event selectors excluding management events fire
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-event-selectors.json
+  - name: real Stratus clean-up restoring full management-event logging stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-cloudtrail-event-selectors.json

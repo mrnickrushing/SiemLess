@@ -1,0 +1,103 @@
+name: Agent eval (Claude)
+
+# Runs the triage-agent eval against a real Claude model. Manual only: every
+# run spends API credit (roughly $10–25 for the full dataset on Claude Opus 5.5
+# at list prices; see `python -m evals.run --dry-run`). Needs the repository
+# secret ANTHROPIC_API_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Claude model id
+        default: claude-opus-5-5
+      effort:
+        description: Effort level
+        default: high
+        type: choice
+        options: [low, medium, high, xhigh, max]
+      include_injection:
+        description: Include the prompt-injection cases
+        type: boolean
+        default: true
+      cases:
+        description: Optional space-separated case ids (empty = all)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: siemless
+          POSTGRES_PASSWORD: siemless
+          POSTGRES_DB: siemless
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U siemless" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgresql+asyncpg://siemless:siemless@localhost:5432/siemless
+      REDIS_URL: redis://localhost:6379/0
+      SYSLOG_ENABLED: "false"
+      DEBUG: "false"
+      ADMIN_PASSWORD: Ci-Agent-Eval-Password-1
+      SECRET_KEY: ci-agent-eval-7d2f9b4e1a6c3085f2d7b9e4a1c6f308
+      SIEMLESS_ADMIN_PASSWORD: Ci-Agent-Eval-Password-1
+    steps:
+      - name: Require an API key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the repository secret ANTHROPIC_API_KEY to run the Claude eval."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            mcp-server/pyproject.toml
+      - name: Install
+        run: |
+          pip install -r backend/requirements.txt
+          pip install -e "./mcp-server[eval]"
+      - name: Start SiemLess
+        run: |
+          mkdir -p reports
+          cd backend
+          python -m alembic upgrade head
+          nohup uvicorn app.main:app --port 8000 > ../reports/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 2; done
+      - name: Run the eval
+        working-directory: mcp-server
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.effort }}
+          CASES: ${{ inputs.cases }}
+          INCLUDE_INJECTION: ${{ inputs.include_injection }}
+        run: |
+          args=(--model "$MODEL" --effort "$EFFORT" --out ../reports/agent-eval)
+          [ "$INCLUDE_INJECTION" = "true" ] || args+=(--no-injection)
+          for c in $CASES; do args+=(--case "$c"); done
+          python -m evals.run "${args[@]}"
+      - name: Summary
+        if: always()
+        run: cat reports/agent-eval/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-eval-${{ inputs.model }}
+          path: reports/

@@ -19,7 +19,8 @@ from app.config import settings
 from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_searches, search, stats, threat_intel
 from app.routers import watchlists
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
-from app.routers import agent, detections
+from app.routers import agent, demo, detections
+from app.routers import ai as ai_router
 from app.services.correlation import correlation_engine
 from app.services.syslog_server import syslog_server
 from app.services.kafka_consumer import kafka_consumer_service
@@ -30,10 +31,9 @@ logger = logging.getLogger(__name__)
 # Logging configuration
 # ---------------------------------------------------------------------------
 
-logging.basicConfig(
-    level=logging.DEBUG if settings.DEBUG else logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
+from app.logging_config import configure_logging
+
+configure_logging(debug=settings.DEBUG)
 
 
 # ---------------------------------------------------------------------------
@@ -76,6 +76,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 await seed_default_rules(_db, overwrite=settings.DETECTIONS_SYNC_OVERWRITE)
         except Exception as exc:
             logger.warning("Detection library sync failed: %s", exc)
+
+    # Public demo: seed scripted scenarios and replay one periodically
+    demo_task = None
+    if settings.DEMO_MODE:
+        try:
+            from app.services.demo.runner import start_demo_loop
+            demo_task = start_demo_loop()
+            logger.warning("DEMO_MODE is on: demo data is replayed and pruned automatically")
+        except Exception as exc:
+            logger.warning("Demo loop failed to start: %s", exc)
 
     # Start correlation engine window-counter cleanup task
     if settings.CORRELATION_ENABLED:
@@ -129,9 +139,26 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("Threat feed manager failed to start: %s", exc)
 
+    # AI triage workers (+ auto-triage poller when AI_AUTO_TRIAGE is high/critical)
+    try:
+        from app.services.ai.llm import ai_configured
+        from app.services.ai.triage import triage_service
+        if ai_configured():
+            await triage_service.start()
+    except Exception as exc:
+        logger.warning("AI triage failed to start: %s", exc)
+
     yield
 
+    try:
+        from app.services.ai.triage import triage_service
+        await triage_service.stop()
+    except Exception:
+        pass
+
     # Shutdown
+    if demo_task is not None:
+        demo_task.cancel()
     await kafka_consumer_service.stop()
 
     if settings.SYSLOG_ENABLED and syslog_server.is_running:
@@ -160,6 +187,31 @@ app = FastAPI(
 # ---------------------------------------------------------------------------
 # Middleware
 # ---------------------------------------------------------------------------
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    """Baseline browser hardening for the UI and API responses."""
+    response = await call_next(request)
+    h = response.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if not request.url.path.startswith(("/api/docs", "/api/redoc")):
+        # Swagger UI loads its assets from a CDN, so it keeps the default policy.
+        h.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; "
+            "object-src 'none'",
+        )
+    if not settings.DEBUG:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -238,6 +290,8 @@ app.include_router(threat_feeds.router, prefix=_API_PREFIX)
 app.include_router(detections.router, prefix=_API_PREFIX)
 app.include_router(detections.attack_router, prefix=_API_PREFIX)
 app.include_router(agent.router, prefix=_API_PREFIX)
+app.include_router(demo.router, prefix=_API_PREFIX)
+app.include_router(ai_router.router, prefix=_API_PREFIX)
 
 # ---------------------------------------------------------------------------
 # Health check
@@ -270,7 +324,7 @@ if os.path.isdir(_STATIC_DIR):
 
     _INDEX_HTML = os.path.join(_STATIC_DIR, "index.html")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def spa_fallback(request: Request, full_path: str) -> FileResponse:
         """Serve index.html for all unmatched routes so the React router works."""
         return FileResponse(_INDEX_HTML)

@@ -1,0 +1,181 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "rolesanywhere.amazonaws.com",
+   "eventName": "ListProfiles",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_22fd7cec-81a8-4518-9133-fb57a8af00b8",
+   "requestParameters": {
+    "pageSize": 500
+   },
+   "responseElements": null,
+   "requestID": "ee358d8c-a431-4820-8fbc-70fc4e1459ab",
+   "eventID": "021598cc-a79a-483c-a8f7-221ffea429a9",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "rolesanywhere.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "rolesanywhere.amazonaws.com",
+   "eventName": "DeleteTrustAnchor",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_22fd7cec-81a8-4518-9133-fb57a8af00b8",
+   "requestParameters": {
+    "trustAnchorId": "49e25ec3-bdfe-4150-8683-b4ea4ee85cfd"
+   },
+   "responseElements": {
+    "trustAnchor": {
+     "createdAt": "2023-07-10T12:27:13.230465Z",
+     "enabled": true,
+     "name": "malicious-rolesanywhere-trust-anchor",
+     "notificationSettings": [
+      {
+       "channel": "ALL",
+       "configuredBy": "rolesanywhere.amazonaws.com",
+       "enabled": true,
+       "event": "CA_CERTIFICATE_EXPIRY",
+       "threshold": 45
+      },
+      {
+       "channel": "ALL",
+       "configuredBy": "rolesanywhere.amazonaws.com",
+       "enabled": true,
+       "event": "END_ENTITY_CERTIFICATE_EXPIRY",
+       "threshold": 45
+      }
+     ],
+     "source": {
+      "sourceData": {
+       "x509CertificateData": "-----BEGIN CERTIFICATE-----\n...truncated...\n-----END CERTIFICATE-----\n"
+      },
+      "sourceType": "CERTIFICATE_BUNDLE"
+     },
+     "trustAnchorArn": "arn:aws:rolesanywhere:us-east-1:123837392027:trust-anchor/49e25ec3-bdfe-4150-8683-b4ea4ee85cfd",
+     "trustAnchorId": "49e25ec3-bdfe-4150-8683-b4ea4ee85cfd",
+     "updatedAt": "2023-07-10T12:27:13.230465Z"
+    }
+   },
+   "requestID": "5ce1232d-7faf-4a42-9897-15dc23717d76",
+   "eventID": "7663e5f0-fdb7-40ac-9186-47bdefbc26d5",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "rolesanywhere.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "rolesanywhere.amazonaws.com",
+   "eventName": "DeleteProfile",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_22fd7cec-81a8-4518-9133-fb57a8af00b8",
+   "requestParameters": {
+    "profileId": "ac4e09d1-a150-4924-bb76-23b00fa7c34a"
+   },
+   "responseElements": {
+    "profile": {
+     "createdAt": "2023-07-10T12:27:13.431264Z",
+     "createdBy": "arn:aws:iam::123837392027:user/bert-jan",
+     "durationSeconds": 3600,
+     "enabled": true,
+     "name": "malicious-rolesanywhere-profile",
+     "profileArn": "arn:aws:rolesanywhere:us-east-1:123837392027:profile/ac4e09d1-a150-4924-bb76-23b00fa7c34a",
+     "profileId": "ac4e09d1-a150-4924-bb76-23b00fa7c34a",
+     "roleArns": [
+      "arn:aws:iam::123837392027:role/stratus-red-team-trust-anchor-role"
+     ],
+     "updatedAt": "2023-07-10T12:27:13.431264Z"
+    }
+   },
+   "requestID": "22512888-cf03-422c-8252-1fe18491068d",
+   "eventID": "abca78f6-07bb-4517-9b5c-7a3bf8a65488",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "rolesanywhere.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "rolesanywhere.amazonaws.com",
+   "eventName": "ListTrustAnchors",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_22fd7cec-81a8-4518-9133-fb57a8af00b8",
+   "requestParameters": {
+    "pageSize": 500
+   },
+   "responseElements": null,
+   "requestID": "106b8634-279e-4819-b07f-ea318ecf7333",
+   "eventID": "5609d8e6-1852-4e9f-9f16-48f2bade8690",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "rolesanywhere.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

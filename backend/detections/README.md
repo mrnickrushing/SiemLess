@@ -9,9 +9,39 @@ at startup.
 ```
 detections/
 ├── rules/     one rule per file, named <id>.yml
-├── tests/     one suite per rule, same file name
-└── samples/   vendor-format sample logs the tests replay (CloudTrail, Okta, Entra ID, k8s audit)
+├── tests/       one suite per rule, same file name
+├── samples/     logs the tests replay: CloudTrail, Okta, Entra ID, k8s audit, and real
+│   │            Windows / Linux attack telemetry from OTRF Security-Datasets (see samples/README.md)
+│   └── attacks/ real logs from attack-emulation tools (Stratus Red Team), with provenance
+└── validation/  manifests: emulated attack → records → rules that must fire
 ```
+
+`python -m app.cli.detections validate` replays the real attacks and fails if
+an expected rule stops firing; see [docs/attack-validation.md](../../docs/attack-validation.md).
+A test case can pick one record out of a CloudTrail log file with
+`record: {eventName: StopLogging}` (or an index).
+
+## Endpoint telemetry (Windows and Linux)
+
+| Source | Shapes accepted | `log_type` | Notes |
+|--------|-----------------|-----------|-------|
+| Sysmon (Windows and Sysmon for Linux) | NXLog JSON, Winlogbeat / Elastic Agent JSON, EVTX→JSON (`evtx_dump`, python-evtx), raw event XML, XML over syslog | `sysmon` | `parsed_fields.sigma_category` is derived from the event ID (1 process_creation, 3 network_connection, 10 process_access, 12–14 registry_*, 22 dns_query…); `parsed_fields.os` is `windows` or `linux` |
+| Windows Security | same | `windows` | 4688 also gets `Image` / `ParentImage` / `User` so `process_creation` Sigma rules apply |
+| Windows System / Application | same | `windows_system`, `windows_application` | e.g. 7045 service installs |
+| PowerShell | same | `powershell` | 4104 → `ps_script`, 4103 → `ps_module`, 400/600/800 classic |
+| Other channels (Defender, TaskScheduler, WMI-Activity, BITS, AppLocker…) | same | `windows_event` | matched by `parsed_fields.Channel` |
+| Linux auditd | raw `audit.log` (file upload groups records by serial), single lines over syslog | `auditd` | hex arguments decoded; `SYSCALL` holds the syscall name; execve events also get `Image` / `CommandLine` / `sigma_category: process_creation` |
+
+Field names stay as the source writes them (`Image`, `CommandLine`,
+`TargetObject`, `GrantedAccess`, `ScriptBlockText`, `a0`, `exe`, `name`…), so
+SigmaHQ rules for these log sources import enabled and match unchanged.
+Measured against SigmaHQ (3,164 rules): **2,717 import enabled, up from 273**;
+with them, ATT&CK coverage of library + SigmaHQ goes from 35.7% to **72.2%**
+of top-level techniques. Replayed over 154,025 real events from 14 OTRF
+attack datasets, **80 distinct SigmaHQ rules fire**, on the techniques each
+dataset simulated (comsvcs LSASS dump, Mimikatz, bitsadmin, schtasks,
+Squiblydoo, fodhelper UAC bypass, Run keys, WMI persistence…), and every
+built-in endpoint rule fires only inside the dataset for its attack.
 
 ## Run the tests
 

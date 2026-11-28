@@ -1,0 +1,22 @@
+rule: aws-iam-role-trust-external-principal
+cases:
+  - name: real Stratus trust policy adding account 193672423079 fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-backdoor-role.json
+  - name: CreateRole trusting another account fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-backdoor-role.json
+        patch:
+          eventName: CreateRole
+          requestParameters: {roleName: partner-x, assumeRolePolicyDocument: '{"Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::999999999999:root"},"Action":"sts:AssumeRole"}]}'}
+  - name: real Stratus clean-up restoring an EC2-only trust stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-iam-role-trust-policy.json
+  - name: trusting a role in the same account stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-backdoor-role.json
+        patch: {requestParameters.policyDocument: '{"Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123837392027:role/ci"},"Action":"sts:AssumeRole"}]}'}

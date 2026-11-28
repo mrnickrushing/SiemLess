@@ -1,0 +1,29 @@
+id: lnx-shadow-file-read
+name: /etc/shadow Read by an Unexpected Program
+description: >
+  An auditd watch on /etc/shadow (or gshadow) recorded an open by a program
+  other than the PAM / account-management tools that need it. Requires an
+  audit rule such as `-w /etc/shadow -p r -k shadow_read`.
+severity: high
+category: endpoint
+mitre:
+  tactic: Credential Access
+  techniques: [T1003.008]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: auditd}
+    - {field: parsed_fields.name, op: in, value: [/etc/shadow, /etc/gshadow, /etc/shadow-, /etc/gshadow-]}
+    - {field: parsed_fields.SYSCALL, op: in, value: [open, openat]}
+    - {field: parsed_fields.success, op: equals, value: 'yes'}
+    - field: parsed_fields.exe
+      op: endswith
+      value: [/passwd, /chpasswd, /unix_chkpwd, /sshd, /login, /su, /sudo, /systemd, /useradd, /usermod, /userdel, /groupadd, /chage, /pwck, /grpck, /vipw, /newusers, /cron, /polkit-agent-helper-1, /gdm-session-worker]
+      negate: true
+threshold: 1
+time_window: 3600
+alert:
+  title: /etc/shadow read on {group}
+  description: "{process} (uid {user}) opened a shadow password file on {group}."
+tags: [linux, auditd, credential-access]

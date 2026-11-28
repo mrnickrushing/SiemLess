@@ -8,6 +8,7 @@ import { EvidenceList, TriageCard, ago } from '../components/agent/AgentWidgets'
 import { LoadingSpinner } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
 import type { AgentAction } from '../types';
+import { useReadOnly } from '../context/AuthContext';
 
 const POLL = 15_000;
 
@@ -116,6 +117,7 @@ const ActionCard: React.FC<{ a: AgentAction; onDecide?: (d: 'approve' | 'reject'
 
 const AgentActivity: React.FC = () => {
   const qc = useQueryClient();
+  const readOnly = useReadOnly();
   const [pendingDecision, setPendingDecision] = useState<{ action: AgentAction; decision: 'approve' | 'reject' } | null>(null);
   const [deniedOnly, setDeniedOnly] = useState(false);
 
@@ -167,7 +169,7 @@ const AgentActivity: React.FC = () => {
         {pending.isLoading ? <LoadingSpinner /> : pending.data?.length ? (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {pending.data.map((a) => (
-              <ActionCard key={a.id} a={a} onDecide={(decision) => setPendingDecision({ action: a, decision })} />
+              <ActionCard key={a.id} a={a} onDecide={readOnly ? undefined : (decision) => setPendingDecision({ action: a, decision })} />
             ))}
           </div>
         ) : (
@@ -183,7 +185,7 @@ const AgentActivity: React.FC = () => {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {drafts.data.map((r) => (
               <TriageCard key={r.id} report={r} showAlertLink busy={decideDraft.isPending}
-                onDecide={(decision, note) => decideDraft.mutate({ id: r.id, decision, note })} />
+                onDecide={readOnly ? undefined : (decision, note) => decideDraft.mutate({ id: r.id, decision, note })} />
             ))}
           </div>
         ) : <p className="text-sm text-cyber-muted">No drafts waiting for review.</p>}

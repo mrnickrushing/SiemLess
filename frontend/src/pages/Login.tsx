@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, Eye, EyeOff, LogIn } from 'lucide-react';
+import { ShieldCheck, Eye, EyeOff, LogIn, PlayCircle } from 'lucide-react';
 import { login, getSSOProviders, initiateSSOLogin, type SSOProvider } from '../api/auth';
 import { checkBackendHealth } from '../api/stats';
+import { demoLogin, getDemoStatus, type DemoStatus } from '../api/demo';
+import type { SessionScope } from '../context/AuthContext';
 
 interface Props {
-  onSuccess?: (username: string) => void;
+  onSuccess?: (username: string, scope: SessionScope) => void;
 }
 
 /**
@@ -26,11 +28,28 @@ export default function Login({ onSuccess }: Props) {
   const [loading, setLoading] = useState(false);
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [ssoProviders, setSsoProviders] = useState<SSOProvider[]>([]);
+  const [demo, setDemo] = useState<DemoStatus>({ enabled: false });
+  const [demoLoading, setDemoLoading] = useState(false);
 
   useEffect(() => {
     checkBackendHealth().then(setBackendOk);
     getSSOProviders().then(setSsoProviders);
+    getDemoStatus().then(setDemo);
   }, []);
+
+  const handleDemo = async () => {
+    setError('');
+    setDemoLoading(true);
+    try {
+      const user = await demoLogin();
+      onSuccess?.(user, 'readonly');
+      navigate('/');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not start the demo');
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +57,7 @@ export default function Login({ onSuccess }: Props) {
     setLoading(true);
     try {
       const user = await login(username, password);
-      onSuccess?.(user);
+      onSuccess?.(user, 'full');
       navigate('/');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
@@ -73,8 +92,30 @@ export default function Login({ onSuccess }: Props) {
           </div>
         </div>
 
+        {demo.enabled && (
+          <div className="mb-5 bg-[#2dd4aa]/10 border border-[#2dd4aa]/40 rounded-xl p-6 shadow-2xl">
+            <h2 className="text-white text-lg font-semibold">Explore the live demo</h2>
+            <p className="text-gray-300 text-sm mt-1.5 leading-relaxed">
+              Watch an intrusion unfold across Okta, AWS CloudTrail and Kubernetes audit logs:
+              detections fire, a case groups the alerts and the AI triage agent drafts a summary
+              and proposes containment for a human to approve.
+            </p>
+            <button
+              onClick={handleDemo}
+              disabled={demoLoading}
+              className="mt-4 w-full flex items-center justify-center gap-2 bg-[#2dd4aa] hover:bg-[#1ab894] disabled:opacity-50 text-black font-semibold py-2.5 rounded-lg transition-colors text-sm"
+            >
+              <PlayCircle size={18} />
+              {demoLoading ? 'Opening the demo…' : 'Explore the demo'}
+            </button>
+            <p className="text-gray-500 text-xs mt-2 text-center">
+              Read-only · no sign-up · data resets every {demo.replay_interval_minutes ?? 10} minutes
+            </p>
+          </div>
+        )}
+
         <div className="bg-[#1a1f2e] border border-gray-800 rounded-xl p-8 shadow-2xl">
-          <h2 className="text-white text-xl font-semibold mb-6">Sign in</h2>
+          <h2 className="text-white text-xl font-semibold mb-6">{demo.enabled ? 'Analyst sign in' : 'Sign in'}</h2>
 
           {error && (
             <div className="mb-4 px-4 py-3 bg-red-900/30 border border-red-700 rounded-lg text-red-400 text-sm">

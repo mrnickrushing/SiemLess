@@ -1,0 +1,26 @@
+id: aws-s3-short-expiration-lifecycle
+name: AWS S3 Lifecycle Rule Deletes Objects Within Three Days
+description: >
+  A bucket lifecycle rule that expires objects after three days or less.
+  Used against a CloudTrail or log bucket it quietly destroys the audit trail.
+severity: medium
+category: cloud
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1685.002]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventName, op: in, value: [PutBucketLifecycle, PutBucketLifecycleConfiguration]}
+    - {field: parsed_fields.requestParameters.LifecycleConfiguration.Rule.Expiration.Days, op: lte, value: 3}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+threshold: 1
+time_window: 3600
+alert:
+  title: Short-expiry S3 lifecycle rule set by {group}
+  description: "{group} set a lifecycle rule deleting objects within days. Check whether the bucket holds logs."
+tags: [aws, s3, defense-evasion]
+falsepositives:
+  - Scratch or temporary buckets; suppress by bucket name (parsed_fields.requestParameters.bucketName)

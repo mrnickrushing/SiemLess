@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1f2e"/>
+      <stop offset="1" stop-color="#0f1117"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3ee6bd"/>
+      <stop offset="1" stop-color="#1ab894"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="none" stroke="#2a3148" stroke-width="8"/>
+  <!-- shield -->
+  <path d="M256 84 L392 134 V246 C392 336 334 400 256 432 C178 400 120 336 120 246 V134 Z"
+        fill="url(#shield)"/>
+  <path d="M256 116 L364 156 V246 C364 318 318 370 256 398 C194 370 148 318 148 246 V156 Z"
+        fill="#0f1117"/>
+  <!-- detection pulse -->
+  <polyline points="166,262 214,262 236,212 262,312 286,236 304,262 346,262"
+            fill="none" stroke="#2dd4aa" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,109 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:00:42Z",
+   "eventSource": "cloudtrail.amazonaws.com",
+   "eventName": "StopLogging",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_1e5be608-6e03-4283-8d27-d37452a50f25",
+   "errorCode": "TrailNotFoundException",
+   "errorMessage": "Unknown trail: arn:aws:cloudtrail:us-east-1:123837392027:trail/stratus-red-team-ct-stop-trail-qzbgnfqisx for the user: 123837392027",
+   "requestParameters": {
+    "name": "stratus-red-team-ct-stop-trail-qzbgnfqisx"
+   },
+   "responseElements": null,
+   "requestID": "7c6cea2f-13c4-4048-8781-4589b8a2ee46",
+   "eventID": "9790ee84-ed2b-4866-83d1-f32af0dd4cd2",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "cloudtrail.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:01:23Z",
+   "eventSource": "cloudtrail.amazonaws.com",
+   "eventName": "StopLogging",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_717d4d39-593b-4170-9968-107547a1c12b",
+   "errorCode": "TrailNotFoundException",
+   "errorMessage": "Unknown trail: arn:aws:cloudtrail:us-east-1:123837392027:trail/stratus-red-team-ct-stop-trail-qzbgnfqisx for the user: 123837392027",
+   "requestParameters": {
+    "name": "stratus-red-team-ct-stop-trail-qzbgnfqisx"
+   },
+   "responseElements": null,
+   "requestID": "0d9cc2e0-7424-442f-af70-425cd946c494",
+   "eventID": "b4610d54-efe9-40b0-b9f9-71156081d520",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "cloudtrail.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.09",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:01:27Z",
+   "eventSource": "cloudtrail.amazonaws.com",
+   "eventName": "StopLogging",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_e27c7b82-502b-4432-a99a-be984762c413",
+   "errorCode": "TrailNotFoundException",
+   "errorMessage": "Unknown trail: arn:aws:cloudtrail:us-east-1:123837392027:trail/stratus-red-team-ct-stop-trail-qzbgnfqisx for the user: 123837392027",
+   "requestParameters": {
+    "name": "stratus-red-team-ct-stop-trail-qzbgnfqisx"
+   },
+   "responseElements": null,
+   "requestID": "028c8f71-8342-435b-a295-ada7ea8b9f0f",
+   "eventID": "f6e10706-705c-47f2-94d4-112a9527ab8b",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "cloudtrail.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

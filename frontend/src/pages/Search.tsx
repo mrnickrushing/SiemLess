@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { Search as SearchIcon, Clock, Tag, Lightbulb, X, Bookmark, ChevronDown } from 'lucide-react';
+import { Search as SearchIcon, Clock, Tag, Lightbulb, X, Bookmark, ChevronDown, Terminal } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { searchEvents } from '../api/search';
 import { getSavedSearches, createSavedSearch } from '../api/savedSearches';
@@ -10,16 +10,19 @@ import { SeverityBadge } from '../components/shared/SeverityBadge';
 import { TableSkeleton } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
 import Pagination from '../components/shared/Pagination';
+import { FILTER_FIELDS, huntErrorDetail, isPipeQuery, pivotQuery, runHunt } from '../api/hunt';
+import HuntResults, { HuntErrorView } from '../components/search/HuntResults';
+import HuntHelp from '../components/search/HuntHelp';
 
 
 const SEARCH_EXAMPLES = [
-  { label: 'Failed login attempts', query: 'category:authentication AND severity:high' },
+  { label: 'Failed authentications', query: 'category:authentication AND action:failed' },
   { label: 'Critical events', query: 'severity:critical' },
   { label: 'Specific IP', query: 'source_ip:192.168.1.1' },
-  { label: 'Network events', query: 'category:network AND severity:high' },
-  { label: 'Privileged user', query: 'username:root OR username:admin' },
-  { label: 'Port scan detection', query: 'event_type:port_scan' },
-  { label: 'Malware category', query: 'category:malware' },
+  { label: 'High-severity network events', query: 'category:network AND severity:high' },
+  { label: 'Privileged users', query: 'user:root OR user:admin' },
+  { label: 'AWS CloudTrail', query: 'log_type:cloudtrail' },
+  { label: 'Kubernetes audit', query: 'log_type:k8s_audit' },
   { label: 'Windows events', query: 'log_type:windows' },
 ];
 
@@ -125,10 +128,19 @@ const Search: React.FC = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  const pipeMode = isPipeQuery(submittedQuery);
+
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['search', submittedQuery, page],
     queryFn: () => searchEvents(submittedQuery, page, 50),
-    enabled: !!submittedQuery.trim(),
+    enabled: !!submittedQuery.trim() && !pipeMode,
+  });
+
+  const hunt = useQuery({
+    queryKey: ['hunt', submittedQuery],
+    queryFn: () => runHunt(submittedQuery),
+    enabled: !!submittedQuery.trim() && pipeMode,
+    retry: false,
   });
 
   const { data: savedSearches = [] } = useQuery({
@@ -168,22 +180,30 @@ const Search: React.FC = () => {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-cyber-text mb-1">Search</h1>
-        <p className="text-sm text-cyber-muted">Full-text search across all security events</p>
+        <h1 className="text-2xl font-bold text-cyber-text mb-1">Hunt</h1>
+        <p className="text-sm text-cyber-muted">
+          Search every event, then pipe into <span className="font-mono">stats</span>,{' '}
+          <span className="font-mono">where</span>, <span className="font-mono">timechart</span> and more to hunt
+        </p>
       </div>
 
       {/* Search Input */}
       <div className="cyber-card p-4 mb-6">
         <div className="flex gap-3">
           <div className="relative flex-1">
-            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-cyber-muted" />
+            {isPipeQuery(query) ? (
+              <Terminal className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-cyber-accent" />
+            ) : (
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-cyber-muted" />
+            )}
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder='Search logs... (e.g. source_ip:192.168.1.1 AND severity:high)'
-              className="cyber-input w-full pl-10 pr-10 py-3 text-sm"
+              placeholder='source_ip:192.168.1.1 AND severity:high   — or —   action:failed | stats dc(user) by source_ip'
+              className="cyber-input w-full pl-10 pr-10 py-3 text-sm font-mono"
+              spellCheck={false}
               autoFocus
             />
             {query && (
@@ -239,7 +259,7 @@ const Search: React.FC = () => {
             disabled={!query.trim()}
             className="cyber-btn-primary px-6"
           >
-            Search
+            {isPipeQuery(query) ? 'Run' : 'Search'}
           </button>
 
           {submittedQuery && (
@@ -255,7 +275,7 @@ const Search: React.FC = () => {
         </div>
 
         {/* Result count */}
-        {data && submittedQuery && (
+        {data && submittedQuery && !pipeMode && (
           <div className="mt-3 flex items-center gap-3 text-xs text-cyber-muted">
             <Clock className="w-3.5 h-3.5" />
             <span>
@@ -303,7 +323,7 @@ const Search: React.FC = () => {
           <div className="mt-6 pt-4 border-t border-cyber-border/50">
             <h4 className="text-xs font-medium text-cyber-muted uppercase tracking-wider mb-3">Searchable Fields</h4>
             <div className="flex flex-wrap gap-2">
-              {['source_ip', 'destination_ip', 'hostname', 'username', 'severity', 'category', 'log_type', 'event_type', 'message', 'tags'].map((f) => (
+              {FILTER_FIELDS.map((f) => (
                 <span key={f} className="text-xs px-2 py-1 bg-cyber-border/40 text-cyber-muted rounded font-mono">
                   {f}
                 </span>
@@ -313,8 +333,38 @@ const Search: React.FC = () => {
         </div>
       )}
 
+      {!submittedQuery && (
+        <HuntHelp
+          onPick={(q) => {
+            setQuery(q);
+            handleSearch(q);
+          }}
+        />
+      )}
+
+      {/* Pipeline results */}
+      {submittedQuery && pipeMode && (
+        <div className="cyber-card overflow-hidden">
+          {hunt.isLoading ? (
+            <TableSkeleton rows={8} cols={4} />
+          ) : hunt.isError ? (
+            <HuntErrorView
+              query={submittedQuery}
+              error={huntErrorDetail(hunt.error)}
+              message={(hunt.error as Error).message}
+            />
+          ) : hunt.data ? (
+            <HuntResults
+              key={submittedQuery}
+              result={hunt.data}
+              onPivot={(field, value) => handleSearch(pivotQuery(submittedQuery, field, value))}
+            />
+          ) : null}
+        </div>
+      )}
+
       {/* Results */}
-      {submittedQuery && (
+      {submittedQuery && !pipeMode && (
         <div className="cyber-card overflow-hidden">
           {isLoading ? (
             <TableSkeleton rows={10} cols={7} />

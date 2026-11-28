@@ -23,6 +23,8 @@ Suite format::
             set: {tags: [threat-match]}   # overrides applied after parsing
           - sample: aws/console_login.json   # file under detections/samples
             patch: {additionalEventData.MFAUsed: "Yes"}  # dotted-path edits before parsing
+          - sample: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+            record: {eventName: StopLogging}  # pick one record from a log file (index or field match)
         suppressions:            # optional: exercise allowlists
           - {field: source_ip, op: equals, value: 203.0.113.9}
 """
@@ -158,13 +160,36 @@ def load_sample(name: str) -> Any:
     return _sample_cache[name]
 
 
+def select_record(sample: Any, selector: Any = None) -> Any:
+    """
+    Pick one record out of a container sample (a CloudTrail log file's
+    ``Records`` or a Kubernetes ``EventList``). ``selector`` is an index or a
+    mapping of top-level fields to match, e.g. ``{eventName: GetPasswordData}``.
+    Non-container samples are returned unchanged.
+    """
+    if not isinstance(sample, dict):
+        return sample
+    records = sample.get("Records") if isinstance(sample.get("Records"), list) else (
+        sample.get("items") if sample.get("kind") == "EventList" else None)
+    if records is None:
+        return sample
+    if selector is None:
+        selector = 0
+    if isinstance(selector, int):
+        return records[selector]
+    for rec in records:
+        if all(str(rec.get(k)) == str(v) for k, v in selector.items()):
+            return rec
+    raise ValueError(f"no record matches {selector}")
+
+
 def build_event(spec: dict, ts: datetime) -> DetectionEvent:
     """Turn one event spec (raw / json / sample / event) into a DetectionEvent."""
     from app.services.normalizer import normalize_to_ecs
 
     parser = _get_parser()
     if "sample" in spec:
-        sample = load_sample(spec["sample"])
+        sample = select_record(load_sample(spec["sample"]), spec.get("record"))
         spec = {k: v for k, v in spec.items() if k != "sample"}
         if isinstance(sample, str):
             spec["raw"] = sample

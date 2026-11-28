@@ -1,0 +1,13 @@
+rule: win-run-key-script-persistence
+cases:
+  - name: Empire Run key launching hidden encoded PowerShell (OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon13_run_key_powershell.json}]
+  - name: Windows Defender tray icon Run key (OTRF) stays quiet
+    expect: no_alert
+    events: [{sample: windows/sysmon13_run_key_benign.json}]
+  - name: script in an unrelated key stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon13_run_key_powershell.json
+        patch: {TargetObject: 'HKU\S-1-5-21-1\Software\Vendor\App\LastCommand'}

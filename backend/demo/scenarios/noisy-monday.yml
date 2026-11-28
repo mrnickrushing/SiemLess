@@ -1,0 +1,88 @@
+id: noisy-monday
+name: Noisy Monday
+kind: background
+description: >
+  Ordinary activity — engineers signing in, web traffic, firewall accepts,
+  read-only cloud and cluster calls — plus two classic false positives
+  (an admin's sudo, a user who keeps mistyping a password) that an analyst
+  closes, so dashboards and the false-positive metrics have real data.
+expects: [siemless-sudo-root, siemless-failed-logins-same-user]
+vars:
+  admin: {choice: [ops-sam, ops-lee]}
+  typo_user: {choice: [maria.k, tom.b, ana.lima]}
+  typo_ip: {choice: [10.0.4.77, 10.0.5.31, 10.0.6.12]}
+steps:
+  - title: Engineers sign in to Okta from the office
+    at: -5400
+    sample: okta/session_start.json
+    repeat: 8
+    every: 420
+    patch:
+      actor.alternateId: "engineer{{i}}@example.com"
+      client.ipAddress: "198.51.100.1{{i}}"
+
+  - title: SSH key logins to the bastion
+    at: -4800
+    raw: "{{ts:syslog}} bastion sshd[2{{i}}11]: Accepted publickey for {{admin}} from 10.0.4.1{{i}} port 5{{i}}022 ssh2"
+    repeat: 6
+    every: 600
+
+  - title: Web traffic
+    at: -3600
+    raw: '{{ts:syslog}} web01 apache: 10.20.0.{{i}} - - [{{ts:clf}}] "GET /api/orders/{{i}} HTTP/1.1" 200 {{i}}512 "-" "Mozilla/5.0"'
+    repeat: 20
+    every: 150
+
+  - title: Firewall accepts
+    at: -3000
+    raw: "{{ts:syslog}} fw1 kernel: IN=eth0 OUT=eth1 SRC=10.0.8.{{i}} DST=10.0.1.20 LEN=60 PROTO=TCP SPT=4{{i}}100 DPT=443 ACCEPT"
+    repeat: 15
+    every: 160
+
+  - title: Read-only AWS API calls
+    at: -2400
+    sample: aws/root_describe_instances.json
+    repeat: 5
+    every: 300
+    patch:
+      userIdentity: {type: IAMUser, userName: "deploy-bot", accountId: "111122223333",
+                     arn: "arn:aws:iam::111122223333:user/deploy-bot"}
+      sourceIPAddress: "10.0.20.5"
+
+  - title: Controllers listing pods
+    at: -2000
+    sample: k8s/list_secrets.json
+    repeat: 5
+    every: 240
+    patch:
+      user.username: "system:serviceaccount:kube-system:replicaset-controller"
+      objectRef.resource: pods
+      requestURI: /api/v1/pods?limit=500
+
+  - title: Admin runs a command as root (expected maintenance)
+    at: -1500
+    raw: "{{ts:syslog}} db01 sudo: {{admin}} : TTY=pts/0 ; PWD=/home/{{admin}} ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql"
+
+  - title: "{{typo_user}} mistypes a password three times"
+    at: -1200
+    raw: "{{ts:syslog}} bastion sshd[3{{i}}44]: Failed password for {{typo_user}} from {{typo_ip}} port 6{{i}}100 ssh2"
+    repeat: 3
+    every: 20
+
+  - title: "{{typo_user}} gets it right"
+    at: -1100
+    raw: "{{ts:syslog}} bastion sshd[3511]: Accepted password for {{typo_user}} from {{typo_ip}} port 61999 ssh2"
+
+after:
+  - action: close_alert
+    rule: siemless-sudo-root
+    status: false_positive
+    triage_minutes: 6
+    resolve_minutes: 14
+    note: "Planned PostgreSQL restart by {{admin}} (change ticket CHG-2231). False positive."
+  - action: close_alert
+    rule: siemless-failed-logins-same-user
+    status: false_positive
+    triage_minutes: 9
+    resolve_minutes: 12
+    note: "{{typo_user}} confirmed a mistyped password and signed in a minute later."

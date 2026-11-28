@@ -1,0 +1,21 @@
+id: ps-scriptblock-logging-tamper
+name: PowerShell Script Block Logging or AMSI Tampering
+description: A script block that switches off script block logging through cachedGroupPolicySettings or disables AMSI in-process — the first thing most PowerShell stagers do.
+severity: critical
+category: endpoint
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1685]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: powershell}
+    - {field: parsed_fields.sigma_category, op: equals, value: ps_script}
+    - {field: parsed_fields.ScriptBlockText, op: contains, value: [cachedGroupPolicySettings, amsiInitFailed, 'Management.Automation.AmsiUtils', 'AmsiScanBuffer']}
+threshold: 1
+time_window: 3600
+alert:
+  title: PowerShell logging/AMSI tampering on {group}
+  description: "A script block on {group} tried to disable script block logging or AMSI."
+tags: [windows, powershell, defense-impairment, amsi]

@@ -4,13 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siemless-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server that lets an AI agent triage SiemLess alerts, with human approval for containment"
 requires-python = ">=3.10"
 dependencies = ["mcp>=2.0,<3", "httpx>=0.27"]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "pyyaml>=6"]
+# Triage-agent eval harness (python -m evals.run); `evals` runs from the mcp-server/ directory
+eval = ["anthropic>=2.0", "pyyaml>=6"]
 
 [project.scripts]
 siemless-mcp = "siemless_mcp.server:main"

@@ -1,0 +1,24 @@
+id: aws-iam-login-profile-for-other-user
+name: AWS Console Password Created for Another IAM User
+description: CreateLoginProfile by one principal for a different IAM user, giving that user console access with a password the caller chose.
+severity: high
+category: cloud
+mitre:
+  tactic: Persistence
+  techniques: [T1098.001]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventName, op: equals, value: CreateLoginProfile}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+    - {field: parsed_fields.requestParameters.userName, op: equals, value_field: parsed_fields.userIdentity.userName, negate: true}
+threshold: 1
+time_window: 3600
+alert:
+  title: Console password created for another user by {group}
+  description: "{group} created a console login for a different IAM user."
+tags: [aws, iam, persistence]
+falsepositives:
+  - Onboarding by IAM administrators; suppress the admin role or the provisioning pipeline

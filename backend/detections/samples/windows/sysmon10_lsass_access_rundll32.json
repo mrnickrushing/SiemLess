@@ -1,0 +1,20 @@
+{
+ "SourceImage": "C:\\Windows\\System32\\rundll32.exe",
+ "TimeCreated": "2020-10-18 07:50:06.025",
+ "GrantedAccess": "0x1fffff",
+ "SourceName": "Microsoft-Windows-Sysmon",
+ "SourceThreadId": "4372",
+ "CallTrace": "C:\\windows\\SYSTEM32\\ntdll.dll+9c584|C:\\windows\\SYSTEM32\\ntdll.dll+74bf7|C:\\windows\\System32\\KERNEL32.DLL+1c258|C:\\windows\\System32\\KERNEL32.DLL+23278|C:\\windows\\SYSTEM32\\dbgcore.DLL+9447|C:\\windows\\SYSTEM32\\dbgcore.DLL+16185|C:\\windows\\SYSTEM32\\dbgcore.DLL+100a6|C:\\windows\\SYSTEM32\\dbgcore.DLL+613f|C:\\windows\\SYSTEM32\\dbgcore.DLL+6bbc|C:\\windows\\System32\\comsvcs.dll+3c684|C:\\Windows\\System32\\rundll32.exe+3bcf|C:\\Windows\\System32\\rundll32.exe+62d9|C:\\windows\\System32\\KERNEL32.DLL+17c24|C:\\windows\\SYSTEM32\\ntdll.dll+6cea1",
+ "UtcTime": "2020-10-18 23:50:05.994",
+ "TargetProcessGUID": "{39e4a257-f131-5f8b-0c00-000000000700}",
+ "SourceProcessId": "4824",
+ "EventID": 10,
+ "Channel": "Microsoft-Windows-Sysmon/Operational",
+ "Task": "10",
+ "RuleName": "-",
+ "Hostname": "WORKSTATION5",
+ "TargetProcessId": "756",
+ "TargetImage": "C:\\windows\\system32\\lsass.exe",
+ "SourceProcessGUID": "{39e4a257-d4ad-5f8c-3303-000000000700}",
+ "_dataset": "OTRF Security-Datasets: datasets/atomic/windows/.../psh_lsass_memory_dump_comsvcs"
+}

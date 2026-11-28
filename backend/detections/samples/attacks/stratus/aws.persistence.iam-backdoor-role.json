@@ -1,0 +1,38 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:24:11Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "UpdateAssumeRolePolicy",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_8f96a106-8714-4a09-b482-2592e8964fb0",
+   "requestParameters": {
+    "roleName": "stratus-red-team-backdoor-r-role",
+    "policyDocument": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Service\": \"ec2.amazonaws.com\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    },\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"AWS\": \"arn:aws:iam::193672423079:root\"\n      },\n      \"Action\": \"sts:AssumeRole\"\n    }\n  ]\n}"
+   },
+   "responseElements": null,
+   "requestID": "6939adf6-87c7-4d2d-9f1c-dd673960a5e6",
+   "eventID": "d96d75c7-e715-44ff-9735-9dc51afbd774",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  }
+ ]
+}

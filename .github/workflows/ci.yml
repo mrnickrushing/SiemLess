@@ -40,6 +40,12 @@ jobs:
           python -m app.cli.detections test || true
           exit $status
 
+      - name: Replay real attacks (Stratus Red Team CloudTrail)
+        if: always()
+        run: |
+          python -m app.cli.detections validate --format markdown >> "$GITHUB_STEP_SUMMARY"
+          python -m app.cli.detections validate --format json > reports/attack-validation.json
+
       - name: ATT&CK coverage of the rule library
         if: always()
         run: |
@@ -64,6 +70,19 @@ jobs:
   backend-tests:
     name: Backend unit tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: siemless
+          POSTGRES_PASSWORD: siemless
+          POSTGRES_DB: siemless_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U siemless" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Enables the database-backed tests (query language, agent injection tests…)
+      SIEMLESS_TEST_DATABASE_URL: postgresql+asyncpg://siemless:siemless@localhost:5432/siemless_test
     defaults:
       run:
         working-directory: backend
@@ -77,6 +96,8 @@ jobs:
             backend/requirements.txt
             backend/requirements-dev.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Create the test database schema
+        run: DATABASE_URL="$SIEMLESS_TEST_DATABASE_URL" DEBUG=true ADMIN_PASSWORD=ci SECRET_KEY=ci-only-secret python -m alembic upgrade head
       - run: python -m pytest -q --junitxml=reports/pytest.xml
       - uses: actions/upload-artifact@v4
         if: always()

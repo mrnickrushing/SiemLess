@@ -1,0 +1,205 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "ListAccessKeys",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_21b27090-a535-432d-97e9-a519a2bda2fe",
+   "requestParameters": {
+    "userName": "malicious-iam-user"
+   },
+   "responseElements": null,
+   "requestID": "2daf2846-b562-45ff-8c55-729c2452d467",
+   "eventID": "b6349c43-9682-40c4-abf2-f57fb09ccaed",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "DeleteAccessKey",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_21b27090-a535-432d-97e9-a519a2bda2fe",
+   "requestParameters": {
+    "userName": "malicious-iam-user",
+    "accessKeyId": "AKIA12992551CEXAMPLE"
+   },
+   "responseElements": null,
+   "requestID": "a67baf7f-8ce8-49c0-9076-8270470ba791",
+   "eventID": "20e603c0-e2d6-4bc4-9f25-031d3e314950",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "DetachUserPolicy",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_21b27090-a535-432d-97e9-a519a2bda2fe",
+   "requestParameters": {
+    "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess",
+    "userName": "malicious-iam-user"
+   },
+   "responseElements": null,
+   "requestID": "1aa8128d-b2b8-42ec-85de-317ce511ecc0",
+   "eventID": "7dfa2d8e-aa3d-44d1-bd90-d990f58311e0",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "DeleteUser",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_21b27090-a535-432d-97e9-a519a2bda2fe",
+   "requestParameters": {
+    "userName": "malicious-iam-user"
+   },
+   "responseElements": null,
+   "requestID": "e98838f5-a842-4820-ba1f-04fc0c73afd5",
+   "eventID": "0bb0dbe3-f64f-461a-aa94-bde583ff90b6",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "ListAccessKeys",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_2a9377af-f140-478b-b688-f35019ca8517",
+   "requestParameters": {
+    "userName": "stratus-red-team-backdoor-u-user"
+   },
+   "responseElements": null,
+   "requestID": "644eae5d-163f-4156-a365-dea64f322cb8",
+   "eventID": "66cd7904-81c2-47c0-afcc-c0070ed31ee2",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:28:24Z",
+   "eventSource": "iam.amazonaws.com",
+   "eventName": "DeleteAccessKey",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_2a9377af-f140-478b-b688-f35019ca8517",
+   "requestParameters": {
+    "userName": "stratus-red-team-backdoor-u-user",
+    "accessKeyId": "AKIA8D904A23FEXAMPLE"
+   },
+   "responseElements": null,
+   "requestID": "36611e0f-b0da-4031-8346-ae89764f751f",
+   "eventID": "770e2eb6-4951-4711-b159-55cc49dd6db6",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "iam.amazonaws.com"
+   }
+  }
+ ]
+}

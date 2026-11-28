@@ -1,0 +1,125 @@
+id: cloud-account-takeover
+name: Cloud account takeover
+description: >
+  An attacker password-sprays Okta, gets into one account, signs in from the
+  other side of the world 30 minutes after the real user, pivots into AWS
+  without MFA, creates an access key for persistence, stops CloudTrail and
+  finally uses the root account.
+attack: [T1110.003, T1078, T1078.004, T1098.001, T1685.002]
+expects:
+  - okta-password-spray
+  - identity-impossible-travel
+  - aws-console-login-without-mfa
+  - aws-iam-access-key-created
+  - aws-cloudtrail-logging-tampered
+  - aws-root-account-usage
+vars:
+  attacker:
+    choice:
+      - {ip: 192.0.2.66, city: Amsterdam, country: Netherlands, lat: 52.3676, lon: 4.9041}
+      - {ip: 198.51.100.77, city: Lagos, country: Nigeria, lat: 6.5244, lon: 3.3792}
+      - {ip: 203.0.113.201, city: Singapore, country: Singapore, lat: 1.3521, lon: 103.8198}
+  victim:
+    choice:
+      - {email: jane.doe@example.com, iam: jane.doe}
+      - {email: carlos.ruiz@example.com, iam: carlos.ruiz}
+      - {email: priya.shah@example.com, iam: priya.shah}
+  backdoor_user: svc-backup-sync
+steps:
+  - title: "{{victim.email}} signs in to Okta from New York, as usual"
+    at: -1800
+    sample: okta/session_start.json
+    patch:
+      actor.alternateId: "{{victim.email}}"
+      actor.displayName: "{{victim.iam}}"
+
+  - title: Password spray against Okta from {{attacker.ip}}
+    sample: okta/session_start.json
+    repeat: 6
+    every: 12
+    patch:
+      actor.alternateId: "employee{{i}}@example.com"
+      outcome: {result: FAILURE, reason: INVALID_CREDENTIALS}
+      client.ipAddress: "{{attacker.ip}}"
+      client.geographicalContext:
+        city: "{{attacker.city}}"
+        country: "{{attacker.country}}"
+        geolocation: {lat: "{{attacker.lat}}", lon: "{{attacker.lon}}"}
+
+  - title: Attacker signs in as {{victim.email}} from {{attacker.city}}
+    sample: okta/session_start.json
+    patch:
+      actor.alternateId: "{{victim.email}}"
+      client.ipAddress: "{{attacker.ip}}"
+      client.geographicalContext:
+        city: "{{attacker.city}}"
+        country: "{{attacker.country}}"
+        geolocation: {lat: "{{attacker.lat}}", lon: "{{attacker.lon}}"}
+
+  - title: AWS console sign-in without MFA
+    sample: aws/console_login.json
+    patch:
+      userIdentity.userName: "{{victim.iam}}"
+      userIdentity.arn: "arn:aws:iam::111122223333:user/{{victim.iam}}"
+      sourceIPAddress: "{{attacker.ip}}"
+      additionalEventData.MFAUsed: "No"
+      additionalEventData.MFAIdentifier: null
+
+  - title: Long-lived access key created for {{backdoor_user}}
+    sample: aws/create_access_key.json
+    patch:
+      userIdentity.userName: "{{victim.iam}}"
+      userIdentity.arn: "arn:aws:iam::111122223333:user/{{victim.iam}}"
+      sourceIPAddress: "{{attacker.ip}}"
+      requestParameters.userName: "{{backdoor_user}}"
+      responseElements.accessKey.userName: "{{backdoor_user}}"
+
+  - title: CloudTrail logging stopped
+    sample: aws/stop_logging.json
+    patch:
+      userIdentity: {type: IAMUser, userName: "{{victim.iam}}", accountId: "111122223333",
+                     arn: "arn:aws:iam::111122223333:user/{{victim.iam}}"}
+      sourceIPAddress: "{{attacker.ip}}"
+
+  - title: Root account used to enumerate EC2
+    sample: aws/root_describe_instances.json
+    patch:
+      sourceIPAddress: "{{attacker.ip}}"
+
+after:
+  - action: open_case
+    rule: identity-impossible-travel
+    title: "Account takeover: {{victim.email}} via {{attacker.ip}}"
+  - action: triage_draft
+    rule: identity-impossible-travel
+    verdict: true_positive
+    confidence: 0.93
+    cite_rules: [okta-password-spray, aws-console-login-without-mfa, aws-iam-access-key-created,
+                 aws-cloudtrail-logging-tampered, aws-root-account-usage]
+    summary: |
+      {{victim.email}} signed in from New York, then 30 minutes later from {{attacker.city}}
+      ({{attacker.ip}}), the same IP that had just password-sprayed six other Okta accounts.
+      From that IP the account signed in to the AWS console without MFA, created a long-lived
+      access key for {{backdoor_user}} and stopped CloudTrail logging; the root user was then
+      used from the same address. This is an account takeover with persistence and defence
+      impairment in progress.
+    recommended_actions:
+      - "Disable {{victim.email}} in Okta and revoke all sessions"
+      - "Deactivate the access key issued to {{backdoor_user}}"
+      - "Restart CloudTrail logging and review activity since the console sign-in"
+      - "Block {{attacker.ip}} at the edge"
+  - action: propose
+    rule: identity-impossible-travel
+    containment: disable_user
+    target: "{{victim.email}}"
+    cite_rules: [identity-impossible-travel, aws-console-login-without-mfa]
+    justification: >
+      Sign-ins from New York and {{attacker.city}} 30 minutes apart, followed by AWS
+      persistence and logging tampering from {{attacker.ip}}.
+  - action: propose
+    rule: okta-password-spray
+    containment: block_ip
+    target: "{{attacker.ip}}"
+    cite_rules: [okta-password-spray, aws-cloudtrail-logging-tampered]
+    justification: >
+      {{attacker.ip}} password-sprayed Okta and then operated the compromised account in AWS.

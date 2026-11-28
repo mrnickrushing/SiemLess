@@ -1,0 +1,20 @@
+rule: win-registry-hive-dump
+cases:
+  - name: reg save HKLM\sam (Empire shell, OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon1_reg_save_sam.json}]
+  - name: reg export of HKLM\SYSTEM fires
+    expect: alert
+    events:
+      - sample: windows/sysmon1_reg_save_sam.json
+        patch: {CommandLine: 'reg export HKLM\SYSTEM C:\Users\Public\sys.reg /y'}
+  - name: reg save of a software hive stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon1_reg_save_sam.json
+        patch: {CommandLine: 'reg.exe save HKLM\SOFTWARE\Vendor C:\backup\vendor.hiv'}
+  - name: reg query of the SAM key stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon1_reg_save_sam.json
+        patch: {CommandLine: 'reg query HKLM\SAM\SAM\Domains\Account'}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import Layout from './components/Layout/Layout';
@@ -22,19 +22,11 @@ import Assets from './pages/Assets';
 import DetectionMetrics from './pages/DetectionMetrics';
 import AgentActivity from './pages/AgentActivity';
 import Login from './pages/Login';
-import { getMe } from './api/auth';
+import { getSession } from './api/auth';
+import { setReadOnlySession } from './api/client';
+import { AuthContext, type SessionScope } from './context/AuthContext';
 
-interface AuthContextValue {
-  username: string | null;
-  authChecked: boolean;
-  setUsername: (u: string | null) => void;
-}
-
-export const AuthContext = createContext<AuthContextValue>({
-  username: null,
-  authChecked: false,
-  setUsername: () => {},
-});
+export { AuthContext } from './context/AuthContext';
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { username, authChecked } = useContext(AuthContext);
@@ -44,22 +36,29 @@ const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
 const App: React.FC = () => {
   const [username, setUsername] = useState<string | null>(null);
+  const [scope, setScopeState] = useState<SessionScope>('full');
   const [authChecked, setAuthChecked] = useState(false);
 
+  const setScope = (s: SessionScope) => {
+    setReadOnlySession(s === 'readonly');
+    setScopeState(s);
+  };
+
   useEffect(() => {
-    getMe().then((u) => {
-      setUsername(u);
+    getSession().then((session) => {
+      setUsername(session?.username ?? null);
+      setScope(session?.scope ?? 'full');
       setAuthChecked(true);
     });
   }, []);
 
   return (
     <ThemeProvider>
-      <AuthContext.Provider value={{ username, authChecked, setUsername }}>
+      <AuthContext.Provider value={{ username, scope, authChecked, setUsername, setScope }}>
         <Routes>
           <Route
             path="/login"
-            element={<Login onSuccess={(u) => setUsername(u)} />}
+            element={<Login onSuccess={(u, s) => { setScope(s); setUsername(u); }} />}
           />
           <Route
             path="/*"

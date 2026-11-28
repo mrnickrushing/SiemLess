@@ -1,0 +1,15 @@
+rule: win-comsvcs-minidump
+cases:
+  - name: rundll32 comsvcs.dll MiniDump (Security 4688, OTRF) fires
+    expect: alert
+    events: [{sample: windows/security4688_comsvcs_minidump.json}]
+  - name: ordinal form '#24' fires
+    expect: alert
+    events:
+      - sample: windows/security4688_comsvcs_minidump.json
+        patch: {CommandLine: 'rundll32.exe C:\Windows\System32\comsvcs.dll, #24 624 C:\temp\out.dmp full'}
+  - name: rundll32 loading comsvcs for COM+ registration stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/security4688_comsvcs_minidump.json
+        patch: {CommandLine: 'rundll32.exe C:\Windows\System32\comsvcs.dll,DllRegisterServer'}

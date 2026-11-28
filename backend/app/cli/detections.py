@@ -5,6 +5,7 @@ Detection-as-code command line.
     python -m app.cli.detections export-sigma OUTPUT_DIR
     python -m app.cli.detections import-sigma PATH [PATH...] [--write-dir DIR] [--report FILE]
     python -m app.cli.detections coverage [--format text|json|navigator] [--output FILE]
+    python -m app.cli.detections validate [--format text|json|markdown] [--sigma SIGMA_RULES_DIR]
 
 Runs offline: it never starts the server or touches a database, so it works
 in CI and on a laptop without Postgres.
@@ -232,6 +233,84 @@ def cmd_coverage(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Attack-emulation validation
+# ---------------------------------------------------------------------------
+
+def _validation_markdown(report) -> str:
+    total = len(report.attacks)
+    with_expect = [a for a in report.attacks if a.expected]
+    out = [f"**Detected {report.detected} of {total} emulated attacks** "
+           f"({sum(a.passed for a in with_expect)}/{len(with_expect)} attacks had every expected rule fire; "
+           f"{sum(b.passed for b in report.benign)}/{len(report.benign)} benign replays stayed quiet)", ""]
+    sigma = report.sigma_rules > 0
+    head = "| Technique | ATT&CK | Attack | Expected rule(s) | Fired |" + (" SigmaHQ rules fired |" if sigma else "")
+    out += [head, "|---|---|---|---|---|" + ("---|" if sigma else "")]
+    for a in report.attacks:
+        if a.expected:
+            fired = "✅" if a.passed else "❌ missing " + ", ".join(f"`{m}`" for m in a.missing)
+        else:
+            fired = "— gap (documented)"
+        expected = ", ".join(f"`{e}`" for e in a.expected) or "—"
+        row = (f"| `{a.id}`{' ¹' if a.inferred else ''} | {a.technique} | {a.name} | {expected} | {fired} |")
+        if sigma:
+            row += " " + (", ".join(f"`{s}`" for s in a.sigma_fired) or "—") + " |"
+        out.append(row)
+    if any(a.inferred for a in report.attacks):
+        out += ["", "¹ technique inferred from the detonation's API calls (the dataset is unlabelled)."]
+    gaps = [a for a in report.attacks if a.gap]
+    if gaps:
+        out += ["", "**Documented gaps**", ""] + [f"- `{a.id}` — {' '.join(a.gap.split())}" for a in gaps]
+    bad = [b for b in report.benign if not b.passed]
+    if bad:
+        out += ["", "**Benign replays that alerted**", ""] + [f"- `{b.id}`: {', '.join(b.violations)}" for b in bad]
+    if report.problems:
+        out += ["", "**Manifest problems**", ""] + [f"- {p}" for p in report.problems]
+    return "\n".join(out) + "\n"
+
+
+def cmd_validate(args) -> int:
+    from app.services.detection.validation import run_validation
+
+    sigma_dir = Path(args.sigma) if args.sigma else None
+    report = run_validation(sigma_dir=sigma_dir)
+    if args.format == "json":
+        _write(json.dumps({
+            "ok": report.ok, "detected": report.detected, "attacks_total": len(report.attacks),
+            "sigma_rules_loaded": report.sigma_rules, "problems": report.problems,
+            "attacks": [a.as_dict() for a in report.attacks],
+            "benign": [b.as_dict() for b in report.benign],
+        }, indent=2) + "\n", args.output)
+    elif args.format == "markdown":
+        _write(_validation_markdown(report), args.output)
+    else:
+        lines = []
+        for a in report.attacks:
+            status = "PASS" if a.passed else "FAIL"
+            if not a.expected:
+                status = "GAP "
+            fired = ", ".join(sorted(a.fired)) or "nothing"
+            line = f"{status}  {a.id:60} {a.technique:10} fired: {fired}"
+            if a.missing:
+                line += f"  [missing: {', '.join(a.missing)}]"
+            if sigma_dir:
+                line += f"  | sigma: {', '.join(a.sigma_fired) or 'nothing'}"
+            lines.append(line)
+        for b in report.benign:
+            lines.append(f"{'PASS' if b.passed else 'FAIL'}  benign {b.id:53} "
+                         + (f"alerted: {', '.join(b.violations)}" if b.violations else "quiet"))
+        for p in report.problems:
+            lines.append(f"FAIL  manifest: {p}")
+        lines.append("")
+        lines.append(f"Detected {report.detected} of {len(report.attacks)} emulated attacks; "
+                     f"{sum(b.passed for b in report.benign)}/{len(report.benign)} benign replays quiet")
+        if sigma_dir:
+            lines.append(f"SigmaHQ ({report.sigma_rules} converted rules for the same log source) detected "
+                         f"{sum(1 for a in report.attacks if a.sigma_fired)} of {len(report.attacks)}")
+        _write("\n".join(lines) + "\n", args.output)
+    return 0 if report.ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli.detections", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -256,6 +335,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--format", choices=["text", "json", "navigator"], default="text")
     p.add_argument("--output")
     p.set_defaults(func=cmd_coverage)
+
+    p = sub.add_parser("validate", help="replay real attack-emulation logs and check which rules fire")
+    p.add_argument("--format", choices=["text", "json", "markdown"], default="text")
+    p.add_argument("--output")
+    p.add_argument("--sigma", metavar="DIR",
+                   help="also run the converted Sigma rules (e.g. a SigmaHQ clone) over the same attacks")
+    p.set_defaults(func=cmd_validate)
 
     args = parser.parse_args(argv)
     return args.func(args)

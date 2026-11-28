@@ -1,0 +1,22 @@
+id: aws-vpc-flow-logs-deleted
+name: AWS VPC Flow Logs Deleted
+description: VPC flow logs were deleted, removing network visibility.
+severity: high
+category: cloud
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1685.002]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: ec2.amazonaws.com}
+    - {field: parsed_fields.eventName, op: equals, value: DeleteFlowLogs}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+threshold: 1
+time_window: 3600
+alert:
+  title: VPC flow logs deleted by {group}
+  description: "{group} deleted VPC flow logs from {source_ip}."
+tags: [aws, vpc, defense-evasion]

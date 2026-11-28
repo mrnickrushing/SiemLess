@@ -1,0 +1,23 @@
+id: win-registry-hive-dump
+name: SAM / SYSTEM / SECURITY Hive Saved with reg.exe
+description: reg save or reg export of the SAM, SYSTEM or SECURITY hive — offline extraction of local password hashes and LSA secrets.
+severity: critical
+category: endpoint
+mitre:
+  tactic: Credential Access
+  techniques: [T1003.002]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, windows]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.CommandLine, op: regex, value: '(^|[\\\s"])reg(\.exe)?"?\s+(save|export)\s'}
+    - {field: parsed_fields.CommandLine, op: contains, value: ['hklm\sam', 'hklm\system', 'hklm\security', 'hkey_local_machine\sam', 'hkey_local_machine\system', 'hkey_local_machine\security']}
+threshold: 1
+time_window: 3600
+alert:
+  title: Credential hive dumped on {group}
+  description: "{user} saved a credential registry hive with reg.exe on {group}."
+tags: [windows, credential-dumping, registry]

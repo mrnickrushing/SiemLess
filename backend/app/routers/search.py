@@ -448,3 +448,87 @@ async def search_events(
         "page_size": page_size,
         "items": items,
     }
+
+
+# ---------------------------------------------------------------------------
+# Pipe query language (KQL/SPL-style hunting)
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel, Field  # noqa: E402
+
+from app.services.query import QueryError  # noqa: E402
+from app.services.query.parser import MAX_QUERY_LEN as _MAX_PIPE_LEN  # noqa: E402
+
+
+class PipeQueryRequest(BaseModel):
+    q: str = Field(..., min_length=1, max_length=_MAX_PIPE_LEN)
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+    max_rows: int = Field(1000, ge=1, le=1000)
+
+
+def _timeout_error(message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+        detail={"error": message, "position": 0, "token": ""},
+    )
+
+
+def _log_safe(value: str, limit: int) -> str:
+    """Neutralise CR/LF and other control characters so user input can't forge log lines."""
+    text = str(value)[:limit].replace("\r", "\\r").replace("\n", "\\n")
+    return "".join(ch if ch.isprintable() else f"\\x{ord(ch):02x}" for ch in text)
+
+
+async def _run_pipe_query(db: AsyncSession, username: str, body: PipeQueryRequest) -> dict:
+    from sqlalchemy.exc import DBAPIError
+
+    from app.services.query.runner import execute
+
+    _check_rate_limit(username)
+    logger.info("HUNT user=%s query=%s", _log_safe(username, 255), _log_safe(body.q, 2000))
+    try:
+        return await execute(db, body.q, body.start_time, body.end_time, body.max_rows)
+    except QueryError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.as_dict())
+    except asyncio.TimeoutError:
+        raise _timeout_error("Query timed out. Add a time range (earliest=-24h) or a narrower filter.")
+    except DBAPIError as exc:
+        if "statement timeout" in str(exc).lower() or "canceling statement" in str(exc).lower():
+            raise _timeout_error("Query exceeded the database time limit. Narrow the time range or filter.")
+        raise
+
+
+@router.get("/query", response_model=dict, summary="Run a pipe query (filter | stats | where | sort ...)")
+async def pipe_query_get(
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=_MAX_PIPE_LEN,
+        description=(
+            "e.g. `log_type:okta action:failed | stats dc(user) as users by source_ip "
+            "| where users >= 5 | sort -users`"
+        ),
+    ),
+    start_time: Optional[datetime] = Query(None),
+    end_time: Optional[datetime] = Query(None),
+    max_rows: int = Query(1000, ge=1, le=1000),
+    db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
+) -> dict:
+    """
+    Hunt with a KQL/SPL-style pipeline. The part before the first `|` is the
+    regular search filter. Returns `{columns, rows, chart, stats}`; a bad query
+    is HTTP 400 with `{error, position, token}` pointing into the query string.
+    See docs/query-language.md.
+    """
+    body = PipeQueryRequest(q=q, start_time=start_time, end_time=end_time, max_rows=max_rows)
+    return await _run_pipe_query(db, username, body)
+
+
+@router.post("/query", response_model=dict, summary="Run a pipe query (JSON body)")
+async def pipe_query_post(
+    body: PipeQueryRequest,
+    db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
+) -> dict:
+    return await _run_pipe_query(db, username, body)

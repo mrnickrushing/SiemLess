@@ -2,7 +2,7 @@ import logging
 import sys
 from typing import Optional
 
-from pydantic import field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEFAULT_SECRET_KEYS = {
@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # Admin credentials
     ADMIN_USERNAME: str = "admin"
     ADMIN_PASSWORD: Optional[str] = None
+
+    # Role for authenticated users not listed in org_users (e.g. SSO users who
+    # were never provisioned): admin | analyst | readonly. Fails closed.
+    RBAC_DEFAULT_ROLE: str = "readonly"
 
     # CORS
     CORS_ORIGINS: str = "*"
@@ -101,6 +105,42 @@ class Settings(BaseSettings):
     # CONTAINMENT_WEBHOOK_URL (your SOAR / firewall automation) when set.
     AGENT_ACTION_TTL_MINUTES: int = 240
     CONTAINMENT_WEBHOOK_URL: Optional[str] = None
+
+    # Public demo (see docs/demo.md). DEMO_MODE seeds scripted attack
+    # scenarios, replays one every DEMO_REPLAY_INTERVAL_MINUTES, prunes data
+    # older than DEMO_RETENTION_HOURS, and enables POST /auth/demo-login, which
+    # issues a read-only session. Never enable it on a SIEM holding real data:
+    # pruning deletes events, alerts and cases.
+    DEMO_MODE: bool = False
+    DEMO_USERNAME: str = "demo"
+    DEMO_SESSION_MINUTES: int = 120
+    DEMO_REPLAY_INTERVAL_MINUTES: int = 10
+    DEMO_RETENTION_HOURS: int = 24
+    DEMO_REPLAY_COOLDOWN_SECONDS: int = 120
+    DEMO_STEP_PAUSE_SECONDS: float = 2.5
+    DEMO_SCENARIOS: str = "cloud-account-takeover,kubernetes-breakout"
+
+    # AI copilot and live AI triage (see docs/ai-copilot.md). Without a key the
+    # copilot runs in offline mode (docs search + guided walkthroughs) and AI
+    # triage is unavailable. ANTHROPIC_KEY is accepted as an alias.
+    ANTHROPIC_API_KEY: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "ANTHROPIC_KEY"))
+    AI_ENABLED: bool = True
+    AI_COPILOT_MODEL: str = "claude-sonnet-5-5"
+    AI_TRIAGE_MODEL: str = "claude-opus-5-5"
+    AI_COPILOT_EFFORT: str = "low"
+    AI_TRIAGE_EFFORT: str = "high"
+    # Tokens (input + output, all models) per UTC day; 0 = unlimited.
+    AI_DAILY_TOKEN_BUDGET: int = 2_000_000
+    AI_USER_DAILY_TOKEN_BUDGET: int = 200_000
+    # off | high | critical — auto-triage new alerts at or above this severity
+    AI_AUTO_TRIAGE: str = "off"
+    AI_TRIAGE_CONCURRENCY: int = 1
+    AI_TRIAGE_MAX_TOOL_CALLS: int = 12
+    AI_TRIAGE_MAX_TOKENS: int = 16000
+    AI_TRIAGE_TIMEOUT_SECONDS: int = 240
+    AI_TRIAGE_POLL_SECONDS: int = 20
+    AI_COPILOT_MAX_TOOL_CALLS: int = 6
 
     # SLA tracking (minutes until breach; 0 = disabled for that severity)
     SLA_CRITICAL_MINUTES: int = 15

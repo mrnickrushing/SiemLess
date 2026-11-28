@@ -1,0 +1,21 @@
+rule: aws-s3-bucket-policy-external-principal
+cases:
+  - name: real Stratus policy granting account 193672423079 fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.s3-backdoor-bucket-policy.json
+  - name: public Principal "*" fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.s3-backdoor-bucket-policy.json
+        patch: {requestParameters.bucketPolicy.Statement.0.Principal: "*"}
+  - name: real Terraform policy granting the CloudTrail service stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/terraform-infrastructure-setup.json
+        record: {eventName: PutBucketPolicy}
+  - name: a principal in the bucket's own account stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.s3-backdoor-bucket-policy.json
+        patch: {requestParameters.bucketPolicy.Statement.0.Principal.AWS: "arn:aws:iam::123837392027:role/reader"}

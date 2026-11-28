@@ -1,0 +1,243 @@
+# Guided walkthroughs for the AI copilot's "How do I…?" tab.
+# Each step can deep-link to a page (`link`) and highlight an element on it
+# (`highlight`, a CSS selector). Sidebar links are `a[href="/path"]`.
+# These work without an API key (offline mode) and are also offered to the
+# model as grounding via the `get_walkthrough` tool.
+
+- id: first-run
+  title: First-run setup
+  summary: Log in, check the system is healthy, and find your way around.
+  keywords: [setup, start, getting started, first, install, onboarding, tour]
+  steps:
+    - title: Open the Security Overview
+      body: |
+        The dashboard shows event volume, open alerts, top sources and severity mix.
+        If it is empty, no logs have arrived yet — see **Send your first logs**.
+      link: /
+      highlight: 'a[href="/"]'
+    - title: Check the alert queue
+      body: |
+        Alerts land in the **Alert Queue**, newest first. Click one to open the drawer.
+      link: /alerts
+      highlight: 'a[href="/alerts"]'
+    - title: See what the built-in rules detect
+      body: |
+        **Detection Rules** lists every rule, its ATT&CK techniques and its source
+        (`builtin`, `sigma`, `custom`). Built-in rules are tested in CI with
+        should-fire and should-stay-quiet logs.
+      link: /rules
+      highlight: 'a[href="/rules"]'
+    - title: Create an API token for log shippers
+      body: |
+        In **System Settings → API tokens** create a token with scope `ingest` for
+        anything that sends logs. It can only call `POST /api/v1/ingest/*`.
+      link: /settings
+      highlight: 'a[href="/settings"]'
+
+- id: send-logs
+  title: Send your first logs
+  summary: Syslog, HTTP, file upload, AWS CloudTrail and the Kubernetes audit webhook.
+  keywords: [ingest, logs, syslog, send, cloudtrail, kubernetes, k8s, webhook, upload, okta, entra, sysmon, auditd]
+  steps:
+    - title: Syslog (UDP/TCP)
+      body: |
+        Point rsyslog or a network device at the SiemLess host on port 514 (the
+        container listens on 5514; Docker / the Railway TCP proxy map 514 to it):
+
+        ```
+        *.* @your-siemless-host:514
+        ```
+    - title: HTTP API
+      body: |
+        ```
+        curl -X POST https://your-siemless/api/v1/ingest/raw \
+          -H "Authorization: Bearer $INGEST_TOKEN" -H 'content-type: application/json' \
+          -d '{"raw_log": "Jan 15 12:00:00 host sshd[1]: Failed password for root from 203.0.113.9 port 22 ssh2"}'
+        ```
+        The parser auto-detects syslog, CEF, JSON, CloudTrail, Okta, Entra ID,
+        Kubernetes audit, Windows/Sysmon and auditd.
+    - title: Upload a file
+      body: |
+        `POST /api/v1/ingest/file` takes a log file (one record per line) or a JSON
+        document such as a CloudTrail log file (`{"Records": [...]}`) or a
+        Kubernetes `EventList` — container documents are split into records.
+    - title: Kubernetes audit webhook
+      body: |
+        Point the kube-apiserver audit webhook at `POST /api/v1/ingest/k8s-audit`
+        with an `ingest`-scoped token. `deploy/kind/up.sh` sets this up end to end.
+    - title: Confirm events arrived
+      body: |
+        Open **Event Explorer** and filter by `log_type` (e.g. `cloudtrail`, `okta`, `ssh`).
+      link: /events
+      highlight: 'a[href="/events"]'
+
+- id: triage-alert
+  title: Triage an alert end to end
+  summary: From a new alert to a verdict, with evidence, in the alert drawer.
+  keywords: [triage, alert, investigate, verdict, false positive, true positive, respond, analyst]
+  steps:
+    - title: Open the alert
+      body: |
+        In the **Alert Queue**, click the alert to open its drawer — title, severity, rule, ATT&CK technique and contributing events.
+      link: /alerts
+      highlight: 'a[href="/alerts"]'
+    - title: Understand why it fired
+      body: |
+        Ask the copilot "explain this alert" while the drawer is open — it reads the
+        rule condition and the matched fields. Or open the rule from **Detection Rules**.
+    - title: Pivot on the entities
+      body: |
+        Hunt for the user and IP in **Hunt Search**, e.g.
+        `user:jane.doe@example.com earliest=-24h | stats count() by action, source_ip`.
+      link: /search
+    - title: Check related alerts and open a case
+      body: |
+        The drawer lists related alerts (same IPs or users, 24h). **Create case from related alerts** groups them and rebuilds the event timeline.
+    - title: Record the verdict
+      body: |
+        Set status to `investigating`, then `resolved` or `false_positive` with a note. Status changes feed time-to-triage and false-positive metrics.
+    - title: Optional — triage with AI
+      body: |
+        **Triage with AI** runs the AI agent on this alert. It writes a *draft*
+        verdict with evidence and may *propose* containment; nothing runs until a
+        human approves it on **Agent Activity**.
+      link: /agent
+
+- id: open-case
+  title: Open and work a case
+  summary: Group alerts, keep notes and reconstruct the timeline.
+  keywords: [case, incident, timeline, notes, artifacts, group alerts]
+  steps:
+    - title: From an alert
+      body: |
+        In the alert drawer use **Create case from related alerts** — it links every open alert that shares an IP or user within 24 hours.
+      link: /alerts
+    - title: Work the case
+      body: |
+        In **Case Management** add comments, artifacts (IPs, hashes, domains) and read the timeline built from the linked events.
+      link: /cases
+      highlight: 'a[href="/cases"]'
+
+- id: hunt
+  title: Hunt with the pipe query language
+  summary: KQL/SPL-style pipes over your events.
+  keywords: [hunt, search, query, pipe, kql, spl, stats, where, timechart, top]
+  steps:
+    - title: Start with a filter
+      body: |
+        The part before the first `|` is a filter: `field:value` with `AND`/`OR`/`NOT`,
+        plus `earliest=-24h`. Example: `log_type:okta action:failed earliest=-24h`.
+      link: /search
+      highlight: 'a[href="/search"]'
+    - title: Add stages
+      body: |
+        `| stats count() as fails, dc(user) as users by source_ip | where users >= 5 | sort -fails`
+        finds a password spray. Other stages: `eval`, `timechart span=1h`, `top`, `rare`,
+        `table`, `rename`, `dedup`, `head`, `tail`.
+    - title: Let the copilot write it
+      body: |
+        Describe what you want ("failed Okta logins by IP in the last day") and the copilot proposes a validated query with a **Run** button.
+
+- id: import-sigma
+  title: Import a Sigma rule
+  summary: Bring in community detections from SigmaHQ or your own.
+  keywords: [sigma, import, rule, community, sigmahq, detection, yaml]
+  steps:
+    - title: Open the importer
+      body: |
+        On **Detection Rules** click **Import Sigma**, paste one or more Sigma rules (multi-document YAML is fine) or pick `.yml` files.
+      link: /rules
+      highlight: 'a[href="/rules"]'
+    - title: Preview first
+      body: |
+        **Preview** runs a dry run and shows each converted rule, its condition and
+        any warnings. Rules for log sources SiemLess doesn't ingest import disabled;
+        unsupported features are rejected with the reason.
+    - title: Import and test
+      body: |
+        Import, then use **Run tests** on the rule or check **Detection Metrics** after real traffic.
+
+- id: tune-suppression
+  title: Tune a noisy rule with a suppression
+  summary: Drop known-good activity without editing the rule.
+  keywords: [suppress, suppression, allowlist, tune, noisy, false positive, exception, whitelist]
+  steps:
+    - title: Find the noisy rule
+      body: |
+        **Detection Metrics** flags rules with a high false-positive rate.
+      link: /detections/metrics
+      highlight: 'a[href="/detections/metrics"]'
+    - title: Add a suppression
+      body: |
+        On **Detection Rules**, open the rule's **Suppressions** and add one, e.g.
+        `source_ip equals 198.51.100.250` with reason "Nessus scanner" and an expiry.
+        Matching events no longer count towards the rule; the hit counter shows how
+        often it applied.
+      link: /rules
+
+- id: attack-coverage
+  title: Read ATT&CK coverage
+  summary: What you detect, what's a gap, and how to share it.
+  keywords: [attack, mitre, coverage, gaps, navigator, technique, tactic, matrix]
+  steps:
+    - title: Open the matrix
+      body: |
+        **ATT&CK Coverage** colours every Enterprise technique: covered, partial
+        (only sub-techniques), only disabled rules, or gap. Filter by platform
+        (cloud & identity, endpoint, network) and toggle **gaps only**.
+      link: /mitre
+      highlight: 'a[href="/mitre"]'
+    - title: Drill in
+      body: |
+        Click a technique to see the rules behind it and whether they're tested.
+    - title: Export
+      body: |
+        **Navigator layer** downloads a file for the MITRE ATT&CK Navigator.
+
+- id: approve-proposal
+  title: Approve or reject an AI agent proposal
+  summary: Human-in-the-loop containment.
+  keywords: [approve, reject, agent, ai, containment, proposal, block ip, disable user, approval]
+  steps:
+    - title: Open Agent Activity
+      body: |
+        Pending containment proposals are listed first, with the agent's justification, evidence and an expiry countdown.
+      link: /agent
+      highlight: 'a[href="/agent"]'
+    - title: Check the evidence
+      body: |
+        Each evidence item links to the event or alert it cites. Agents can only propose — they cannot approve their own proposals.
+    - title: Decide
+      body: |
+        Approve (adds the target to a watchlist and calls your containment webhook) or reject, with a note. Every agent request is in the audit log on the same page.
+
+- id: api-tokens
+  title: Create API tokens
+  summary: Tokens for log shippers, the AI agent and automation.
+  keywords: [token, api key, scope, agent token, ingest token, mcp, automation]
+  steps:
+    - title: Open System Settings
+      body: |
+        Create a token and pick a scope:
+        `full` (your rights), `agent` (AI triage agent: read, draft triage, propose
+        containment) or `ingest` (log shippers: `POST /ingest/*` only). The raw
+        token is shown once.
+      link: /settings
+      highlight: 'a[href="/settings"]'
+    - title: Use it
+      body: |
+        Send it as `Authorization: Bearer <token>`. The MCP server reads it from `SIEMLESS_TOKEN`.
+
+- id: demo-tour
+  title: Tour the live demo
+  summary: Watch an attack unfold in read-only demo mode.
+  keywords: [demo, replay, scenario, tour, try]
+  steps:
+    - title: Replay an attack
+      body: |
+        In demo mode, **Replay attack now** feeds a cloud account takeover (Okta spray → impossible travel → AWS console without MFA → access key → CloudTrail stopped) through the real pipeline.
+      link: /
+    - title: Follow it through
+      body: |
+        Watch alerts land in the **Alert Queue**, the case appear in **Case Management**, and the AI agent's draft and proposals on **Agent Activity**.
+      link: /alerts

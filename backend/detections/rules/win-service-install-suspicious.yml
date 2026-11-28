@@ -1,0 +1,23 @@
+id: win-service-install-suspicious
+name: Service Installed with a Shell or Script Command Line
+description: A new service (System 7045) whose ImagePath runs cmd, PowerShell, mshta, rundll32 or a binary from a user-writable path — how PsExec-style lateral movement and many implants persist.
+severity: high
+category: endpoint
+mitre:
+  tactic: Persistence
+  techniques: [T1543.003]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: windows_system}
+    - {field: parsed_fields.EventID, op: equals, value: 7045}
+    - field: parsed_fields.ImagePath
+      op: contains
+      value: [powershell, '%COMSPEC%', 'cmd.exe /c', 'cmd /c', mshta, rundll32, regsvr32, '\AppData\', '\Temp\', '\Users\Public\', ' -enc', '\\127.0.0.1\', 'ADMIN$']
+threshold: 1
+time_window: 3600
+alert:
+  title: Suspicious service installed on {group}
+  description: "A service with a shell/script command line was installed on {group}."
+tags: [windows, service, lateral-movement]

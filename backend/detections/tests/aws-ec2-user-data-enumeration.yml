@@ -1,0 +1,22 @@
+rule: aws-ec2-user-data-enumeration
+cases:
+  - name: real Stratus user-data reads across instances fire
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.discovery.ec2-download-user-data.json
+        record: {eventName: DescribeInstanceAttribute}
+        repeat: 6
+        patch: {requestParameters.instanceId: "i-0{i}"}
+  - name: reading another attribute across instances stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.discovery.ec2-download-user-data.json
+        record: {eventName: DescribeInstanceAttribute}
+        repeat: 6
+        patch: {requestParameters.instanceId: "i-0{i}", requestParameters.attribute: instanceType}
+  - name: reading one instance's user data repeatedly stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.discovery.ec2-download-user-data.json
+        record: {eventName: DescribeInstanceAttribute}
+        repeat: 6

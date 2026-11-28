@@ -1,0 +1,50 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:11:01Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "ModifyImageAttribute",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_b47d6b97-21d3-4b01-8937-6f0c23cb2d4b",
+   "requestParameters": {
+    "imageId": "ami-0aa1d83d0b0985c86",
+    "launchPermission": {
+     "add": {
+      "items": [
+       {
+        "userId": "012345678901"
+       }
+      ]
+     }
+    },
+    "attributeType": "launchPermission"
+   },
+   "responseElements": {
+    "requestId": "9a32473d-7495-4050-aa14-572331ab538d",
+    "_return": true
+   },
+   "requestID": "9a32473d-7495-4050-aa14-572331ab538d",
+   "eventID": "8fe3095f-909c-41f5-a769-00b9ec6e95df",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

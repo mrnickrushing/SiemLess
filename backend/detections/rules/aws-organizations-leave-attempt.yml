@@ -1,0 +1,21 @@
+id: aws-organizations-leave-attempt
+name: AWS Account Attempted to Leave the Organization
+description: LeaveOrganization was called, successful or not. Leaving removes the account from organization-wide guardrails (SCPs, organization trails).
+severity: high
+category: cloud
+mitre:
+  tactic: Defense Impairment
+  techniques: [T1666]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: organizations.amazonaws.com}
+    - {field: parsed_fields.eventName, op: equals, value: LeaveOrganization}
+threshold: 1
+time_window: 3600
+alert:
+  title: Attempt to leave the AWS Organization in {group}
+  description: "{user} called LeaveOrganization from {source_ip}."
+tags: [aws, organizations, defense-evasion]

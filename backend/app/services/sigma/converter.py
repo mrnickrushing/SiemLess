@@ -40,7 +40,7 @@ from app.services.detection.library import TECHNIQUE_RE
 from app.services.sigma.logsources import (
     LogSource,
     LOGSOURCES,
-    logsource_for_log_types,
+    logsource_for,
     match_logsource,
     path_to_sigma_field,
     sigma_field_to_path,
@@ -475,6 +475,7 @@ def _base_rule(doc: dict, enable: bool) -> ConvertedRule:
     if log_type_filter:
         filters.append({"field": "log_type", "op": "in" if len(log_type_filter) > 1 else "equals",
                         "value": log_type_filter if len(log_type_filter) > 1 else log_type_filter[0]})
+    filters.extend(dict(f) for f in ls.filters)  # e.g. Sysmon category / Windows channel
     filters.append(detection_tree)
     condition = _combine(filters, "AND")
     if not is_group(condition):
@@ -820,7 +821,13 @@ def rule_to_sigma(rule: Any) -> tuple[str, list[str]]:
     alert_desc = get("alert_description_template") or (alert or {}).get("description")
 
     log_types, detection_tree = _split_log_type(condition)
-    ls = logsource_for_log_types(log_types) if log_types else next(l for l in LOGSOURCES if l.key == "siemless")
+    if log_types:
+        ls, used = logsource_for(log_types, detection_tree["filters"])
+        # The log source's own filters (Sysmon category, channel...) are implied by the logsource block
+        detection_tree = {"operator": "AND",
+                          "filters": [f for i, f in enumerate(detection_tree["filters"]) if i not in used]}
+    else:
+        ls = next(l for l in LOGSOURCES if l.key == "siemless")
     if log_types and ls.key == "siemless":
         detection_tree = {"operator": "AND", "filters": [
             {"field": "log_type", "op": "in", "value": log_types}, *detection_tree["filters"]]}

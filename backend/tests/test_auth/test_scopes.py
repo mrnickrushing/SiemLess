@@ -10,6 +10,8 @@ UUID = "0b4c6a8e-1d2f-4a5b-8c9d-0e1f2a3b4c5d"
     ("GET", f"/api/v1/alerts/{UUID}", True),
     ("GET", f"/api/v1/agent/alerts/{UUID}/context", True),
     ("GET", "/api/v1/search", True),
+    ("GET", "/api/v1/search/query", True),
+    ("POST", "/api/v1/search/query", False),
     ("POST", "/api/v1/threat-intel/check", True),
     ("POST", "/api/v1/agent/triage", True),
     ("POST", "/api/v1/agent/actions", True),

@@ -1,0 +1,23 @@
+rule: aws-ssm-shell-command-on-instance
+cases:
+  - name: real Stratus SendCommand AWS-RunShellScript fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.credential-access.ec2-steal-instance-credentials.json
+        record: {eventName: SendCommand}
+  - name: failed SendCommand (instance not ready) still fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.discovery.ec2-enumerate-from-instance.json
+  - name: a package-install document stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.credential-access.ec2-steal-instance-credentials.json
+        record: {eventName: SendCommand}
+        patch: {requestParameters.documentName: AWS-ConfigureAWSPackage}
+  - name: an AWS service (State Manager) running the shell document stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.credential-access.ec2-steal-instance-credentials.json
+        record: {eventName: SendCommand}
+        patch: {userIdentity: {type: AWSService, invokedBy: ssm.amazonaws.com}}

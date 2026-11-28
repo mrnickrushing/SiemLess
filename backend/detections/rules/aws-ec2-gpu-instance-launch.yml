@@ -1,0 +1,28 @@
+id: aws-ec2-gpu-instance-launch
+name: AWS GPU / Accelerated EC2 Instances Launched
+description: >
+  RunInstances for GPU or ML-accelerator instance families (p, g, inf, trn,
+  dl), successful or not. A common first move after stealing cloud
+  credentials is to mine cryptocurrency on expensive accelerated instances.
+severity: high
+category: cloud
+mitre:
+  tactic: Impact
+  techniques: [T1578.002, T1496.001]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventName, op: equals, value: RunInstances}
+    - field: parsed_fields.requestParameters.instanceType
+      op: regex
+      value: '^(p[2-6]|g[3-6]|inf[12]|trn[12]|dl[12])[a-z]*\.'
+threshold: 1
+time_window: 3600
+alert:
+  title: GPU instances launched by {group}
+  description: "{group} launched (or tried to launch) accelerated instances from {source_ip}."
+tags: [aws, ec2, cryptomining]
+falsepositives:
+  - ML teams; suppress their roles or accounts

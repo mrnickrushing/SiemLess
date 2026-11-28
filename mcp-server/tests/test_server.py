@@ -23,6 +23,10 @@ def handler(request: httpx.Request) -> httpx.Response:
     if path == "/api/v1/search":
         return httpx.Response(200, json={"total": 1, "items": [{"id": "e1", "message": "x" * 2000,
                                                                  "parsed_fields": {"big": 1}}]})
+    if path == "/api/v1/search/query":
+        return httpx.Response(200, json={
+            "columns": ["source_ip", "users"], "rows": [{"source_ip": "192.0.2.99", "users": 9, "note": "y" * 900}],
+            "chart": {"type": "bar"}, "stats": {"compiled": "sql", "scanned": 12, "truncated": False}})
     if path == "/api/v1/agent/actions" and request.method == "POST":
         body = json.loads(request.content)
         return httpx.Response(201, json={"id": "a1", "status": "pending_approval", **body})
@@ -65,12 +69,14 @@ def test_requests_carry_agent_headers():
 
 def test_list_alerts_trims_fields():
     out = call("list_alerts", {})
-    assert "extra" not in out and out["title"] == "t"
+    assert out["trust"] == "untrusted"
+    alert = out["data"][0]
+    assert "extra" not in alert and alert["title"] == "t"
 
 
 def test_search_truncates_messages_and_drops_raw_fields():
     out = call("search_events", {"query": "user:bob"})
-    ev = out["events"][0]
+    ev = out["data"]["events"][0]
     assert len(ev["message"]) == 500 and "parsed_fields" not in ev
 
 
@@ -80,7 +86,7 @@ def test_propose_containment_is_marked_pending():
         "justification": "Brute force from a single external IP over 10 minutes.",
         "evidence": [{"type": "alert", "ref": ALERT}],
     })
-    assert out["status"] == "pending_approval" and "Nothing has been executed" in out["note"]
+    assert out["data"]["status"] == "pending_approval" and "Nothing has been executed" in out["note"]
 
 
 def test_guardrail_errors_are_explained_to_the_model():
@@ -93,3 +99,16 @@ def test_missing_token_is_a_clear_error(monkeypatch):
     monkeypatch.delenv("SIEMLESS_TOKEN", raising=False)
     with pytest.raises(Exception, match="agent-scoped token"):
         SiemLessClient(base_url="http://siem")
+
+
+def test_hunt_runs_pipe_query_and_trims_output():
+    q = "log_type:okta action:failed | stats dc(user) as users by source_ip | where users >= 5"
+    out = call("hunt", {"query": q, "max_rows": 50})
+    req = calls[-1]
+    assert req.url.path == "/api/v1/search/query" and req.method == "GET"
+    assert req.url.params["q"] == q and req.url.params["max_rows"] == "50"
+    assert req.headers["x-agent-tool"] == "hunt"
+    assert out["trust"] == "untrusted"  # hunt output is log-derived, so it is enveloped too
+    data = out["data"]
+    assert data["rows"][0]["users"] == 9 and len(data["rows"][0]["note"]) <= 500
+    assert "chart" not in data

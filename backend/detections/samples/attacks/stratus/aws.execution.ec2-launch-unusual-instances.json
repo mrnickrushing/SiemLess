@@ -1,0 +1,474 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:06:37Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_bc31c885-5ea0-4a6e-8bec-b6b10058bc44",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "d9bd7e94-5022-4b9b-ac68-bd4a1ebd9fd6",
+   "eventID": "f738d576-f2a5-4197-889f-2e14c893f82f",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:06:38Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_bc31c885-5ea0-4a6e-8bec-b6b10058bc44",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "72222379-4f87-4df6-bcc3-d3c609c9176e",
+   "eventID": "687233bb-a84e-4fe8-850d-9044b68c9603",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:06:41Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_bc31c885-5ea0-4a6e-8bec-b6b10058bc44",
+   "requestParameters": {
+    "roleArn": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk",
+    "roleSessionName": "aws-go-sdk-1688990797103471741",
+    "durationSeconds": 900
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "ASIA8892A9422EXAMPLE",
+     "sessionToken": "IQoJb3JpZ2luX2VjEC0aCXVzLWVhc3QtMSJHMEUCIF56g/Y0tWUN1cUCLgPYz+rgj0CTo3jgLNOYXCtP3LciAiEA0FnVE9/RcwhC74y64SsoFKaFT/rbJDvTrPINRHpqQL4qtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDL4LxjNWJYHVhut6XiqIAnmSP02FKzn1kaO1yNs6zJ7paOzP+DdWJXGpBCjk0S0eC0pNUYsQX2Wm2ZDWPGG7M7xqjxINrbohFGQEWFjeMW6g1pPfEIwgD1wJD+4Hba8W46wIutywPvggwOgsO/gDNo5/S/Dt5ScMFuomIUuMaAGpFpuQVcoL5MUscrx5TI+aPVyyyQcNOKlym617iGEzICbZ9cf4bptsCuvfJzXERlPQZRwCQ3cG3PbTaadTBE8Row9QcloUHiI0ylL5nCjm2hmHjOeLlQyN/NzlTmwypyKqz6tbb+SN1czqLxLxF0J0/HGQDAGc7wlwW86vkAgZhUOOQCGacsFS3RLL2ZCiNTa2J9MUSRWmazDR6K+lBjqdAYBvRRiQgULLfpPPmKQ/g6Z5sQq8Kw5ZZ/QXovToXFTiGFo6t1IHt73jdZqytFx3PqbTnCxfvnMFEQ65Glf3wHH4Vc4rWIlmmjeUk8TUXRTW38N1QYlv6GtFHYoyA0aT6HMF57GBIV5QOKnKKQXerVg1TvsU/J2hNClKDAMgs65dCEXWYnlqxOSSAWT6hDoj3L7GGRJJlwCXjztbduM=",
+     "expiration": "Jul 10, 2023, 12:21:41 PM"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "AROATFQR7NSC4RHD6IN2N:aws-go-sdk-1688990797103471741",
+     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-ec2lui-role-pcccexdthk/aws-go-sdk-1688990797103471741"
+    }
+   },
+   "requestID": "a43bd8dd-f7f3-499b-acd6-874ff2b27def",
+   "eventID": "530ce88b-5eb3-463b-b846-3ffeb5671560",
+   "readOnly": true,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::IAM::Role",
+     "ARN": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:06:41Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_bc31c885-5ea0-4a6e-8bec-b6b10058bc44",
+   "requestParameters": {
+    "roleArn": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk",
+    "roleSessionName": "aws-go-sdk-1688990797103471741",
+    "durationSeconds": 900
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "ASIA163F30326EXAMPLE",
+     "sessionToken": "IQoJb3JpZ2luX2VjEC0aCXVzLWVhc3QtMSJGMEQCIGnkBFaBpDc7R2D8h1D94/dqicFv5fvi/TId54tr5gRkAiAC5lSuCAMzoN0j0l/H55IiQ0bYHj3tTq0lIgWR4+e+7yq0Agil//////////8BEAEaDDIxODAwNzMwMTI1MyIMjseVBhvkqmkotVVNKogCVXXY3D1x/GZutx7ETYFqmsofoZzGMrvZM8+XuEjdedbxuhrCq2uN07WSE2rSjUorWorydCbBtkebRBP73xKazsNZB79tg5YiQs2mW2zFyoL83of+VDpKqndvQGQLrngEnQw2xDGnZyJMH93YFDcZvhIQ515Hov1EfDENCRgO+9An7fyOZ03W88vfYDe2Rkx+G16TbCJwPm8WmfiQIWCUVPJadqRP4UX3uGhhZoH/0CXmHZ239Qg1niK7zFovpjN8n0y9vaiGGWHYJ+38OFcnPxnkKqBFNOvCCcUgqSEYcJZmbgjy6npeWngPCqI+qFLDp4spYzWfsUm5O0P8KUCEW4QZ6syWXHbsMNHor6UGOp4B84Grz9s9T5d0+mKDRfWbtTpA3qBMK9QzNlIrqQnIfQGHerZgEwmsnMYBqPAIxeK4uOhYjCd00gjCAIzRB0ZEgKWiosySyKmPKFTs5BZmdmPWEbtYLvccDeQl8IkhLa7Pmv0U4t3fLfjWBtHfAqk4rvsGt5H3jdpR6alcv5fXr0ky/SezV65C7njzxsSWKrEGBmjyYqk5SfpGQNgpQ2A=",
+     "expiration": "Jul 10, 2023, 12:21:41 PM"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "AROATFQR7NSC4RHD6IN2N:aws-go-sdk-1688990797103471741",
+     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-ec2lui-role-pcccexdthk/aws-go-sdk-1688990797103471741"
+    }
+   },
+   "requestID": "1e4a409e-c467-49ad-8748-2e2bc1a34bb0",
+   "eventID": "dcce42ae-a4f1-45ca-8944-9f70843ca957",
+   "readOnly": true,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::IAM::Role",
+     "ARN": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "AROATFQR7NSC4RHD6IN2N:aws-go-sdk-1688990797103471741",
+    "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-ec2lui-role-pcccexdthk/aws-go-sdk-1688990797103471741",
+    "accountId": "123837392027",
+    "accessKeyId": "ASIA163F30326EXAMPLE",
+    "sessionContext": {
+     "sessionIssuer": {
+      "type": "Role",
+      "principalId": "AROATFQR7NSC4RHD6IN2N",
+      "arn": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-pcccexdthk",
+      "accountId": "123837392027",
+      "userName": "stratus-red-team-ec2lui-role-pcccexdthk"
+     },
+     "webIdFederationData": {},
+     "attributes": {
+      "creationDate": "2023-07-10T12:06:41Z",
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2023-07-10T12:06:42Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "RunInstances",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_bc31c885-5ea0-4a6e-8bec-b6b10058bc44",
+   "errorCode": "Client.VcpuLimitExceeded",
+   "errorMessage": "You have requested more vCPU capacity than your current vCPU limit of 0 allows for the instance bucket that the specified instance type belongs to. Please visit http://aws.amazon.com/contact-us/ec2-request to request an adjustment to this limit.",
+   "requestParameters": {
+    "instancesSet": {
+     "items": [
+      {
+       "imageId": "ami-029eb80bc237bec6f",
+       "minCount": 1,
+       "maxCount": 10
+      }
+     ]
+    },
+    "instanceType": "p2.xlarge",
+    "blockDeviceMapping": {},
+    "monitoring": {
+     "enabled": false
+    },
+    "subnetId": "subnet-096553f59d783f082",
+    "disableApiTermination": false,
+    "disableApiStop": false,
+    "clientToken": "c3a259b3-250e-46f5-bbe3-1e60bdb4a094"
+   },
+   "responseElements": null,
+   "requestID": "f5159877-113c-4ebb-b271-4a4968743933",
+   "eventID": "8e865acb-b1e1-41d1-bdf3-47462f79d24c",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:09:26Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_d0fe321d-edc3-44f6-a065-9de1b15b4174",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "1363cbb7-30fe-4656-9d4e-668c66ff0ed8",
+   "eventID": "6deb168c-5255-4ffb-a480-cddcad47f63b",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:09:27Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_d0fe321d-edc3-44f6-a065-9de1b15b4174",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "58fabbc5-2b7f-46f7-bbc5-e2571801903a",
+   "eventID": "851f80ef-dfca-4286-998c-dd8c10885ef4",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:09:30Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_d0fe321d-edc3-44f6-a065-9de1b15b4174",
+   "requestParameters": {
+    "roleArn": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa",
+    "roleSessionName": "aws-go-sdk-1688990966084647983",
+    "durationSeconds": 900
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "ASIA74A5F8964EXAMPLE",
+     "sessionToken": "IQoJb3JpZ2luX2VjEC0aCXVzLWVhc3QtMSJGMEQCIA1WvvO33hNpdeMvNTIFeHr+L0OTquG8zEldpYBYrqVRAiABjBomPH7B/rSTVqi+yn0t7pnDyZUXuU17W/76S0EwPiq0Agil//////////8BEAEaDDIxODAwNzMwMTI1MyIMpHn0Q1l17aE9caFRKogCz0YNS78dQ5ftCiFEhYes05IeydNs8AUsN5Xfi5xgXXbo+hrFPsI+qDhQg6J77aeJPBrDl7SK6xPuoqsD/oJMmldYx5vcYbObwfs4aHiWotdpP6oTfBryvde84ySzMV9BWwkdy5Qk/LgbNEsaQ3AmelsKV1HBDMb8rbix5hGx7wC6p5m1VwrAG8MVsvct++C2q3vnbZMbagOFsy1Zlkz22bMO1zDIglE7kZG30bPR2T5TRFGPF/CAlZoeRKVQ2Ta0/kJ7DoL3wJKNpe1SjQ3CYJ0mgakov/JmukBMBzaEg+6hLPOidev/XSVgVtIZHpGFETIvgrxKfY3G3OCZenpGNw7VsROdBOxlMPrpr6UGOp4B+uT3J1LoJt+iqvhOCDWbORXKVksEve+GuO/8WIF5aTAIRdhsOr3f45Ggbeu6MmrSXBzO2WfeUFWs+DB7sosOd76f1mLIDllsfvcMXlfuVuUnpRD2eu0xxHRIaPp57YI7ojVWkR08kGf1pPDOjT2k/oni/fMYAsienJUEykhz4rXvQKTDwClyeYF0XcMTrmiiuLEBrFS/G1GAShX8WTw=",
+     "expiration": "Jul 10, 2023, 12:24:30 PM"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "AROATFQR7NSCYGNOX4QAJ:aws-go-sdk-1688990966084647983",
+     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-ec2lui-role-wuzemnoeqa/aws-go-sdk-1688990966084647983"
+    }
+   },
+   "requestID": "694a1633-b0fb-4fe4-949c-d4f486f067be",
+   "eventID": "4e848b99-9590-4e6f-9e10-78439ffd51c2",
+   "readOnly": true,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::IAM::Role",
+     "ARN": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:09:30Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_d0fe321d-edc3-44f6-a065-9de1b15b4174",
+   "requestParameters": {
+    "roleArn": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa",
+    "roleSessionName": "aws-go-sdk-1688990966084647983",
+    "durationSeconds": 900
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "ASIAF7E0254A7EXAMPLE",
+     "sessionToken": "IQoJb3JpZ2luX2VjEC0aCXVzLWVhc3QtMSJHMEUCIQCK5mvWtw3le7VM/d21+fKcS2wWsRHhxIKuh6OKOQNRYQIgNT4zU/7086iHD1sLtf44m27illtuIkmbX7OvuvO6iWQqtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDOqsB8u1H7B+yrFGKiqIArUNsW4T7BHALWRm8191I832ofY/v1sr1PND2J4NENrBo7jaiDRNaInt3Da9yLrLCW+hhYilouSAuJWww0pSzqROtTiVjGB+UEGg8T1Rh1L97f0xEb2NqHwB2eOdeMPjtm3zap9G4AZt+fT8EV/Gh30yBWBoMNm4ZiRlXkNJnAS49hbUA4A7Mj08HTqCn4+UmNuC7ogOLkB1DO7FVMOjDeW4uo2MwtzGJfyxAcHBRXvPStGQbPot9/0aScgviEegKOLpuIV6GJWCRXW3USuFQ3g3zvra/wkzTu5x7wH1Qo86nnjdI+0qcbYgdIDkivkIDb9zWgXe9h1Z9f2NeHAIM8FsEuopYCTz8DD66a+lBjqdAcQF/cfx0wdnzqe6bXL2q88i1LuCn4vq++gNE1SDyaLNV6R4UFNTaHQZMhxcOdf4yIkYEBeEbauF3SqmQ1asvtpOduK3OfDWqCLop3CRgZJXUMGZd7bB1UBnBHqSGq5SmCMRL0DGXUWybcPea3SnpjxweEK8RhdNVvOAEM/4AwHCTreJ0DmUVlyTKCYniz9SLjJ5SKkzj8Ul56cjQh8=",
+     "expiration": "Jul 10, 2023, 12:24:30 PM"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "AROATFQR7NSCYGNOX4QAJ:aws-go-sdk-1688990966084647983",
+     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-ec2lui-role-wuzemnoeqa/aws-go-sdk-1688990966084647983"
+    }
+   },
+   "requestID": "a7038cd8-df7b-4154-8cbb-77805deccf04",
+   "eventID": "13da6c81-90fd-4e56-9ac3-269bd9a8ea96",
+   "readOnly": true,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::IAM::Role",
+     "ARN": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "AROATFQR7NSCYGNOX4QAJ:aws-go-sdk-1688990966084647983",
+    "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-ec2lui-role-wuzemnoeqa/aws-go-sdk-1688990966084647983",
+    "accountId": "123837392027",
+    "accessKeyId": "ASIAF7E0254A7EXAMPLE",
+    "sessionContext": {
+     "sessionIssuer": {
+      "type": "Role",
+      "principalId": "AROATFQR7NSCYGNOX4QAJ",
+      "arn": "arn:aws:iam::123837392027:role/stratus-red-team-ec2lui-role-wuzemnoeqa",
+      "accountId": "123837392027",
+      "userName": "stratus-red-team-ec2lui-role-wuzemnoeqa"
+     },
+     "webIdFederationData": {},
+     "attributes": {
+      "creationDate": "2023-07-10T12:09:30Z",
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2023-07-10T12:09:31Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "RunInstances",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_d0fe321d-edc3-44f6-a065-9de1b15b4174",
+   "errorCode": "Client.VcpuLimitExceeded",
+   "errorMessage": "You have requested more vCPU capacity than your current vCPU limit of 0 allows for the instance bucket that the specified instance type belongs to. Please visit http://aws.amazon.com/contact-us/ec2-request to request an adjustment to this limit.",
+   "requestParameters": {
+    "instancesSet": {
+     "items": [
+      {
+       "imageId": "ami-029eb80bc237bec6f",
+       "minCount": 1,
+       "maxCount": 10
+      }
+     ]
+    },
+    "instanceType": "p2.xlarge",
+    "blockDeviceMapping": {},
+    "monitoring": {
+     "enabled": false
+    },
+    "subnetId": "subnet-079fd43fc4ee35af7",
+    "disableApiTermination": false,
+    "disableApiStop": false,
+    "clientToken": "214b924f-1bdc-4c52-8a64-58a4a7306584"
+   },
+   "responseElements": null,
+   "requestID": "23ffd3bd-e1f0-4c46-81db-7f09e51d1103",
+   "eventID": "2f4876ba-b0fc-4a24-b406-bef4dcc9656f",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

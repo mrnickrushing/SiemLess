@@ -1,0 +1,21 @@
+rule: win-lsass-memory-access
+cases:
+  - name: rundll32 opening LSASS with PROCESS_ALL_ACCESS (comsvcs MiniDump, OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon10_lsass_access_rundll32.json}]
+  - name: Empire Mimikatz in PowerShell reading LSASS (0x1010, OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon10_lsass_access_powershell.json}]
+  - name: svchost querying LSASS (0x1000, OTRF) stays quiet
+    expect: no_alert
+    events: [{sample: windows/sysmon10_lsass_access_benign.json}]
+  - name: Defender scanning LSASS with full access stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon10_lsass_access_rundll32.json
+        patch: {SourceImage: 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.2008.9-0\MsMpEng.exe'}
+  - name: PowerShell opening a different process stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon10_lsass_access_powershell.json
+        patch: {TargetImage: 'C:\Windows\System32\notepad.exe'}

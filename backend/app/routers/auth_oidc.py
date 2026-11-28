@@ -21,7 +21,8 @@ from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import RedirectResponse
-from jose import jwt, JWTError
+import jwt
+from jwt import PyJWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -230,15 +231,25 @@ async def oidc_callback(
             async with httpx.AsyncClient(timeout=10.0) as client:
                 jwks_resp = await client.get(cfg.jwks_uri)
             jwks = jwks_resp.json()
+            # Pick the signing key by kid and verify signature, expiry and
+            # audience. The audience check stops an ID token minted for a
+            # different application at the same IdP from logging in here.
+            kid = jwt.get_unverified_header(id_token).get("kid")
+            keys = jwt.PyJWKSet.from_dict(jwks).keys
+            signing_key = next((k for k in keys if k.key_id == kid), None)
+            if signing_key is None and len(keys) == 1:
+                signing_key = keys[0]
+            if signing_key is None:
+                raise PyJWTError(f"no JWKS key matches kid {kid!r}")
             claims = jwt.decode(
                 id_token,
-                jwks,
+                signing_key.key,
                 algorithms=["RS256", "ES256"],
-                options={"verify_aud": False},
+                audience=cfg.client_id,
             )
             username = claims.get("preferred_username") or claims.get("sub")
             email = claims.get("email")
-        except JWTError as exc:
+        except (PyJWTError, ValueError, KeyError) as exc:
             logger.warning("ID token validation failed: %s", exc)
 
     # Fall back to userinfo endpoint

@@ -1,0 +1,15 @@
+rule: win-uac-bypass-shell-open-command
+cases:
+  - name: Empire fodhelper bypass sets ms-settings DelegateExecute (OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon13_fodhelper_ms_settings.json}]
+  - name: eventvwr mscfile hijack fires
+    expect: alert
+    events:
+      - sample: windows/sysmon13_fodhelper_ms_settings.json
+        patch: {TargetObject: 'HKU\S-1-5-21-1-1104_Classes\mscfile\shell\open\command\(Default)', Details: 'C:\Users\bob\AppData\Local\Temp\p.exe'}
+  - name: an installer registering a file association stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon13_fodhelper_ms_settings.json
+        patch: {TargetObject: 'HKLM\SOFTWARE\Classes\txtfile\shell\open\command\(Default)'}
