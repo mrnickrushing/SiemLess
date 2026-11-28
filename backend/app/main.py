@@ -30,10 +30,9 @@ logger = logging.getLogger(__name__)
 # Logging configuration
 # ---------------------------------------------------------------------------
 
-logging.basicConfig(
-    level=logging.DEBUG if settings.DEBUG else logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
+from app.logging_config import configure_logging
+
+configure_logging(debug=settings.DEBUG)
 
 
 # ---------------------------------------------------------------------------
@@ -173,6 +172,31 @@ app = FastAPI(
 # Middleware
 # ---------------------------------------------------------------------------
 
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    """Baseline browser hardening for the UI and API responses."""
+    response = await call_next(request)
+    h = response.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if not request.url.path.startswith(("/api/docs", "/api/redoc")):
+        # Swagger UI loads its assets from a CDN, so it keeps the default policy.
+        h.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; "
+            "object-src 'none'",
+        )
+    if not settings.DEBUG:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -283,7 +307,7 @@ if os.path.isdir(_STATIC_DIR):
 
     _INDEX_HTML = os.path.join(_STATIC_DIR, "index.html")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def spa_fallback(request: Request, full_path: str) -> FileResponse:
         """Serve index.html for all unmatched routes so the React router works."""
         return FileResponse(_INDEX_HTML)
