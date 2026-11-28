@@ -1,0 +1,91 @@
+id: okta-mfa-reset-response
+name: Okta MFA factor reset — hold the account until the user is verified
+description: >
+  Help-desk-driven MFA resets are the entry point of choice for social
+  engineering (Scattered Spider / 0ktapus): call the help desk, get MFA reset,
+  enrol your own device. This playbook pulls the target's factor list and
+  sign-in baseline, then — after approval — suspends the target and clears
+  their sessions until the user is verified on a known phone number. A
+  rejected approval (reset confirmed legitimate) closes the loop with a note.
+severity: high
+owner: identity-security
+attack: [T1556.006]
+trigger:
+  type: detection
+  rules: [okta-mfa-factor-deactivated]
+vars:
+  high_risk_group: ""   # optional Okta group id bound to a stricter sign-on policy
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      target: "{{ default(first(alert.event.parsed_fields.targets), alert.user) }}"
+      actor: "{{ alert.user }}"
+      self_reset: "{{ default(first(alert.event.parsed_fields.targets), alert.user) == alert.user }}"
+
+  - id: factors
+    name: Which factors are enrolled now
+    phase: detection_analysis
+    action: okta.user_factors
+    params: {user: "{{ vars.target }}"}
+    on_failure: continue
+
+  - id: history
+    phase: detection_analysis
+    action: user.signin_history
+    params: {user: "{{ vars.target }}", days: 14}
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "MFA reset for {{ vars.target }} by {{ vars.actor }}"
+      severity: high
+      tasks:
+        - "Call {{ vars.target }} on the number in the HR system (not one supplied in the ticket)"
+        - "Ask the help desk ({{ vars.actor }}) for the ticket and caller verification notes"
+        - "Check for a new factor enrolled after the reset"
+        - "Unsuspend only after verification; require re-enrolment in person or via manager"
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Suspend {{ vars.target }} in Okta until identity is verified?"
+      summary: >
+        {{ vars.actor }} reset/deactivated MFA for {{ vars.target }} ({{ alert.event.parsed_fields.eventType }}).
+        Current factors: {{ len(default(steps.factors.factors, [])) }}. Usual countries: {{ join(steps.history.countries) }}.
+      timeout_minutes: 45
+    on_reject: "goto:confirmed-legit"
+
+  - id: suspend
+    phase: containment
+    action: okta.suspend_user
+    params: {user: "{{ vars.target }}"}
+
+  - id: clear
+    phase: containment
+    action: okta.clear_sessions
+    params: {user: "{{ vars.target }}", revoke_oauth_tokens: true}
+
+  - id: high-risk-group
+    phase: containment
+    action: okta.add_to_group
+    if: "vars.high_risk_group"
+    params: {user: "{{ vars.target }}", group_id: "{{ vars.high_risk_group }}"}
+
+  - id: notify
+    phase: containment
+    action: notify.slack
+    params: {text: "Suspended `{{ vars.target }}` pending verification after MFA reset by `{{ vars.actor }}`."}
+    on_failure: continue
+
+  - id: done
+    action: stop
+    params: {reason: contained}
+
+  - id: confirmed-legit
+    phase: post_incident
+    action: alert.update_status
+    params: {status: resolved, note: "Reset confirmed legitimate by the approver; no containment."}

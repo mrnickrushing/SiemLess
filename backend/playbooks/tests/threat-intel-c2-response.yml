@@ -1,0 +1,33 @@
+playbook: threat-intel-c2-response
+cases:
+  - name: crown-jewel host → block destination, case, page, contain after approval
+    alert: {rule_uid: siemless-threat-intel-ip-match, severity: critical}
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: IN=eth0 SRC=10.0.0.8 DST=192.0.2.200 PROTO=TCP SPT=51515 DPT=443 ACCEPT"
+        set: {tags: [firewall, threat-match]}
+    mocks:
+      ti: {found: true, verdict: malicious, confidence: 90}
+      asset: {found: true, hostname: payroll-db-01, criticality: critical, owner: finance-it}
+    expect:
+      status: completed
+      approvals: [approve]
+      ran: [page, isolate, done]
+      not_ran: [escalate]
+      calls:
+        - {action: cloudflare.block_ip, params: {ip: 192.0.2.200}}
+        - {action: case.create}
+        - {action: oncall.page}
+        - {action: edr.isolate_host, params: {hostname: payroll-db-01, provider: crowdstrike}}
+
+  - name: approval times out → escalation page, host not contained
+    alert: {rule_uid: siemless-threat-intel-ip-match, severity: critical}
+    events:
+      - raw: "Jan 15 12:00:00 fw1 kernel: IN=eth0 SRC=10.0.0.8 DST=192.0.2.200 PROTO=TCP SPT=51515 DPT=443 ACCEPT"
+        set: {tags: [firewall, threat-match]}
+    approvals: {approve: timeout}
+    expect:
+      status: completed
+      skipped: [page]
+      ran: [escalate]
+      not_ran: [isolate]
+      no_calls: [edr.isolate_host]

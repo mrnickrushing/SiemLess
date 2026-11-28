@@ -1,0 +1,24 @@
+playbook: aws-root-account-usage-response
+cases:
+  - name: root API call → page (error severity), case with checklist, evidence
+    alert: {rule_uid: aws-root-account-usage, severity: high}
+    events:
+      - sample: aws/root_describe_instances.json
+    expect:
+      status: completed
+      ran: [ti, page, case, notify, evidence]
+      approvals: []
+      only_calls: [oncall.page, case.create, notify.slack, case.attach_evidence]
+      calls:
+        - {action: oncall.page, params: {severity: error}}
+
+  - name: known-bad source escalates the page to critical
+    alert: {rule_uid: aws-root-account-usage, severity: high}
+    events:
+      - sample: aws/root_describe_instances.json
+    mocks:
+      ti: {found: true, verdict: malicious}
+    expect:
+      status: completed
+      calls:
+        - {action: oncall.page, params: {severity: critical}}

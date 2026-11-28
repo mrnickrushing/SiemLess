@@ -1,0 +1,42 @@
+playbook: k8s-privileged-pod-response
+cases:
+  - name: capture → isolate → case → approval → delete + cordon the node it ran on
+    alert: {rule_uid: k8s-privileged-pod-created, severity: high}
+    events:
+      - sample: k8s/create_privileged_pod.json
+    mocks:
+      capture: {node: kind-worker2, images: [{name: shell, image: "alpine:3.20"}], manifest: {}, logs: ""}
+    expect:
+      status: completed
+      approvals: [approve]
+      calls:
+        - {action: k8s.capture_pod_evidence, params: {namespace: default, pod: debug-shell}}
+        - {action: k8s.isolate_pod, params: {namespace: default, pod: debug-shell}}
+        - {action: case.create}
+        - {action: case.attach_evidence}
+        - {action: k8s.delete_pod, params: {namespace: default, pod: debug-shell}}
+        - {action: k8s.cordon_node, params: {node: kind-worker2}}
+
+  - name: rejected → pod stays isolated, nothing deleted
+    alert: {rule_uid: k8s-privileged-pod-created, severity: high}
+    events:
+      - sample: k8s/create_privileged_pod.json
+    approvals: {approve: reject}
+    expect:
+      status: completed
+      ran: [isolate, notify]
+      not_ran: [delete, cordon]
+      no_calls: [k8s.delete_pod, k8s.cordon_node]
+
+  - name: evidence capture failing still isolates the pod; no node to cordon
+    alert: {rule_uid: k8s-privileged-pod-created, severity: high}
+    events:
+      - sample: k8s/create_privileged_pod.json
+    mocks:
+      capture: {raise: "get pod failed: HTTP 404"}
+    expect:
+      status: completed
+      failed: [capture]
+      attempts: {capture: 3}
+      ran: [isolate, delete]
+      skipped: [cordon]

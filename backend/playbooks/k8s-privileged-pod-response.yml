@@ -1,0 +1,81 @@
+id: k8s-privileged-pod-response
+name: Privileged pod created — capture, isolate, then remove it and fence the node
+description: >
+  A privileged / host-namespace pod is one step from the node. Order matters:
+  capture the pod manifest and logs first (evidence is gone once the pod is),
+  then cut its network with a deny-all NetworkPolicy (keeps it running for
+  forensics — low blast radius, automatic), open a case, and only after
+  approval delete the pod and cordon the node it ran on.
+severity: high
+owner: platform-security
+attack: [T1611, T1610]
+trigger:
+  type: detection
+  rules: [k8s-privileged-pod-created]
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      namespace: "{{ alert.event.parsed_fields.objectRef.namespace }}"
+      pod: "{{ alert.event.parsed_fields.objectRef.name }}"
+
+  - id: capture
+    name: Capture manifest + logs
+    phase: detection_analysis
+    action: k8s.capture_pod_evidence
+    params: {namespace: "{{ vars.namespace }}", pod: "{{ vars.pod }}", tail_lines: 1000}
+    retries: 2
+    on_failure: continue
+
+  - id: isolate
+    name: Deny all pod traffic
+    phase: containment
+    action: k8s.isolate_pod
+    params: {namespace: "{{ vars.namespace }}", pod: "{{ vars.pod }}"}
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Privileged pod {{ vars.namespace }}/{{ vars.pod }} by {{ alert.user }}"
+      severity: high
+      tasks:
+        - "Inspect the captured manifest: image digest, hostPath mounts, capabilities"
+        - "Check the node ({{ default(steps.capture.node, 'unknown') }}) for new processes / containers"
+        - "Confirm whether {{ alert.user }} needed privileged access; tighten Pod Security Admission to 'restricted'"
+
+  - id: evidence
+    phase: detection_analysis
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: "Pod {{ vars.pod }} manifest and images"
+      content: "{{ default(steps.capture.output, alert.event.parsed_fields.requestObject) }}"
+      artifacts: [{type: user, value: "{{ alert.user }}"}]
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Delete pod {{ vars.namespace }}/{{ vars.pod }}{{ ' and cordon node ' + steps.capture.node if steps.capture.node else '' }}?"
+      summary: "Evidence is captured and the pod is network-isolated. Deleting removes the foothold; cordoning stops new workloads landing on a node that may be compromised."
+      timeout_minutes: 60
+    on_reject: "goto:notify"
+
+  - id: delete
+    phase: eradication
+    action: k8s.delete_pod
+    params: {namespace: "{{ vars.namespace }}", pod: "{{ vars.pod }}"}
+
+  - id: cordon
+    phase: containment
+    action: k8s.cordon_node
+    if: "steps.capture.node"
+    params: {node: "{{ steps.capture.node }}"}
+
+  - id: notify
+    phase: recovery
+    action: notify.slack
+    params: {text: "Privileged pod `{{ vars.namespace }}/{{ vars.pod }}` handled: isolated={{ steps.isolate.step_status }}, deleted={{ default(steps.delete.step_status, 'no') }}"}
+    on_failure: continue

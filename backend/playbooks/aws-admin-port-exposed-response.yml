@@ -1,0 +1,64 @@
+id: aws-admin-port-exposed-response
+name: SSH/RDP opened to the internet — close the rule, keep the evidence
+description: >
+  A security-group rule exposing SSH (22) or RDP (3389) to 0.0.0.0/0 is an
+  open door; internet scanners find it within minutes. Closing exactly that
+  rule is low-blast-radius and reversible (the run records the rollback
+  command), so it runs without approval unless the group is tagged as an
+  approved bastion in vars.approved_groups.
+severity: high
+owner: cloud-security
+attack: [T1686.001]
+trigger:
+  type: detection
+  rules: [aws-security-group-admin-port-open-to-internet]
+vars:
+  approved_groups: []          # sg-ids of sanctioned bastions
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      group_id: "{{ alert.event.parsed_fields.requestParameters.groupId }}"
+      from_port: "{{ int(default(alert.event.parsed_fields.requestParameters.fromPort, 22)) }}"
+      to_port: "{{ int(default(alert.event.parsed_fields.requestParameters.toPort, 22)) }}"
+      protocol: "{{ default(alert.event.parsed_fields.requestParameters.ipProtocol, 'tcp') }}"
+      cidr: "{{ default(alert.event.parsed_fields.requestParameters.cidrIp, '0.0.0.0/0') }}"
+      region: "{{ alert.event.parsed_fields.awsRegion }}"
+
+  - id: sanctioned
+    phase: detection_analysis
+    action: alert.update_status
+    if: "vars.group_id in vars.approved_groups"
+    params: {status: resolved, note: "{{ vars.group_id }} is an approved bastion group."}
+
+  - id: done-sanctioned
+    action: stop
+    if: "vars.group_id in vars.approved_groups"
+    params: {reason: approved bastion}
+
+  - id: close
+    name: Revoke the exposed ingress rule
+    phase: containment
+    action: aws.revoke_security_group_ingress
+    params:
+      group_id: "{{ vars.group_id }}"
+      protocol: "{{ vars.protocol }}"
+      from_port: "{{ vars.from_port }}"
+      to_port: "{{ vars.to_port }}"
+      cidr: "{{ vars.cidr }}"
+      region: "{{ vars.region }}"
+
+  - id: notify
+    phase: recovery
+    action: notify.slack
+    params:
+      text: "Closed `{{ vars.protocol }}/{{ vars.from_port }}` from `{{ vars.cidr }}` on `{{ vars.group_id }}` (opened by `{{ alert.user }}`). Rollback: `{{ steps.close.rollback }}`"
+    on_failure: continue
+
+  - id: note
+    phase: post_incident
+    action: alert.update_status
+    params:
+      status: investigating
+      note: "Exposed admin port closed automatically. Ask {{ alert.user }} to request access through the bastion."

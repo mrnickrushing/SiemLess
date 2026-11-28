@@ -1,0 +1,62 @@
+playbook: ssh-brute-force-response
+cases:
+  - name: brute force without success → block for 24h, resolve
+    alert: {rule_uid: siemless-ssh-brute-force, severity: high}
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for root from 203.0.113.42 port 5432{i} ssh2"
+        repeat: 5
+        every: 20
+    expect:
+      status: completed
+      ran: [safety, block, logins, noise, done-noise]
+      approvals: []
+      only_calls: [firewall.block_ip, alert.update_status]
+      calls:
+        - {action: firewall.block_ip, params: {ip: 203.0.113.42, duration_minutes: 1440}}
+
+  - name: known-bad source is blocked for a week
+    alert: {rule_uid: siemless-ssh-brute-force, severity: high}
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for root from 203.0.113.42 port 5432{i} ssh2"
+        repeat: 5
+    mocks:
+      ti: {found: true, verdict: malicious}
+    expect:
+      calls:
+        - {action: firewall.block_ip, params: {duration_minutes: 10080}}
+
+  - name: attacker then logged in → case, page, EDR contains the host after approval
+    alert: {rule_uid: siemless-ssh-brute-force, severity: high}
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for root from 203.0.113.42 port 5432{i} ssh2"
+        repeat: 5
+    mocks:
+      logins: {count: 1, users: [deploy], hosts: [bastion]}
+    expect:
+      status: completed
+      approvals: [approve]
+      calls:
+        - {action: firewall.block_ip}
+        - {action: case.create, params: {severity: critical}}
+        - {action: oncall.page}
+        - {action: edr.isolate_host, params: {hostname: bastion, provider: crowdstrike}}
+
+  - name: allowlisted scanner is never blocked (real safety check)
+    alert: {rule_uid: siemless-ssh-brute-force, severity: high}
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for admin from 198.51.100.250 port 2222 ssh2"
+        repeat: 5
+    expect:
+      status: completed
+      skipped: [block]
+      no_calls: [firewall.block_ip]
+
+  - name: internal source is never blocked (real safety check)
+    alert: {rule_uid: siemless-ssh-brute-force, severity: high}
+    events:
+      - raw: "Jan 15 12:00:0{i} bastion sshd[4410]: Failed password for admin from 10.20.30.40 port 2222 ssh2"
+        repeat: 5
+    expect:
+      status: completed
+      skipped: [block]
+      no_calls: [firewall.block_ip]

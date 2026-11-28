@@ -1,0 +1,54 @@
+playbook: identity-impossible-travel-response
+cases:
+  - name: Okta New York → Amsterdam in 30 minutes → Okta sessions revoked after approval
+    alert: {rule_uid: identity-impossible-travel, severity: high}
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 1800
+        patch:
+          client.ipAddress: 192.0.2.66
+          client.geographicalContext: {city: Amsterdam, country: Netherlands, geolocation: {lat: 52.3676, lon: 4.9041}}
+    expect:
+      status: completed
+      ran: [ti, history, case, approve, revoke-okta]
+      skipped: [vpn, done-vpn, revoke-entra, confirm-compromised]
+      calls:
+        - {action: case.create}
+        - {action: okta.clear_sessions, params: {user: jane.doe@example.com, revoke_oauth_tokens: true}}
+      no_calls: [entra.revoke_sessions]
+
+  - name: Entra second sign-in from a known-bad IP → revoke + confirm compromised
+    alert: {rule_uid: identity-impossible-travel, severity: high}
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: entra/signin_graph.json
+        at: 3600
+        patch: {userPrincipalName: jane.doe@example.com}
+    mocks:
+      ti: {found: true, verdict: malicious}
+    expect:
+      status: completed
+      calls:
+        - {action: case.create}
+        - {action: entra.revoke_sessions, params: {user: jane.doe@example.com}}
+        - {action: entra.confirm_compromised, params: {user: jane.doe@example.com}}
+      no_calls: [okta.clear_sessions]
+
+  - name: second sign-in through corporate VPN → marked false positive, nothing revoked
+    alert: {rule_uid: identity-impossible-travel, severity: high}
+    events:
+      - sample: okta/session_start.json
+        at: 0
+      - sample: okta/session_start.json
+        at: 1800
+        patch:
+          client.ipAddress: 192.0.2.66
+          client.geographicalContext: {city: Amsterdam, country: Netherlands, geolocation: {lat: 52.3676, lon: 4.9041}}
+    vars: {vpn_egress: [192.0.2.64/26]}
+    expect:
+      status: completed
+      ran: [vpn, done-vpn]
+      only_calls: [alert.update_status]

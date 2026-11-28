@@ -1,0 +1,63 @@
+id: k8s-exec-into-pod-response
+name: Interactive exec into a pod — capture and tell the owner; escalate in sensitive namespaces
+description: >
+  kubectl exec is sometimes legitimate debugging, so the default response is
+  proportionate: capture the pod's state as evidence and tell the owning team.
+  In namespaces listed as sensitive (payments, prod…) it opens a case and pages,
+  because an interactive shell there needs a change ticket.
+severity: medium
+owner: platform-security
+attack: [T1609]
+trigger:
+  type: detection
+  rules: [k8s-exec-into-pod]
+vars:
+  sensitive_namespaces: [payments, prod, kube-system]
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      namespace: "{{ alert.event.parsed_fields.objectRef.namespace }}"
+      pod: "{{ alert.event.parsed_fields.objectRef.name }}"
+      sensitive: "{{ alert.event.parsed_fields.objectRef.namespace in vars.sensitive_namespaces }}"
+
+  - id: capture
+    phase: detection_analysis
+    action: k8s.capture_pod_evidence
+    params: {namespace: "{{ vars.namespace }}", pod: "{{ vars.pod }}", tail_lines: 300}
+    on_failure: continue
+
+  - id: notify-owner
+    phase: detection_analysis
+    action: notify.slack
+    params:
+      text: "`{{ alert.user }}` opened a shell in `{{ vars.namespace }}/{{ vars.pod }}` from `{{ alert.source_ip }}`. Expected? Reply in thread."
+    on_failure: continue
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    if: "vars.sensitive"
+    params:
+      title: "Shell in sensitive namespace {{ vars.namespace }}: {{ vars.pod }} by {{ alert.user }}"
+      severity: high
+      tasks:
+        - "Find the change ticket for {{ alert.user }}'s access"
+        - "Review the captured logs and the API audit trail for the exec session"
+        - "Restrict pods/exec in {{ vars.namespace }} to a break-glass role"
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    if: "vars.sensitive"
+    params: {summary: "Interactive shell in {{ vars.namespace }}/{{ vars.pod }} by {{ alert.user }}", severity: warning}
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    if: "vars.sensitive"
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: Pod state at exec time
+      content: "{{ steps.capture.output }}"

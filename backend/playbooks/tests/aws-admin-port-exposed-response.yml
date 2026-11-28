@@ -1,0 +1,24 @@
+playbook: aws-admin-port-exposed-response
+cases:
+  - name: real Stratus port-22 exposure → rule revoked without approval
+    alert: {rule_uid: aws-security-group-admin-port-open-to-internet, severity: high}
+    events:
+      - sample: attacks/stratus/aws.exfiltration.ec2-security-group-open-port-22-ingress.json
+    expect:
+      status: completed
+      approvals: []
+      calls:
+        - action: aws.revoke_security_group_ingress
+          params: {group_id: sg-04cfb7a4712d75b00, protocol: tcp, from_port: 22, to_port: 22, cidr: 0.0.0.0/0}
+        - {action: notify.slack}
+        - {action: alert.update_status}
+
+  - name: approved bastion group is left alone
+    alert: {rule_uid: aws-security-group-admin-port-open-to-internet, severity: high}
+    events:
+      - sample: attacks/stratus/aws.exfiltration.ec2-security-group-open-port-22-ingress.json
+    vars: {approved_groups: [sg-04cfb7a4712d75b00]}
+    expect:
+      status: completed
+      ran: [sanctioned, done-sanctioned]
+      no_calls: [aws.revoke_security_group_ingress]

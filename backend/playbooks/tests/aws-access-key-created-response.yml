@@ -1,0 +1,61 @@
+playbook: aws-access-key-created-response
+cases:
+  - name: real Stratus backdoor-user detonation → approval → key deactivated
+    alert: {rule_uid: aws-iam-access-key-created, severity: medium}
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-backdoor-user.json
+    expect:
+      status: completed
+      ran: [facts, notify, case, approve, deactivate, evidence]
+      skipped: [self-service, done-self, quarantine-actor]
+      approvals: [approve]
+      calls:
+        - {action: case.create}
+        - action: aws.deactivate_access_key
+          params: {user_name: stratus-red-team-backdoor-u-user, access_key_id: AKIATFQR7NSC3ZO6PKAZ}
+      no_calls: [aws.quarantine_principal]
+
+  - name: malicious creator IP → creator quarantined as well
+    alert: {rule_uid: aws-iam-access-key-created, severity: medium}
+    events:
+      - sample: aws/create_access_key.json
+    mocks:
+      ti: {found: true, verdict: malicious, confidence: 95}
+    expect:
+      status: completed
+      calls:
+        - {action: aws.deactivate_access_key, params: {user_name: backup-svc, access_key_id: AKIAI44QH8DHBEXAMPLE}}
+        - {action: aws.quarantine_principal, params: {principal_type: user, name: ops-admin}}
+
+  - name: key created for yourself → note only
+    alert: {rule_uid: aws-iam-access-key-created, severity: medium}
+    events:
+      - sample: aws/create_access_key.json
+        patch: {requestParameters: null}
+    expect:
+      status: completed
+      ran: [self-service, done-self]
+      approvals: []
+      only_calls: [alert.update_status]
+
+  - name: approver rejects → nothing deactivated
+    alert: {rule_uid: aws-iam-access-key-created, severity: medium}
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-backdoor-user.json
+    approvals: {approve: reject}
+    expect:
+      status: completed
+      not_ran: [deactivate]
+      no_calls: [aws.deactivate_access_key]
+
+  - name: transient AWS error is retried, then the run fails loudly
+    alert: {rule_uid: aws-iam-access-key-created, severity: medium}
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-backdoor-user.json
+    mocks:
+      deactivate: {raise: "update_access_key failed: Throttling"}
+    expect:
+      status: failed
+      failed: [deactivate]
+      attempts: {deactivate: 3}
+      not_ran: [evidence]

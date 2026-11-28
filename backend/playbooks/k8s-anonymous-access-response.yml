@@ -1,0 +1,66 @@
+id: k8s-anonymous-access-response
+name: Anonymous Kubernetes API access allowed — remove the binding that allows it
+description: >
+  The API server authorised system:anonymous. The audit event's authorization
+  reason names the exact RoleBinding / ClusterRoleBinding responsible, so the
+  fix is precise: after approval, that binding is saved to the run record and
+  deleted. The source IP goes on the watchlist so anything else it does is
+  tagged.
+severity: high
+owner: platform-security
+attack: [T1078.001]
+trigger:
+  type: detection
+  rules: [k8s-anonymous-request-allowed]
+steps:
+  - id: facts
+    phase: detection_analysis
+    action: set
+    params:
+      reason: "{{ alert.event.parsed_fields.annotations['authorization.k8s.io/reason'] }}"
+      # RBAC reason: allowed by ClusterRoleBinding "name" ... | allowed by RoleBinding "name/namespace" ...
+      binding: "{{ split(split(alert.event.parsed_fields.annotations['authorization.k8s.io/reason'], '\"')[1], '/')[0] }}"
+      cluster_scoped: "{{ 'ClusterRoleBinding' in alert.event.parsed_fields.annotations['authorization.k8s.io/reason'] }}"
+      namespace: "{{ alert.event.parsed_fields.objectRef.namespace }}"
+
+  - id: watch
+    phase: containment
+    action: watchlist.add
+    params: {type: ip, value: "{{ alert.source_ip }}", label: "Anonymous Kubernetes API access", tags: [k8s, anonymous]}
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Anonymous access allowed by {{ vars.binding }}"
+      severity: high
+      tasks:
+        - "List everything bound to system:anonymous / system:unauthenticated (kubectl get clusterrolebindings -o wide)"
+        - "Review what {{ alert.source_ip }} requested anonymously"
+        - "Set --anonymous-auth=false on the API server if nothing needs it"
+
+  - id: approve
+    phase: containment
+    action: approval
+    if: "vars.binding"
+    params:
+      title: "Delete {{ 'ClusterRoleBinding' if vars.cluster_scoped else 'RoleBinding' }} {{ vars.binding }}?"
+      summary: "Audit reason: {{ vars.reason }}. The binding object is saved in the run record so it can be re-applied."
+      timeout_minutes: 60
+
+  - id: revoke
+    phase: eradication
+    action: k8s.revoke_binding
+    if: "vars.binding"
+    params:
+      kind: "{{ 'ClusterRoleBinding' if vars.cluster_scoped else 'RoleBinding' }}"
+      name: "{{ vars.binding }}"
+      namespace: "{{ None if vars.cluster_scoped else vars.namespace }}"
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: Removed binding (for restore)
+      content: "{{ default(steps.revoke.saved_object, vars.reason) }}"
