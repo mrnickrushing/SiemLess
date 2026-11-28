@@ -21,8 +21,12 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-_RE_HEADER = re.compile(r"(?:node=(?P<node>\S+)\s+)?type=(?P<type>\w+)\s+msg=audit\((?P<ts>\d+(?:\.\d+)?):(?P<serial>\d+)\):\s*(?P<body>.*)$")
-_RE_KV = re.compile(r"""(\w+)=("([^"]*)"|'([^']*)'|(\S+))""")
+# Header parsing is done by hand (see _split_header) and key=value scanning
+# only starts at word boundaries: both run in linear time on hostile input
+# (CodeQL flagged the earlier single-regex forms as polynomial).
+_RE_MSG = re.compile(r"msg=audit\((\d{1,20}(?:\.\d{1,9})?):(\d{1,20})\):")
+_RE_KV = re.compile(r"""(?<!\w)(\w+)=("([^"]*)"|'([^']*)'|(\S+))""")
+MAX_RECORD_LEN = 65536
 _HEX = re.compile(r"^(?:[0-9A-F]{2})+$")
 # (record type, key pattern) whose unquoted values auditd hex-encodes
 _HEX_FIELDS = (("EXECVE", re.compile(r"a\d+$")), ("PROCTITLE", re.compile(r"proctitle$")),
@@ -57,6 +61,28 @@ def _decode(value: str, rtype: str, key: str, quoted: bool) -> str:
     return text.replace("\x00", " ").strip() if rtype in ("PROCTITLE", "EXECVE") else text
 
 
+def _split_header(text: str) -> Optional[tuple]:
+    """Split '[node=N ]type=T msg=audit(TS:SERIAL): body' without backtracking."""
+    node = None
+    if text.startswith("node="):
+        end = text.find(" ")
+        if end < 0:
+            return None
+        node, text = text[5:end], text[end:].lstrip()
+    if not text.startswith("type="):
+        return None
+    end = text.find(" ")
+    if end < 0:
+        return None
+    rtype, rest = text[5:end], text[end:].lstrip()
+    if not rtype or not (rtype.replace("_", "").isalnum()):
+        return None
+    m = _RE_MSG.match(rest)
+    if not m:
+        return None
+    return node, rtype, m.group(1), m.group(2), rest[m.end():].lstrip()
+
+
 def parse_record(line: str) -> Optional[dict]:
     """Parse one audit record line (syslog prefixes are tolerated)."""
     idx = line.find("type=")
@@ -65,11 +91,11 @@ def parse_record(line: str) -> Optional[dict]:
         idx = node_idx
     if idx < 0:
         return None
-    m = _RE_HEADER.match(line[idx:].strip())
-    if not m:
+    header = _split_header(line[idx:idx + MAX_RECORD_LEN].strip())
+    if header is None:
         return None
-    rtype = m.group("type")
-    body = m.group("body").split("\x1d", 1)  # enriched (ALL CAPS) part after GS
+    node, rtype, ts, serial, body_text = header
+    body = body_text.split("\x1d", 1)  # enriched (ALL CAPS) part after GS
     fields: dict[str, Any] = {}
     for part_index, part in enumerate(body):
         for km in _RE_KV.finditer(part):
@@ -79,8 +105,8 @@ def parse_record(line: str) -> Optional[dict]:
             if part_index == 1 and key.lower() == key:
                 key = key + "_enriched"
             fields[key] = _decode(value, rtype, key, quoted)
-    return {"type": rtype, "ts": float(m.group("ts")), "serial": m.group("serial"),
-            "node": m.group("node"), "fields": fields, "raw": line.strip()}
+    return {"type": rtype, "ts": float(ts), "serial": serial,
+            "node": node, "fields": fields, "raw": line.strip()}
 
 
 def _merge(records: list[dict]) -> dict:

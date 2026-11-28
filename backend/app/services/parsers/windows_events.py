@@ -20,7 +20,9 @@ the Sigma log-source category derived from the channel and event ID.
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
+
+
+import defusedxml.ElementTree as SafeET
 from typing import Any, Optional
 
 from app.services.parsers._util import parse_ts, valid_ip
@@ -148,7 +150,12 @@ def _from_winlogbeat(data: dict) -> dict:
 
 
 def _from_xml(text: str) -> dict:
-    root = ET.fromstring(text)  # Python's expat refuses entity-expansion bombs
+    # Untrusted input: defusedxml rejects DTDs, entity declarations and
+    # external references (billion-laughs / XXE). Event XML never needs them.
+    try:
+        root = SafeET.fromstring(text, forbid_dtd=True)
+    except Exception:  # malformed XML, DTD/entity tricks: not a parseable event
+        return {}
     system: dict = {}
     fields: dict = {}
     for child in root:

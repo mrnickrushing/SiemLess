@@ -20,3 +20,4 @@ azure-mgmt-monitor>=6.0.0
 azure-identity>=1.16.0
 google-cloud-logging>=3.10.0
 confluent-kafka>=2.4.0
+defusedxml>=0.7.1
