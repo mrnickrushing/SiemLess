@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
@@ -315,7 +315,21 @@ const AlertTimeline: React.FC = () => {
 
 const Alerts: React.FC = () => {
   const [filters, setFilters] = useState<AlertFilters>({ page: 1, page_size: 20 });
-  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
+  // ?alert=<id> deep links (desktop notifications, copilot, shared links) open that alert
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedAlertId, setSelectedAlertIdState] = useState<string | null>(searchParams.get('alert'));
+  const setSelectedAlertId = (id: string | null) => {
+    setSelectedAlertIdState(id);
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('alert', id);
+    else next.delete('alert');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    const fromUrl = searchParams.get('alert');
+    if (fromUrl !== selectedAlertId) setSelectedAlertIdState(fromUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['alerts', filters],
