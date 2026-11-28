@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from sqlalchemy import Float, String, and_, bindparam, case, cast, distinct, func, not_, or_, select
+from sqlalchemy import Float, String, and_, bindparam, case, cast, distinct, false, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 
 from app.models.event import SecurityEvent
@@ -95,7 +95,10 @@ def where_clause(e: Expr):
     """Compile a where-expression to SQL, or return None if it can't be exact."""
     if isinstance(e, Unary) and e.op == "not":
         inner = where_clause(e.operand)
-        return None if inner is None else not_(inner)
+        # SQL: NOT NULL is NULL (row dropped). The Python engine treats a
+        # comparison on a missing field as false, so `not` makes it true.
+        # COALESCE keeps both engines returning the same rows.
+        return None if inner is None else not_(func.coalesce(inner, false()))
     if isinstance(e, Binary) and e.op in ("and", "or"):
         left, right = where_clause(e.left), where_clause(e.right)
         if left is None or right is None:

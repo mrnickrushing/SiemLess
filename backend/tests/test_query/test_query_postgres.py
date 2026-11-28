@@ -72,6 +72,12 @@ QUERIES = [
     "| where isnull(destination_port) | stats count() by log_type | sort -count | head 2",
     "| stats values(parsed_fields.eventName) as apis, latest(source_ip) as last_ip by user",
     "| sort -timestamp | head 3 | table user, log_type",
+    # regression: a pushed-down head must still bound later Python stages
+    "| sort -timestamp | head 2 | stats count() as n",
+    "| head 4 | where log_type != 'nothing' | stats count() as n",
+    # regression: `not` over a missing field must match the Python engine
+    "| where not user = 'ops-admin' | stats count() by log_type",
+    "| where not destination_port >= 22 | stats count() by log_type",
 ]
 
 
@@ -114,3 +120,11 @@ async def test_bad_filter_is_a_query_error(db):
     session, _ = db
     with pytest.raises(QueryError, match="Unknown search field"):
         await execute(session, "nosuchfield:x | stats count()")
+
+
+async def test_head_bounds_following_aggregation(db):
+    from app.services.query.runner import execute
+
+    session, tag = db
+    res = await execute(session, f"log_source:{tag} | sort -timestamp | head 2 | stats count() as n")
+    assert res["rows"] == [{"n": 2}]

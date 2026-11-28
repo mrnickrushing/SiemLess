@@ -192,7 +192,9 @@ async def _execute(db: AsyncSession, parsed: ParsedQuery, start_time, end_time, 
             limit = min(limit, max_rows)
             compiled = "sql"
         else:
-            limit = ROW_CAP + 1
+            # A head that was pushed into SQL (p.limit) must still bound the
+            # fetch, or later stages (stats, where, dedup) see too many rows.
+            limit = ROW_CAP + 1 if p.limit is None else min(p.limit, ROW_CAP + 1)
             compiled = "hybrid"
         q = sql.build_events_query(p, conditions, select_fields, limit)
         rows_raw = (await db.execute(q)).mappings().all()

@@ -96,6 +96,8 @@ jobs:
             backend/requirements.txt
             backend/requirements-dev.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Create the test database schema
+        run: DATABASE_URL="$SIEMLESS_TEST_DATABASE_URL" DEBUG=true ADMIN_PASSWORD=ci SECRET_KEY=ci-only-secret python -m alembic upgrade head
       - run: python -m pytest -q --junitxml=reports/pytest.xml
       - uses: actions/upload-artifact@v4
         if: always()

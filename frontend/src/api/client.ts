@@ -10,7 +10,9 @@ const client = axios.create({
 // Read-only demo sessions: the server refuses every change (403). Fail fast in
 // the browser with a clear message instead of a confusing error toast.
 let readOnly = false;
-const READONLY_ALLOWED_WRITES = [/^\/?auth\/logout$/, /^\/?demo\/replay$/, /^\/?rules\/[^/]+\/run-tests$/];
+const READONLY_ALLOWED_WRITES = [
+  /^\/?auth\/logout$/, /^\/?demo\/replay$/, /^\/?rules\/[^/]+\/run-tests$/, /^\/?search\/query$/,
+];
 
 export function setReadOnlySession(value: boolean): void {
   readOnly = value;
