@@ -26,14 +26,9 @@ async def _k8s(ctx: ActionContext, p: ActionParams):
     cfg = await ctx.integration("kubernetes", p.integration)
     if not cfg.get("api_server") or not cfg.get("token"):
         raise ActionError("kubernetes integration needs 'api_server' and 'token'")
-    context = None
-    if cfg.get("ca_cert"):
-        context = ssl.create_default_context(cadata=cfg["ca_cert"])
-    elif cfg.get("insecure_skip_tls_verify"):
-        # Explicit opt-in for lab clusters (kind/minikube) whose self-signed CA is not configured.
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
+    # TLS is always verified. Lab clusters (kind/minikube) use a self-signed CA: paste it as ``ca_cert``
+    # (``kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d``).
+    context = ssl.create_default_context(cadata=cfg["ca_cert"]) if cfg.get("ca_cert") else None
     return ctx.http(cfg["api_server"].rstrip("/"), ssl_context=context, headers={
         "Authorization": f"Bearer {cfg['token']}", "Accept": "application/json"})
 

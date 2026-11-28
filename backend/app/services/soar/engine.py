@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 def _log_safe(value: Any, limit: int = 200) -> str:
     """Neutralise CR/LF and control characters so alert/user data can't forge log lines."""
-    text = "".join(ch if ch.isprintable() else repr(ch)[1:-1] for ch in str(value))
-    return text[:limit]
+    text = str(value)[:limit].replace("\r", "\\r").replace("\n", "\\n")
+    return "".join(ch if ch.isprintable() else f"\\x{ord(ch):02x}" for ch in text)
 
 SEV_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 MAX_CONTEXT_EVENTS = 10

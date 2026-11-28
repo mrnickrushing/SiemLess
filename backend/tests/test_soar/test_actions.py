@@ -15,7 +15,7 @@ from app.services.soar.actions import ActionContext, ActionError, get_action, va
 INTEGRATIONS = {
     "okta": {"domain": "acme.okta.com", "api_token": "okta-token"},
     "entra_id": {"tenant_id": "tid", "client_id": "cid", "client_secret": "csecret"},
-    "kubernetes": {"api_server": "https://k8s.example:6443", "token": "sa-token", "insecure_skip_tls_verify": True},
+    "kubernetes": {"api_server": "https://k8s.example:6443", "token": "sa-token"},
     "cloudflare": {"api_token": "cf-token", "account_id": "acct1"},
     "pagerduty": {"routing_key": "rk-123"},
     "slack": {"webhook_url": "https://hooks.slack.example/T/B/X"},
