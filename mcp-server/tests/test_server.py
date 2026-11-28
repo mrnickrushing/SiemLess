@@ -65,12 +65,14 @@ def test_requests_carry_agent_headers():
 
 def test_list_alerts_trims_fields():
     out = call("list_alerts", {})
-    assert "extra" not in out and out["title"] == "t"
+    assert out["trust"] == "untrusted"
+    alert = out["data"][0]
+    assert "extra" not in alert and alert["title"] == "t"
 
 
 def test_search_truncates_messages_and_drops_raw_fields():
     out = call("search_events", {"query": "user:bob"})
-    ev = out["events"][0]
+    ev = out["data"]["events"][0]
     assert len(ev["message"]) == 500 and "parsed_fields" not in ev
 
 
@@ -80,7 +82,7 @@ def test_propose_containment_is_marked_pending():
         "justification": "Brute force from a single external IP over 10 minutes.",
         "evidence": [{"type": "alert", "ref": ALERT}],
     })
-    assert out["status"] == "pending_approval" and "Nothing has been executed" in out["note"]
+    assert out["data"]["status"] == "pending_approval" and "Nothing has been executed" in out["note"]
 
 
 def test_guardrail_errors_are_explained_to_the_model():
