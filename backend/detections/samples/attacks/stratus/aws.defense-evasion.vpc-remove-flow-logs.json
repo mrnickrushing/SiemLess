@@ -1,0 +1,48 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:02:26Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "DeleteFlowLogs",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_20f9795b-aa02-4c8e-bad6-bd338ec09f59",
+   "requestParameters": {
+    "DeleteFlowLogsRequest": {
+     "FlowLogId": {
+      "tag": 1,
+      "content": "fl-064ed3a785e4a37ef"
+     }
+    }
+   },
+   "responseElements": {
+    "DeleteFlowLogsResponse": {
+     "xmlns": "http://ec2.amazonaws.com/doc/2016-11-15/",
+     "requestId": "bd26b4b4-133e-4610-8be1-9c5d645bb2ee",
+     "unsuccessful": ""
+    }
+   },
+   "requestID": "bd26b4b4-133e-4610-8be1-9c5d645bb2ee",
+   "eventID": "de58d903-38d7-4f30-a84b-b79d858e8376",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

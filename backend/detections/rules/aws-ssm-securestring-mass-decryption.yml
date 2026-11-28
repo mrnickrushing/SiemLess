@@ -1,0 +1,26 @@
+id: aws-ssm-securestring-mass-decryption
+name: AWS SSM SecureString Parameters Mass Decryption
+description: >
+  Five or more GetParameters calls with decryption, each for a different
+  batch of parameters, by one principal within ten minutes.
+severity: high
+category: cloud
+mitre:
+  tactic: Credential Access
+  techniques: [T1555.006]
+condition:
+  operator: AND
+  group_by: user
+  distinct: parsed_fields.requestParameters.names
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: ssm.amazonaws.com}
+    - {field: parsed_fields.eventName, op: equals, value: GetParameters}
+    - {field: parsed_fields.requestParameters.withDecryption, op: equals, value: true}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+threshold: 5
+time_window: 600
+alert:
+  title: SSM SecureString parameters decrypted in bulk by {group}
+  description: "{group} decrypted {count} batches of SSM parameters in {window} seconds."
+tags: [aws, ssm, credential-access]

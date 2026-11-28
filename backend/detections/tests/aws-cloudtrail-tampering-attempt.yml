@@ -1,0 +1,29 @@
+rule: aws-cloudtrail-tampering-attempt
+cases:
+  - name: real Stratus StopLogging attempt rejected with TrailNotFoundException fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+  - name: real Stratus DeleteTrail attempt fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-delete.json
+  - name: StopLogging denied by IAM fires
+    expect: alert
+    events:
+      - sample: aws/stop_logging.json
+        patch: {errorCode: AccessDenied}
+  - name: a successful StopLogging is not a failed attempt (the other rule covers it)
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+        patch: {errorCode: null, errorMessage: null}
+  - name: a failed read-only DescribeTrails stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+        patch: {eventName: DescribeTrails}
+  - name: Stratus clean-up StartLogging (also failed) stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/revert-cloudtrail-start-logging.json

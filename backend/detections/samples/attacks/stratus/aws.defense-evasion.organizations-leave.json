@@ -1,0 +1,253 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:01:55Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7d2a6913-ded3-49c6-a31c-0cdeebcc259c",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "006b0e4b-ead8-4249-bc18-3b2b7696daa4",
+   "eventID": "33199f42-3ffc-4217-9ebf-d92d16ef5557",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:01:56Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7d2a6913-ded3-49c6-a31c-0cdeebcc259c",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "7a8aa4c1-d365-4762-84c3-14b7eb354af4",
+   "eventID": "073c57c4-c3bb-4d4c-908e-29fa31eefc0d",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:01:59Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7d2a6913-ded3-49c6-a31c-0cdeebcc259c",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:iam::123837392027:user/bert-jan is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "8d733f8f-bb44-4e71-9f77-b4be4659b40e",
+   "eventID": "c1432796-7033-4913-ad4d-3052644bcfba",
+   "readOnly": true,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:02:04Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7d2a6913-ded3-49c6-a31c-0cdeebcc259c",
+   "requestParameters": {
+    "roleArn": "arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role",
+    "roleSessionName": "aws-go-sdk-1688990515440126480",
+    "durationSeconds": 900
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "ASIATFQR7NSC2AF7XJOS",
+     "sessionToken": "IQoJb3JpZ2luX2VjECwaCXVzLWVhc3QtMSJHMEUCIHnrRyin0Qc+XFR/NLmDb8+SS87NjaO/cjWDiGjJKtbxAiEApBJf2HH+RENKoHqfOHQG+1D6jc9k2zWbWwCUe7bIWQcqtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDPDZmeoeuPPQOqcj6CqIAtzKvS9cJyMfgXmhTtvvR+O961uDzwZrt+GrIMwq4TYrO1EbGStgoTUjQMr9zWx9+J+t1sbC8cJRH3tt4135+HDyYuzyVd69pH8UNHjP8Yek4oLzZSr/Rz0lBngw6ntQoGps6qrAu3/1A+kfkbY688p2WpemBkPQNxEWZGN9iIpAeFPlai3uoldvz3keObO3+yUQcfN9Zip9L/48okpiWM01K/2CRVGrLNzU7yjjuVTtep2mR6SlLUX91mHN7WMJ82Vbt6R8trasT9k1tIx66XzBu9ncYR21HXaTnavnnDdsN4HfTglqDQTQ/J4jBHp24o0xZS/qiwdltiPcTv5W8pwixvOWVzBD4TC85q+lBjqdAVEvyOM5kOl7MqrrePo6biEZtRE8EIvcbw8HBqF2ZgfboXDA1t8qpOXX+R9217122eAYXWQwbFYoQeXcfvIYO7QgtDoHh/rST1sM+5TnXvYGTW1MRBZ+VRtTyCxPCQOMPY1pV1ezXenYFKiT972HHud0QnzMp0Ys7x4VBYfeR6hCm5JJXohkxS3cDFXMuPE9Nh3Mu8dSfdYtkZdj8jw=",
+     "expiration": "Jul 10, 2023, 12:17:04 PM"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "AROATFQR7NSCRI4ZA26CX:aws-go-sdk-1688990515440126480",
+     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-leave-org-role/aws-go-sdk-1688990515440126480"
+    }
+   },
+   "requestID": "47138600-14f6-4342-a0d4-3dba6f35564e",
+   "eventID": "7c53cae3-f037-4394-8ad9-086f099efa7d",
+   "readOnly": true,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::IAM::Role",
+     "ARN": "arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:02:04Z",
+   "eventSource": "sts.amazonaws.com",
+   "eventName": "AssumeRole",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7d2a6913-ded3-49c6-a31c-0cdeebcc259c",
+   "requestParameters": {
+    "roleArn": "arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role",
+    "roleSessionName": "aws-go-sdk-1688990515440126480",
+    "durationSeconds": 900
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "ASIATFQR7NSCVW2R4OHT",
+     "sessionToken": "IQoJb3JpZ2luX2VjECwaCXVzLWVhc3QtMSJHMEUCIGkcihPXJOmN6gPN7IHiX9Je37BWcUL47ZlatVAT7mebAiEA0vQsiIYD+FlrtJYAJmZ5gZlYIvDNsby5toR5zQKWDT8qtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDCLiqhyNt4yaJx5uSSqIAs32jNZ50VwEd3aU8UgIqNu7sM7p1hTcczSqc9ljOPBG6Lt+amGzbOi8iVYDqjeOigRVA9Bg/TTygUnPwn0FdQISnNpGmlNDekIUpuDVmVpgBF1Wn6SkHGxn2tmqfAUkWrqXn9rwAv80SqecBTOcVH79BsW0/RHgRL1bfcFfy4fUQuicx1apHDQr7Bm5WYNAAbAKLXrW2Vgr4wcXBQdS+Xw23lk5hjQBH0i4dng1VWLii9qeGCl7Tc4Th5tSYA9lXqfvB8NZ3IGTKq6IUUL7MtoYyG+i5gnjq7E0hLyqDWIt1SEcuQZn1DfiBHFQPSf2bXyZfE4PA08+nkoskkCTQ4Ejv+Xm+FYO2DC85q+lBjqdAQk6XGyxBnLvQjPcmzPCwqpqiYSx8x58lZHYqZ7e+VQcCuS+nQnTXwHQQOR28jS+tDewgdbRH/tT8efySKPFYzI+Fmn7mULpYnC+yLO0ONj1ezWYCj30aPDohyESNomQbgnlCcP3jYXKDMXSC5mUnBYoyYxQMDQmGExQmER5QkBt+8BUyqxy5pxAlwWEqWvK/YiCkinXCNUSLyW7uj4=",
+     "expiration": "Jul 10, 2023, 12:17:04 PM"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "AROATFQR7NSCRI4ZA26CX:aws-go-sdk-1688990515440126480",
+     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-leave-org-role/aws-go-sdk-1688990515440126480"
+    }
+   },
+   "requestID": "06c7ab73-f733-42d8-978b-ae6f453286bb",
+   "eventID": "c24de5b7-4166-4f8d-870f-038ca2e8ca87",
+   "readOnly": true,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::IAM::Role",
+     "ARN": "arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "sts.us-east-1.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "AROATFQR7NSCRI4ZA26CX:aws-go-sdk-1688990515440126480",
+    "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-leave-org-role/aws-go-sdk-1688990515440126480",
+    "accountId": "123837392027",
+    "accessKeyId": "ASIATFQR7NSCVW2R4OHT",
+    "sessionContext": {
+     "sessionIssuer": {
+      "type": "Role",
+      "principalId": "AROATFQR7NSCRI4ZA26CX",
+      "arn": "arn:aws:iam::123837392027:role/stratus-red-team-leave-org-role",
+      "accountId": "123837392027",
+      "userName": "stratus-red-team-leave-org-role"
+     },
+     "webIdFederationData": {},
+     "attributes": {
+      "creationDate": "2023-07-10T12:02:04Z",
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2023-07-10T12:02:05Z",
+   "eventSource": "organizations.amazonaws.com",
+   "eventName": "LeaveOrganization",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7d2a6913-ded3-49c6-a31c-0cdeebcc259c",
+   "errorCode": "AccessDenied",
+   "errorMessage": "User: arn:aws:sts::123837392027:assumed-role/stratus-red-team-leave-org-role/aws-go-sdk-1688990515440126480 is not authorized to perform: organizations:LeaveOrganization on resource: * because no identity-based policy allows the organizations:LeaveOrganization action",
+   "requestParameters": null,
+   "responseElements": null,
+   "requestID": "0c762aa3-c5df-4a3b-8a14-5a3b3791ecbd",
+   "eventID": "be7f89b5-d456-4423-b3e6-0fb0b19bad7c",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "organizations.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

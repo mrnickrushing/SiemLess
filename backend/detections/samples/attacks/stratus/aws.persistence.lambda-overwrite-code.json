@@ -1,0 +1,85 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:26:56Z",
+   "eventSource": "lambda.amazonaws.com",
+   "eventName": "UpdateFunctionCode20150331v2",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_7e61c71f-e649-4c72-a4e3-0a63b2bc9150",
+   "requestParameters": {
+    "fullyQualifiedArn": {
+     "arnPrefix": {
+      "partition": "aws",
+      "region": "us-east-1",
+      "account": "123837392027"
+     },
+     "relativeId": {
+      "functionName": "stratus-red-team-olc-func-xhfgzaowxc"
+     },
+     "functionQualifier": {}
+    },
+    "functionName": "arn:aws:lambda:us-east-1:123837392027:function:stratus-red-team-olc-func-xhfgzaowxc",
+    "publish": true,
+    "dryRun": false
+   },
+   "responseElements": {
+    "functionName": "stratus-red-team-olc-func-xhfgzaowxc",
+    "functionArn": "arn:aws:lambda:us-east-1:123837392027:function:stratus-red-team-olc-func-xhfgzaowxc:1",
+    "runtime": "python3.9",
+    "role": "arn:aws:iam::123837392027:role/stratus-red-team-olc-lambda-xhfgzaowxc",
+    "handler": "lambda.lambda_handler",
+    "codeSize": 211,
+    "description": "",
+    "timeout": 3,
+    "memorySize": 128,
+    "lastModified": "2023-07-10T12:26:56.000+0000",
+    "codeSha256": "Pt1c8vVaBygmNtAeSyjlpdy7r8nHRqJAAL++HEGlQkc=",
+    "version": "1",
+    "environment": {},
+    "tracingConfig": {
+     "mode": "PassThrough"
+    },
+    "revisionId": "6ae2f372-f02c-43dd-8782-376bb6c86855",
+    "state": "Pending",
+    "stateReason": "The function is being created.",
+    "stateReasonCode": "Creating",
+    "packageType": "Zip",
+    "architectures": [
+     "x86_64"
+    ],
+    "ephemeralStorage": {
+     "size": 512
+    },
+    "snapStart": {
+     "applyOn": "None",
+     "optimizationStatus": "Off"
+    },
+    "runtimeVersionConfig": {
+     "runtimeVersionArn": "arn:aws:lambda:us-east-1::runtime:bf3c2cf12ad277455c3732549ac6b43321b08f1eb445e825bd941721e0415621"
+    }
+   },
+   "requestID": "4d25b765-171a-4886-b79f-8d745b8a888c",
+   "eventID": "0ea8187c-26a8-425d-8daf-48479996e44d",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "lambda.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

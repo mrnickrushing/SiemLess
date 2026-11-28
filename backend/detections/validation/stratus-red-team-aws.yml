@@ -1,0 +1,245 @@
+# Real CloudTrail records from detonating Stratus Red Team against an AWS account.
+# Each attack lists the SiemLess rules that MUST fire on it; CI fails if one doesn't.
+# Attacks with no expected rule carry a `gap:` explaining why (documented, not hidden).
+dataset:
+  name: Invictus IR aws_dataset
+  url: https://github.com/invictus-ir/aws_dataset
+  license: MIT
+  copyright: Copyright (c) 2023 Invictus Incident Response
+  tool: Stratus Red Team (https://stratus-red-team.cloud), detonated 2023-07-10
+  extraction: backend/scripts/extract_stratus_dataset.py
+  notes: >
+    The dataset does not label which detonation is which technique; the mapping
+    was inferred from each detonation's API calls (entries marked inferred: true
+    are the ones where two Stratus techniques make similar calls). Several
+    detonations failed at the AWS side (TrailNotFound, VcpuLimitExceeded,
+    AccessDenied) — that is what an attacker's attempt looks like too, so the
+    expectations below are written against the failed attempts.
+
+attacks:
+  # --- Credential access -----------------------------------------------------
+  - id: aws.credential-access.ec2-get-password-data
+    technique: T1552
+    name: Retrieve EC2 Windows password data for many instances
+    records: attacks/stratus/aws.credential-access.ec2-get-password-data.json
+    expect: [aws-ec2-password-data-harvesting]
+
+  - id: aws.credential-access.ec2-steal-instance-credentials
+    technique: T1552.005
+    name: Run a shell command on an instance via SSM to steal its role credentials
+    inferred: true
+    records: attacks/stratus/aws.credential-access.ec2-steal-instance-credentials.json
+    expect: [aws-ssm-shell-command-on-instance]
+
+  - id: aws.credential-access.secretsmanager-retrieve-secrets
+    technique: T1555.006
+    name: Retrieve many Secrets Manager secrets
+    records: attacks/stratus/aws.credential-access.secretsmanager-retrieve-secrets.json
+    expect: [aws-secrets-manager-mass-retrieval]
+
+  - id: aws.credential-access.ssm-retrieve-securestring-parameters
+    technique: T1555.006
+    name: Retrieve and decrypt many SSM SecureString parameters
+    records: attacks/stratus/aws.credential-access.ssm-retrieve-securestring-parameters.json
+    expect: [aws-ssm-securestring-mass-decryption]
+
+  # --- Defense evasion (ATT&CK v20: Defense Impairment) -----------------------
+  - id: aws.defense-evasion.cloudtrail-delete
+    technique: T1685.002
+    name: Delete a CloudTrail trail (attempt failed with TrailNotFoundException)
+    records: attacks/stratus/aws.defense-evasion.cloudtrail-delete.json
+    expect: [aws-cloudtrail-tampering-attempt]
+
+  - id: aws.defense-evasion.cloudtrail-event-selectors
+    technique: T1685.002
+    name: Change trail event selectors to stop logging management events
+    records: attacks/stratus/aws.defense-evasion.cloudtrail-event-selectors.json
+    expect: [aws-cloudtrail-logging-tampered]
+
+  - id: aws.defense-evasion.cloudtrail-lifecycle-rule
+    technique: T1685.002
+    name: Lifecycle rule that deletes CloudTrail logs after one day
+    records: attacks/stratus/aws.defense-evasion.cloudtrail-lifecycle-rule.json
+    expect: [aws-s3-short-expiration-lifecycle]
+
+  - id: aws.defense-evasion.cloudtrail-stop
+    technique: T1685.002
+    name: Stop CloudTrail logging (three attempts, all failed with TrailNotFoundException)
+    records: attacks/stratus/aws.defense-evasion.cloudtrail-stop.json
+    expect: [aws-cloudtrail-tampering-attempt]
+
+  - id: aws.defense-evasion.organizations-leave
+    technique: T1666
+    name: Leave the AWS Organization (denied by SCP)
+    records: attacks/stratus/aws.defense-evasion.organizations-leave.json
+    expect: [aws-organizations-leave-attempt]
+
+  - id: aws.defense-evasion.vpc-remove-flow-logs
+    technique: T1685.002
+    name: Delete VPC flow logs
+    records: attacks/stratus/aws.defense-evasion.vpc-remove-flow-logs.json
+    expect: [aws-vpc-flow-logs-deleted]
+
+  # --- Discovery -------------------------------------------------------------
+  - id: aws.discovery.ec2-download-user-data
+    technique: T1580
+    name: Read EC2 user data from many instances
+    records: attacks/stratus/aws.discovery.ec2-download-user-data.json
+    expect: [aws-ec2-user-data-enumeration]
+
+  - id: aws.discovery.ec2-enumerate-from-instance
+    technique: T1580
+    name: Run discovery commands on an instance via SSM (SendCommand failed, instance not ready)
+    inferred: true
+    records: attacks/stratus/aws.discovery.ec2-enumerate-from-instance.json
+    expect: [aws-ssm-shell-command-on-instance]
+
+  # --- Execution -------------------------------------------------------------
+  - id: aws.execution.ec2-launch-unusual-instances
+    technique: T1578.002
+    name: Launch ten GPU (p2.xlarge) instances (two detonations, blocked by vCPU quota)
+    records: attacks/stratus/aws.execution.ec2-launch-unusual-instances.json
+    expect: [aws-ec2-gpu-instance-launch]
+
+  # --- Exfiltration ----------------------------------------------------------
+  - id: aws.exfiltration.ec2-security-group-open-port-22-ingress
+    technique: T1686.001
+    name: Open SSH (22/tcp) to 0.0.0.0/0 on a security group
+    records: attacks/stratus/aws.exfiltration.ec2-security-group-open-port-22-ingress.json
+    expect: [aws-security-group-admin-port-open-to-internet]
+
+  - id: aws.exfiltration.ec2-share-ami
+    technique: T1537
+    name: Share an AMI with an external account
+    records: attacks/stratus/aws.exfiltration.ec2-share-ami.json
+    expect: [aws-resource-shared-with-external-account]
+
+  - id: aws.exfiltration.ec2-share-ebs-snapshot
+    technique: T1537
+    name: Share an EBS snapshot with an external account
+    records: attacks/stratus/aws.exfiltration.ec2-share-ebs-snapshot.json
+    expect: [aws-resource-shared-with-external-account]
+
+  - id: aws.exfiltration.rds-share-snapshot
+    technique: T1537
+    name: Share an RDS snapshot with an external account
+    records: attacks/stratus/aws.exfiltration.rds-share-snapshot.json
+    expect: [aws-resource-shared-with-external-account]
+
+  - id: aws.exfiltration.s3-backdoor-bucket-policy
+    technique: T1537
+    name: Bucket policy granting an external account read access
+    records: attacks/stratus/aws.exfiltration.s3-backdoor-bucket-policy.json
+    expect: [aws-s3-bucket-policy-external-principal]
+
+  # --- Initial access --------------------------------------------------------
+  - id: aws.initial-access.console-login-without-mfa
+    technique: T1078.004
+    name: Console login as an IAM user without MFA
+    records: attacks/stratus/aws.initial-access.console-login-without-mfa.json
+    expect: [aws-console-login-without-mfa]
+
+  # --- Persistence -----------------------------------------------------------
+  - id: aws.persistence.iam-backdoor-role
+    technique: T1098.003
+    name: Add an external account to a role's trust policy
+    records: attacks/stratus/aws.persistence.iam-backdoor-role.json
+    expect: [aws-iam-role-trust-external-principal]
+
+  - id: aws.persistence.iam-backdoor-user
+    technique: T1098.001
+    name: Create an access key for another IAM user
+    records: attacks/stratus/aws.persistence.iam-backdoor-user.json
+    expect: [aws-iam-access-key-created]
+
+  - id: aws.persistence.iam-create-admin-user
+    technique: T1136.003
+    name: Create an IAM user, attach AdministratorAccess, create an access key
+    records: attacks/stratus/aws.persistence.iam-create-admin-user.json
+    expect: [aws-iam-admin-policy-attached, aws-iam-access-key-created]
+
+  - id: aws.persistence.iam-create-user-login-profile
+    technique: T1098.001
+    name: Create a console password (login profile) for another IAM user
+    records: attacks/stratus/aws.persistence.iam-create-user-login-profile.json
+    expect: [aws-iam-login-profile-for-other-user]
+
+  - id: aws.persistence.lambda-backdoor-function
+    technique: T1546
+    name: Allow anyone ("*") to invoke a Lambda function
+    records: attacks/stratus/aws.persistence.lambda-backdoor-function.json
+    expect: [aws-lambda-public-invoke-permission]
+
+  - id: aws.persistence.lambda-overwrite-code
+    technique: T1546
+    name: Overwrite a Lambda function's code
+    records: attacks/stratus/aws.persistence.lambda-overwrite-code.json
+    expect: []
+    gap: >
+      A single UpdateFunctionCode call by an IAM user is indistinguishable from a
+      normal deployment in CloudTrail alone. Catching it needs context SiemLess
+      doesn't have yet: a baseline of who normally deploys each function, or a
+      CI/CD role allowlist (add it as a suppression once that rule exists).
+
+  - id: aws.persistence.rolesanywhere-create-trust-anchor
+    technique: T1098.003
+    name: Register an attacker CA as an IAM Roles Anywhere trust anchor
+    records: attacks/stratus/aws.persistence.rolesanywhere-create-trust-anchor.json
+    expect: [aws-rolesanywhere-trust-anchor-created]
+
+# Real records from the same exercise that must NOT trigger the listed rules:
+# Stratus's own clean-up (reverting each attack), Terraform setup that resembles
+# an attack, and the analyst's MFA console login.
+benign:
+  - id: human-console-login-with-mfa
+    description: Analyst signs in to the console with MFA during the exercise
+    records: attacks/stratus/benign/human-console-login-with-mfa.json
+    quiet: all
+  - id: terraform-infrastructure-setup
+    description: HTTPS (443) opened to the internet; bucket policies granting the CloudTrail service access
+    records: attacks/stratus/benign/terraform-infrastructure-setup.json
+    quiet: all
+  - id: revert-cloudtrail-event-selectors
+    description: Event selectors restored to log all management events
+    records: attacks/stratus/benign/revert-cloudtrail-event-selectors.json
+    quiet: all
+  - id: revert-cloudtrail-start-logging
+    description: StartLogging calls (re-enabling the trail)
+    records: attacks/stratus/benign/revert-cloudtrail-start-logging.json
+    quiet: all
+  - id: revert-security-group-ingress
+    description: The SSH rule is revoked again
+    records: attacks/stratus/benign/revert-security-group-ingress.json
+    quiet: all
+  - id: revert-ami-share
+    description: AMI launch permission removed
+    records: attacks/stratus/benign/revert-ami-share.json
+    quiet: all
+  - id: revert-ebs-snapshot-share
+    description: Snapshot volume permission removed
+    records: attacks/stratus/benign/revert-ebs-snapshot-share.json
+    quiet: all
+  - id: revert-rds-snapshot-share
+    description: RDS snapshot restore permission removed
+    records: attacks/stratus/benign/revert-rds-snapshot-share.json
+    quiet: all
+  - id: revert-iam-role-trust-policy
+    description: Role trust policy restored to the EC2 service only
+    records: attacks/stratus/benign/revert-iam-role-trust-policy.json
+    quiet: all
+  - id: revert-lambda-permission
+    description: Public invoke permission removed
+    records: attacks/stratus/benign/revert-lambda-permission.json
+    quiet: all
+  - id: revert-rolesanywhere-trust-anchor
+    description: Trust anchor and profile deleted
+    records: attacks/stratus/benign/revert-rolesanywhere-trust-anchor.json
+    quiet: all
+  - id: revert-iam-user-and-keys
+    description: Backdoor user, keys and policies deleted
+    records: attacks/stratus/benign/revert-iam-user-and-keys.json
+    quiet: all
+  - id: revert-iam-login-profile
+    description: Login profile deleted
+    records: attacks/stratus/benign/revert-iam-login-profile.json
+    quiet: all

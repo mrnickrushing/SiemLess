@@ -1,0 +1,16 @@
+rule: aws-vpc-flow-logs-deleted
+cases:
+  - name: real Stratus DeleteFlowLogs fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.vpc-remove-flow-logs.json
+  - name: creating flow logs stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.vpc-remove-flow-logs.json
+        patch: {eventName: CreateFlowLogs}
+  - name: a denied delete stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.defense-evasion.vpc-remove-flow-logs.json
+        patch: {errorCode: Client.UnauthorizedOperation}

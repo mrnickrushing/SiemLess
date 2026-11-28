@@ -1,0 +1,48 @@
+id: aws-iam-role-trust-external-principal
+name: AWS IAM Role Trust Policy Allows Another Account
+description: >
+  A role was created or its trust policy updated so that an AWS principal from
+  another account (or "*") can assume it — a persistent backdoor. Limitation:
+  a policy that names both the own account and a foreign one is not flagged.
+severity: high
+category: cloud
+mitre:
+  tactic: Persistence
+  techniques: [T1098.003]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: iam.amazonaws.com}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+    - operator: OR
+      filters:
+        - operator: AND
+          filters:
+            - {field: parsed_fields.eventName, op: equals, value: UpdateAssumeRolePolicy}
+            - operator: OR
+              filters:
+                - {field: parsed_fields.requestParameters.policyDocument, op: regex, value: '"AWS"\s*:\s*\[?\s*"\*"'}
+                - operator: AND
+                  filters:
+                    - {field: parsed_fields.requestParameters.policyDocument, op: contains, value: '"AWS"'}
+                    - {field: parsed_fields.requestParameters.policyDocument, op: contains, value_field: parsed_fields.recipientAccountId, negate: true}
+        - operator: AND
+          filters:
+            - {field: parsed_fields.eventName, op: equals, value: CreateRole}
+            - operator: OR
+              filters:
+                - {field: parsed_fields.requestParameters.assumeRolePolicyDocument, op: regex, value: '"AWS"\s*:\s*\[?\s*"\*"'}
+                - operator: AND
+                  filters:
+                    - {field: parsed_fields.requestParameters.assumeRolePolicyDocument, op: contains, value: '"AWS"'}
+                    - {field: parsed_fields.requestParameters.assumeRolePolicyDocument, op: contains, value_field: parsed_fields.recipientAccountId, negate: true}
+threshold: 1
+time_window: 3600
+alert:
+  title: Role trust opened to another account by {group}
+  description: "{group} let a principal outside this account assume a role. Confirm the external account is a known partner."
+tags: [aws, iam, persistence]
+falsepositives:
+  - Deliberate cross-account roles for partners or a central security account; suppress by role name

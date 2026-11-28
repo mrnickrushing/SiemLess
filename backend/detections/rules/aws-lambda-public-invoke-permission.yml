@@ -1,0 +1,23 @@
+id: aws-lambda-public-invoke-permission
+name: AWS Lambda Function Made Invocable by Anyone
+description: A Lambda resource policy statement was added with principal "*", so any AWS account can invoke the function.
+severity: high
+category: cloud
+mitre:
+  tactic: Persistence
+  techniques: [T1546]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: lambda.amazonaws.com}
+    - {field: parsed_fields.eventName, op: startswith, value: AddPermission}
+    - {field: parsed_fields.requestParameters.principal, op: equals, value: "*"}
+    - {field: parsed_fields.errorCode, op: exists, value: false}
+threshold: 1
+time_window: 3600
+alert:
+  title: Lambda opened to everyone by {group}
+  description: "{group} allowed any principal to invoke a Lambda function."
+tags: [aws, lambda, persistence]

@@ -9,9 +9,16 @@ at startup.
 ```
 detections/
 ├── rules/     one rule per file, named <id>.yml
-├── tests/     one suite per rule, same file name
-└── samples/   vendor-format sample logs the tests replay (CloudTrail, Okta, Entra ID, k8s audit)
+├── tests/       one suite per rule, same file name
+├── samples/     vendor-format sample logs the tests replay (CloudTrail, Okta, Entra ID, k8s audit)
+│   └── attacks/ real logs from attack-emulation tools (Stratus Red Team), with provenance
+└── validation/  manifests: emulated attack → records → rules that must fire
 ```
+
+`python -m app.cli.detections validate` replays the real attacks and fails if
+an expected rule stops firing; see [docs/attack-validation.md](../../docs/attack-validation.md).
+A test case can pick one record out of a CloudTrail log file with
+`record: {eventName: StopLogging}` (or an index).
 
 ## Run the tests
 

@@ -1,0 +1,13 @@
+rule: aws-iam-admin-policy-attached
+cases:
+  - name: real Stratus AdministratorAccess attach fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-create-admin-user.json
+        record: {eventName: AttachUserPolicy}
+  - name: ReadOnlyAccess stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.persistence.iam-create-admin-user.json
+        record: {eventName: AttachUserPolicy}
+        patch: {requestParameters.policyArn: "arn:aws:iam::aws:policy/ReadOnlyAccess"}

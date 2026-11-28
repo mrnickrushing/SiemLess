@@ -1,0 +1,28 @@
+id: aws-ssm-shell-command-on-instance
+name: AWS SSM Shell Command Sent to an Instance
+description: >
+  A person or role ran an arbitrary shell or PowerShell script on an EC2
+  instance through SSM SendCommand. Attackers use it to run code on instances
+  and read their instance-role credentials from the metadata service.
+severity: medium
+category: cloud
+mitre:
+  tactic: Execution
+  techniques: [T1651, T1552.005]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: cloudtrail}
+    - {field: parsed_fields.eventSource, op: equals, value: ssm.amazonaws.com}
+    - {field: parsed_fields.eventName, op: equals, value: SendCommand}
+    - {field: parsed_fields.requestParameters.documentName, op: in, value: [AWS-RunShellScript, AWS-RunPowerShellScript]}
+    - {field: parsed_fields.userIdentity.type, op: in, value: [IAMUser, AssumedRole, Root]}
+threshold: 1
+time_window: 3600
+alert:
+  title: Shell command sent to EC2 via SSM by {group}
+  description: "{group} ran a shell script on an instance through SSM from {source_ip}. Check the command in SSM Run Command history."
+tags: [aws, ssm, execution]
+falsepositives:
+  - Administrators using Run Command interactively; suppress automation roles by user

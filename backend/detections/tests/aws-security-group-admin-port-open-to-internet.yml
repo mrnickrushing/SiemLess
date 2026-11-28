@@ -1,0 +1,22 @@
+rule: aws-security-group-admin-port-open-to-internet
+cases:
+  - name: real Stratus SSH 0.0.0.0/0 ingress fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.ec2-security-group-open-port-22-ingress.json
+  - name: RDP in the ipPermissions request format fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/benign/terraform-infrastructure-setup.json
+        record: {eventName: AuthorizeSecurityGroupIngress}
+        patch: {requestParameters.ipPermissions.items.0.fromPort: 3389, requestParameters.ipPermissions.items.0.toPort: 3389}
+  - name: real Terraform setup opening 443 to the internet stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/benign/terraform-infrastructure-setup.json
+        record: {eventName: AuthorizeSecurityGroupIngress}
+  - name: SSH from a private range stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.exfiltration.ec2-security-group-open-port-22-ingress.json
+        patch: {requestParameters.cidrIp: 10.0.0.0/8}

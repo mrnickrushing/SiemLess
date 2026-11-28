@@ -1,0 +1,22 @@
+rule: aws-ssm-securestring-mass-decryption
+cases:
+  - name: five decrypting GetParameters batches fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.credential-access.ssm-retrieve-securestring-parameters.json
+        record: {eventName: GetParameters}
+        repeat: 5
+        patch: {requestParameters.names: ["/credentials/batch-{i}/a", "/credentials/batch-{i}/b"]}
+  - name: the same batches without decryption stay quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.credential-access.ssm-retrieve-securestring-parameters.json
+        record: {eventName: GetParameters}
+        repeat: 5
+        patch: {requestParameters.names: ["/config/batch-{i}"], requestParameters.withDecryption: false}
+  - name: an app re-reading its own batch stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.credential-access.ssm-retrieve-securestring-parameters.json
+        record: {eventName: GetParameters}
+        repeat: 10

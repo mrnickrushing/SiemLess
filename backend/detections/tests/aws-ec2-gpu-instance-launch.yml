@@ -1,0 +1,25 @@
+rule: aws-ec2-gpu-instance-launch
+cases:
+  - name: real Stratus p2.xlarge launch (blocked by vCPU quota) fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.execution.ec2-launch-unusual-instances.json
+        record: {eventName: RunInstances}
+  - name: g5 instance fires
+    expect: alert
+    events:
+      - sample: attacks/stratus/aws.execution.ec2-launch-unusual-instances.json
+        record: {eventName: RunInstances}
+        patch: {requestParameters.instanceType: g5.12xlarge}
+  - name: a t3.micro launch stays quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.execution.ec2-launch-unusual-instances.json
+        record: {eventName: RunInstances}
+        patch: {requestParameters.instanceType: t3.micro}
+  - name: general-purpose gp-like names (m6g) stay quiet
+    expect: no_alert
+    events:
+      - sample: attacks/stratus/aws.execution.ec2-launch-unusual-instances.json
+        record: {eventName: RunInstances}
+        patch: {requestParameters.instanceType: m6g.large}
