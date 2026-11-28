@@ -1,0 +1,231 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T11:59:58Z",
+   "eventSource": "s3.amazonaws.com",
+   "eventName": "PutBucketPolicy",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "[APN/1.0 HashiCorp/1.0 Terraform/1.1.2 (+https://www.terraform.io) terraform-provider-aws/3.76.1 (+https://registry.terraform.io/providers/hashicorp/aws) aws-sdk-go/1.44.157 (go1.19.3; linux; amd64) stratus-red-team_1d949e3e-4092-4c96-a6ef-96a967510a46 HashiCorp-terraform-exec/0.17.3]",
+   "requestParameters": {
+    "bucketPolicy": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "s3:GetBucketAcl",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudtrail.amazonaws.com"
+       },
+       "Resource": "arn:aws:s3:::stratus-red-team-ctes-bucket-qyxyekjbtk",
+       "Sid": "AWSCloudTrailAclCheck"
+      },
+      {
+       "Action": "s3:PutObject",
+       "Condition": {
+        "StringEquals": {
+         "s3:x-amz-acl": "bucket-owner-full-control"
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudtrail.amazonaws.com"
+       },
+       "Resource": "arn:aws:s3:::stratus-red-team-ctes-bucket-qyxyekjbtk/*",
+       "Sid": "AWSCloudTrailWrite"
+      }
+     ]
+    },
+    "bucketName": "stratus-red-team-ctes-bucket-qyxyekjbtk",
+    "Host": "stratus-red-team-ctes-bucket-qyxyekjbtk.s3.amazonaws.com",
+    "policy": ""
+   },
+   "responseElements": null,
+   "additionalEventData": {
+    "SignatureVersion": "SigV4",
+    "CipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "bytesTransferredIn": 494,
+    "AuthenticationMethod": "AuthHeader",
+    "x-amz-id-2": "nYXxFQV/wJW6Q8m2FyK2HAI8cus359tlU7z9JFVzEsUpAMXvR6IOm2o/ukKHTitxkHKEsN4U/qU=",
+    "bytesTransferredOut": 0
+   },
+   "requestID": "F0XQX2G7KS8GYAD2",
+   "eventID": "988f1043-3e3d-4d84-803b-1b4d00e0df90",
+   "readOnly": false,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::S3::Bucket",
+     "ARN": "arn:aws:s3:::stratus-red-team-ctes-bucket-qyxyekjbtk"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "stratus-red-team-ctes-bucket-qyxyekjbtk.s3.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:00:25Z",
+   "eventSource": "s3.amazonaws.com",
+   "eventName": "PutBucketPolicy",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "[APN/1.0 HashiCorp/1.0 Terraform/1.1.2 (+https://www.terraform.io) terraform-provider-aws/3.76.1 (+https://registry.terraform.io/providers/hashicorp/aws) aws-sdk-go/1.44.157 (go1.19.3; linux; amd64) stratus-red-team_4990da05-9399-449e-b49f-82996a764ec9 HashiCorp-terraform-exec/0.17.3]",
+   "requestParameters": {
+    "bucketPolicy": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "s3:GetBucketAcl",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudtrail.amazonaws.com"
+       },
+       "Resource": "arn:aws:s3:::stratus-red-team-ctlr-bucket-zqfsvooxqj",
+       "Sid": "AWSCloudTrailAclCheck"
+      },
+      {
+       "Action": "s3:PutObject",
+       "Condition": {
+        "StringEquals": {
+         "s3:x-amz-acl": "bucket-owner-full-control"
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudtrail.amazonaws.com"
+       },
+       "Resource": "arn:aws:s3:::stratus-red-team-ctlr-bucket-zqfsvooxqj/*",
+       "Sid": "AWSCloudTrailWrite"
+      }
+     ]
+    },
+    "bucketName": "stratus-red-team-ctlr-bucket-zqfsvooxqj",
+    "Host": "stratus-red-team-ctlr-bucket-zqfsvooxqj.s3.amazonaws.com",
+    "policy": ""
+   },
+   "responseElements": null,
+   "additionalEventData": {
+    "SignatureVersion": "SigV4",
+    "CipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "bytesTransferredIn": 494,
+    "AuthenticationMethod": "AuthHeader",
+    "x-amz-id-2": "ckuuSnMB10FuttEyMnDQ1mku0LZ1TcSq/zVHBcFILntv/dtsFFTu5uSVvkTVg900bSe3IyEeUNGNHEhHTnv9ePuNu1OOiJWX",
+    "bytesTransferredOut": 0
+   },
+   "requestID": "5PF374BD0WB043QC",
+   "eventID": "dfcc072b-da6e-454c-b4bf-f7fbf9052e00",
+   "readOnly": false,
+   "resources": [
+    {
+     "accountId": "123837392027",
+     "type": "AWS::S3::Bucket",
+     "ARN": "arn:aws:s3:::stratus-red-team-ctlr-bucket-zqfsvooxqj"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "stratus-red-team-ctlr-bucket-zqfsvooxqj.s3.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:10:05Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "AuthorizeSecurityGroupIngress",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "APN/1.0 HashiCorp/1.0 Terraform/1.1.2 (+https://www.terraform.io) terraform-provider-aws/3.76.1 (+https://registry.terraform.io/providers/hashicorp/aws) aws-sdk-go/1.44.157 (go1.19.3; linux; amd64) stratus-red-team_2142a106-933f-4595-ad51-0ff5dfff60b7 HashiCorp-terraform-exec/0.17.3",
+   "requestParameters": {
+    "groupId": "sg-04cfb7a4712d75b00",
+    "ipPermissions": {
+     "items": [
+      {
+       "ipProtocol": "tcp",
+       "fromPort": 443,
+       "toPort": 443,
+       "groups": {},
+       "ipRanges": {
+        "items": [
+         {
+          "cidrIp": "0.0.0.0/0",
+          "description": "TLS from Internet"
+         }
+        ]
+       },
+       "ipv6Ranges": {},
+       "prefixListIds": {}
+      }
+     ]
+    }
+   },
+   "responseElements": {
+    "requestId": "0c897921-eded-4cdf-ac2a-c0e5ed5f397d",
+    "_return": true,
+    "securityGroupRuleSet": {
+     "items": [
+      {
+       "groupOwnerId": "123837392027",
+       "groupId": "sg-04cfb7a4712d75b00",
+       "securityGroupRuleId": "sgr-0bb31cddb2c27f401",
+       "description": "TLS from Internet",
+       "isEgress": false,
+       "ipProtocol": "tcp",
+       "fromPort": 443,
+       "toPort": 443,
+       "cidrIpv4": "0.0.0.0/0"
+      }
+     ]
+    }
+   },
+   "requestID": "0c897921-eded-4cdf-ac2a-c0e5ed5f397d",
+   "eventID": "7e96f0e7-4d78-423d-b3f5-391370685b30",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

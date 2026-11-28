@@ -1,0 +1,50 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:11:28Z",
+   "eventSource": "ec2.amazonaws.com",
+   "eventName": "ModifySnapshotAttribute",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_36659dd6-3cf5-4369-ae72-21be4cb11547",
+   "requestParameters": {
+    "snapshotId": "snap-083d3b857c13988bc",
+    "createVolumePermission": {
+     "add": {
+      "items": [
+       {
+        "userId": "012345678912"
+       }
+      ]
+     }
+    },
+    "attributeType": "CREATE_VOLUME_PERMISSION"
+   },
+   "responseElements": {
+    "requestId": "aec7452d-8665-41b5-a627-c6dba47e13bb",
+    "_return": true
+   },
+   "requestID": "aec7452d-8665-41b5-a627-c6dba47e13bb",
+   "eventID": "741616fd-4713-426d-8861-3ccae4ba994e",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "ec2.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:27:45Z",
+   "eventSource": "signin.amazonaws.com",
+   "eventName": "ConsoleLogin",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "10.8.8.10",
+   "userAgent": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:102.0) Gecko/20100101 Firefox/102.0",
+   "requestParameters": null,
+   "responseElements": {
+    "ConsoleLogin": "Success"
+   },
+   "additionalEventData": {
+    "LoginTo": "https://us-east-1.console.aws.amazon.com/vpc/home?region=us-east-1&state=hashArgs%23vpcs%3A&isauthcode=true",
+    "MobileVersion": "No",
+    "MFAIdentifier": "arn:aws:iam::123837392027:mfa/Mobile",
+    "MFAUsed": "Yes"
+   },
+   "eventID": "8feee4c2-5e27-4857-8475-bfa7e7b6d791",
+   "readOnly": false,
+   "eventType": "AwsConsoleSignIn",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "us-east-1.signin.aws.amazon.com"
+   }
+  }
+ ]
+}

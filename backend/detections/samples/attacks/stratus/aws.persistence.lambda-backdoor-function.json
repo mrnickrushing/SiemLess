@@ -1,0 +1,42 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.08",
+   "userIdentity": {
+    "type": "IAMUser",
+    "principalId": "AIDATFQR7NSC5AU2ZV3IE",
+    "arn": "arn:aws:iam::123837392027:user/bert-jan",
+    "accountId": "123837392027",
+    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "userName": "bert-jan"
+   },
+   "eventTime": "2023-07-10T12:25:40Z",
+   "eventSource": "lambda.amazonaws.com",
+   "eventName": "AddPermission20150331v2",
+   "awsRegion": "us-east-1",
+   "sourceIPAddress": "192.168.10.20",
+   "userAgent": "stratus-red-team_1222242e-efe2-4641-a881-346fa54f41e1",
+   "requestParameters": {
+    "functionName": "stratus-red-team-backdoor-f-func",
+    "statementId": "backdoor",
+    "action": "lambda:InvokeFunction",
+    "principal": "*"
+   },
+   "responseElements": {
+    "statement": "{\"Sid\":\"backdoor\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"lambda:InvokeFunction\",\"Resource\":\"arn:aws:lambda:us-east-1:123837392027:function:stratus-red-team-backdoor-f-func\"}"
+   },
+   "requestID": "4bd3eb55-5033-49f3-ad0a-a6660aa29733",
+   "eventID": "b1f37249-bb39-4b9c-a302-e6d0f807d70c",
+   "readOnly": false,
+   "eventType": "AwsApiCall",
+   "managementEvent": true,
+   "recipientAccountId": "123837392027",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "lambda.us-east-1.amazonaws.com"
+   }
+  }
+ ]
+}
