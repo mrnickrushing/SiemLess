@@ -1,0 +1,26 @@
+id: win-schtasks-suspicious-create
+name: Suspicious Scheduled Task Created with schtasks
+description: schtasks /create with a task that runs as SYSTEM, at startup, or launches a shell, script host or a binary from a user-writable path.
+severity: high
+category: endpoint
+mitre:
+  tactic: Persistence
+  techniques: [T1053.005]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, windows]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.Image, op: endswith, value: '\schtasks.exe'}
+    - {field: parsed_fields.CommandLine, op: contains, value: /create}
+    - field: parsed_fields.CommandLine
+      op: contains
+      value: ['/ru system', 'cmd.exe /c', 'cmd /c', 'powershell', mshta, rundll32, regsvr32, wscript, cscript, '\AppData\', '\Temp\', '\Users\Public\', 'onstart', 'onlogon']
+threshold: 1
+time_window: 3600
+alert:
+  title: Suspicious scheduled task created on {group}
+  description: "{user} created a scheduled task with a suspicious action or trigger on {group}."
+tags: [windows, persistence, scheduled-task]

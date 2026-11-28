@@ -1,0 +1,24 @@
+id: win-bitsadmin-download
+name: File Download via bitsadmin
+description: bitsadmin used to transfer a file from the internet — BITS jobs survive reboots and blend in with Windows Update traffic.
+severity: medium
+category: endpoint
+mitre:
+  tactic: Command and Control
+  techniques: [T1197, T1105]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, windows]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.CommandLine, op: contains, value: bitsadmin}
+    - {field: parsed_fields.CommandLine, op: contains, value: [/transfer, /addfile, /download]}
+    - {field: parsed_fields.CommandLine, op: contains, value: ['http://', 'https://', 'ftp://']}
+threshold: 1
+time_window: 3600
+alert:
+  title: bitsadmin download on {group}
+  description: "bitsadmin fetched a remote file on {group}. Check the URL and the destination path."
+tags: [windows, lolbin, bits]

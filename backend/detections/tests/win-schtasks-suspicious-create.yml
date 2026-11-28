@@ -1,0 +1,15 @@
+rule: win-schtasks-suspicious-create
+cases:
+  - name: ONSTART task running cmd as SYSTEM (OTRF schtask_create) fires
+    expect: alert
+    events: [{sample: windows/sysmon1_schtasks_create.json}]
+  - name: daily task running a program from Program Files stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon1_schtasks_create.json
+        patch: {CommandLine: 'schtasks /create /tn "Backup" /tr "C:\Program Files\Veeam\agent.exe --run" /sc daily /st 02:00'}
+  - name: querying tasks stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon1_schtasks_create.json
+        patch: {CommandLine: 'schtasks /query /fo LIST /v'}

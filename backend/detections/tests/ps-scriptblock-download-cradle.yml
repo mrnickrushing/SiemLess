@@ -1,0 +1,13 @@
+rule: ps-scriptblock-download-cradle
+cases:
+  - name: Empire stager script block (OTRF) fires
+    expect: alert
+    events: [{sample: windows/ps4104_download_cradle.json}]
+  - name: Windows-shipped localized DSC script block (OTRF) stays quiet
+    expect: no_alert
+    events: [{sample: windows/security4104_scriptblock.json}]
+  - name: WebClient used only to upload a report stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/ps4104_download_cradle.json
+        patch: {ScriptBlockText: '$wc = New-Object Net.WebClient; $wc.UploadFile("https://reports.example.com/upload", "C:\reports\daily.csv")'}

@@ -1,0 +1,26 @@
+id: win-wmi-event-consumer-script
+name: WMI Event Consumer Launching a Script or Shell
+description: A permanent WMI event consumer (Sysmon 20) whose action is a script or a command line running PowerShell, cmd or a script host — fileless persistence.
+severity: high
+category: endpoint
+mitre:
+  tactic: Persistence
+  techniques: [T1546.003]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: sysmon}
+    - {field: parsed_fields.sigma_category, op: equals, value: wmi_event}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.EventID, op: equals, value: 20}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.Type, op: equals, value: Script}
+        - {field: parsed_fields.Destination, op: contains, value: [powershell, 'cmd.exe', 'cmd /c', wscript, cscript, mshta, rundll32, ' -enc', 'http://', 'https://']}
+threshold: 1
+time_window: 3600
+alert:
+  title: WMI persistence on {group}
+  description: "{user} created a WMI event consumer that runs a script on {group}."
+tags: [windows, wmi, persistence]

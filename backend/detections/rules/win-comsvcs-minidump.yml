@@ -1,0 +1,23 @@
+id: win-comsvcs-minidump
+name: Process Memory Dump via comsvcs.dll MiniDump
+description: rundll32 calling the MiniDump export of comsvcs.dll, the built-in way to dump LSASS without dropping a tool.
+severity: critical
+category: endpoint
+mitre:
+  tactic: Credential Access
+  techniques: [T1003.001, T1218.011]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, windows]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.CommandLine, op: contains, value: comsvcs}
+    - {field: parsed_fields.CommandLine, op: contains, value: [minidump, '#24', '#+24']}
+threshold: 1
+time_window: 3600
+alert:
+  title: comsvcs.dll MiniDump on {group}
+  description: "{user} ran rundll32 comsvcs.dll MiniDump on {group} — a living-off-the-land LSASS dump."
+tags: [windows, lolbin, credential-dumping]

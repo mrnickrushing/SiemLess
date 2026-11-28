@@ -1,0 +1,37 @@
+id: win-lsass-memory-access
+name: LSASS Memory Access by Unusual Process
+description: >
+  A process opened lsass.exe with an access mask that allows reading its memory
+  (credential dumping with Mimikatz, comsvcs MiniDump, procdump...). Windows
+  components that legitimately touch LSASS are excluded. Requires Sysmon
+  event 10 with a ProcessAccess rule for lsass.exe.
+severity: critical
+category: endpoint
+mitre:
+  tactic: Credential Access
+  techniques: [T1003.001]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: sysmon}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_access}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - {field: parsed_fields.TargetImage, op: endswith, value: '\lsass.exe'}
+    - field: parsed_fields.GrantedAccess
+      op: in
+      value: ['0x1010', '0x1410', '0x1418', '0x1438', '0x143a', '0x1fffff', '0x1f0fff', '0x1f1fff', '0x1f2fff', '0x1f3fff', '0x40']
+    - field: parsed_fields.SourceImage
+      op: endswith
+      value: ['\wininit.exe', '\csrss.exe', '\MsMpEng.exe', '\svchost.exe', '\lsm.exe', '\wmiprvse.exe', '\VsTskMgr.exe', '\MRT.exe']
+      negate: true
+threshold: 1
+time_window: 3600
+alert:
+  title: LSASS memory read by {process} on {group}
+  description: "{process} opened lsass.exe with memory-read rights on {group}. Treat as credential theft until proven otherwise."
+tags: [windows, sysmon, credential-dumping, lsass]
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+falsepositives:
+  - EDR / backup agents not in the allowlist; add a suppression on SourceImage
