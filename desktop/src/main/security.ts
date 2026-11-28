@@ -117,3 +117,20 @@ export const FALLBACK_CSP = [
   "frame-ancestors 'none'",
   "form-action 'self'",
 ].join("; ");
+
+/**
+ * Quote one argument for a freedesktop .desktop `Exec=` key.
+ *
+ * Desktop Entry spec: inside double quotes, `"`, `` ` ``, `$` and `\` must be
+ * backslash-escaped; `%` must be doubled (it introduces field codes); and the
+ * whole value is then subject to the general string escapes, so every
+ * backslash is doubled again. Line breaks would start a new key, so they are
+ * rejected outright.
+ */
+export function quoteDesktopExecArg(arg: string): string {
+  if (/[\r\n\0]/.test(arg)) {
+    throw new Error("path contains a line break or NUL; refusing to write an autostart entry");
+  }
+  const quoted = arg.replace(/[\\"`$]/g, (ch) => `\\${ch}`).replace(/%/g, "%%");
+  return `"${quoted.replace(/\\/g, "\\\\")}"`;
+}

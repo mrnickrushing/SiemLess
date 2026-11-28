@@ -51,6 +51,7 @@ import {
   isSameOrigin,
   normalizeServerUrl,
   pinKey,
+  quoteDesktopExecArg,
   ServerUrlError,
 } from "./security";
 import { checkForUpdate } from "./updates";
@@ -597,7 +598,7 @@ function setLaunchAtLogin(enabled: boolean): void {
         "Type=Application",
         "Name=SiemLess",
         "Comment=SiemLess SIEM desktop client",
-        `Exec="${exec.replace(/"/g, '\\"')}" --hidden`,
+        `Exec=${quoteDesktopExecArg(exec)} --hidden`,
         "Icon=siemless",
         "X-GNOME-Autostart-enabled=true",
         "",

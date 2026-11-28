@@ -8,6 +8,7 @@ import {
   isSameOrigin,
   normalizeServerUrl,
   pinKey,
+  quoteDesktopExecArg,
   ServerUrlError,
 } from "../src/main/security";
 
@@ -86,5 +87,20 @@ describe("certificate pins", () => {
   it("keys pins by hostname and formats fingerprints for humans", () => {
     expect(pinKey("https://siem.lab:8443")).toBe("siem.lab");
     expect(fingerprintToHex(fp)).toBe(Array(32).fill("07").join(":"));
+  });
+});
+
+describe("quoteDesktopExecArg", () => {
+  it("quotes a plain AppImage path", () => {
+    expect(quoteDesktopExecArg("/home/me/Apps/SiemLess.AppImage")).toBe('"/home/me/Apps/SiemLess.AppImage"');
+  });
+
+  it("escapes reserved characters per the Desktop Entry spec", () => {
+    // " ` $ \ get a backslash, % is doubled, then every backslash is doubled again
+    expect(quoteDesktopExecArg('/opt/a"b`c$d\\e%f')).toBe('"/opt/a\\\\"b\\\\`c\\\\$d\\\\\\\\e%%f"');
+  });
+
+  it("refuses paths that would inject a new key", () => {
+    expect(() => quoteDesktopExecArg("/tmp/x\nExec=evil")).toThrow(/line break/);
   });
 });
