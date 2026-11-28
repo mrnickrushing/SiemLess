@@ -17,6 +17,10 @@ makes is logged server-side.
 | Triage drafts never change the alert. Accepting one appends it to the alert notes with the reviewer's name. | same |
 | Approved actions add a watchlist entry and POST to `CONTAINMENT_WEBHOOK_URL` (your SOAR / firewall automation). SiemLess holds no firewall or IdP credentials. | same |
 
+| Every tool result comes back in an untrusted-data envelope: invisible/bidi/tag characters stripped, strings capped, links defanged, and instruction-like fields listed in `injection_warnings`. | `siemless_mcp/sanitize.py` |
+
+Red-team tests and the triage eval harness: [`docs/agent-evaluation.md`](../docs/agent-evaluation.md).
+
 ## Tools
 
 | Tool | Does |
