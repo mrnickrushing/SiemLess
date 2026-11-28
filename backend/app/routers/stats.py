@@ -20,6 +20,19 @@ router = APIRouter(prefix="/stats", tags=["stats"], dependencies=[Depends(get_cu
 logger = logging.getLogger(__name__)
 
 
+def hour_bucket_keys(now: datetime, hours: int) -> list[str]:
+    """
+    Hourly bucket keys, oldest first, ending with the CURRENT hour.
+    (The old loops stopped one hour early, so charts never showed anything
+    that happened in the last hour.)
+    """
+    return [
+        (now - timedelta(hours=hours - 1 - h)).replace(minute=0, second=0, microsecond=0)
+        .strftime("%Y-%m-%dT%H:00:00Z")
+        for h in range(hours)
+    ]
+
+
 @router.get("/overview", summary="SIEM overview: event counts, alerts, top sources")
 async def get_overview(
     db: AsyncSession = Depends(get_db),
@@ -145,9 +158,7 @@ async def events_over_time(
 
     # Fill in missing hours
     all_buckets = []
-    for h in range(hours):
-        bucket_time = (now - timedelta(hours=hours - h)).replace(minute=0, second=0, microsecond=0)
-        key = bucket_time.strftime("%Y-%m-%dT%H:00:00Z")
+    for key in hour_bucket_keys(now, hours):
         all_buckets.append({"hour": key, "count": buckets.get(key, 0)})
 
     return {
@@ -328,9 +339,7 @@ async def alert_trend(
             buckets[key][row.severity] = row.count
 
     timeline = []
-    for h in range(hours):
-        bucket_time = (now - timedelta(hours=hours - h)).replace(minute=0, second=0, microsecond=0)
-        key = bucket_time.strftime("%Y-%m-%dT%H:00:00Z")
+    for key in hour_bucket_keys(now, hours):
         severity_counts = buckets.get(key, {})
         timeline.append({
             "hour": key,
@@ -403,9 +412,7 @@ async def get_dashboard(db: AsyncSession = Depends(get_db)) -> dict:
             eot_buckets[key][row.severity] = row.cnt
 
     events_over_time = []
-    for h in range(24):
-        bucket_time = (now - timedelta(hours=24 - h)).replace(minute=0, second=0, microsecond=0)
-        key = bucket_time.strftime("%Y-%m-%dT%H:00:00Z")
+    for key in hour_bucket_keys(now, 24):
         sev = eot_buckets.get(key, {})
         events_over_time.append({
             "timestamp": key,

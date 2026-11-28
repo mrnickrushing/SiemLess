@@ -288,3 +288,16 @@ class TestRateLimit:
         with pytest.raises(HTTPException) as exc_info:
             _check_rate_limit("u5")
         assert exc_info.value.headers["Retry-After"] == "60"
+
+
+
+def test_hourly_buckets_end_with_current_hour():
+    from datetime import datetime, timezone
+
+    from app.routers.stats import hour_bucket_keys
+
+    now = datetime(2026, 1, 15, 12, 34, tzinfo=timezone.utc)
+    keys = hour_bucket_keys(now, 24)
+    assert len(keys) == 24
+    assert keys[-1] == "2026-01-15T12:00:00Z"
+    assert keys[0] == "2026-01-14T13:00:00Z"
