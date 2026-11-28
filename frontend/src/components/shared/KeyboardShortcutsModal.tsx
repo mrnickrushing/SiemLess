@@ -56,6 +56,7 @@ const SECTIONS = [
     shortcuts: [
       { keys: ['/'], description: 'Focus search input' },
       { keys: ['?'], description: 'Show this help' },
+      { keys: ['Ctrl/⌘', 'J'], description: 'Open the AI copilot' },
       { keys: ['Esc'], description: 'Dismiss / close' },
     ],
   },

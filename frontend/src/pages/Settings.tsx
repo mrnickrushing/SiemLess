@@ -22,9 +22,12 @@ import {
   X,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { checkBackendHealth } from '../api/stats';
 import client from '../api/client';
+import { getAIStatus, setAutoTriagePaused } from '../api/ai';
+import { useReadOnly } from '../context/AuthContext';
 import type { OrgUser, APIToken, IntegrationConfig, ThreatFeedConnector, TokenScope } from '../types';
 
 const TOKEN_SCOPE_HELP: Record<TokenScope, string> = {
@@ -633,6 +636,56 @@ const IntegrationsSection: React.FC = () => {
 
 // ─── Threat Feeds section ─────────────────────────────────────────────────
 
+const AISection: React.FC = () => {
+  const qc = useQueryClient();
+  const readOnly = useReadOnly();
+  const { data: s } = useQuery({ queryKey: ['ai', 'status'], queryFn: getAIStatus, retry: false });
+  const toggle = useMutation({
+    mutationFn: (paused: boolean) => setAutoTriagePaused(paused),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ai', 'status'] }),
+  });
+  const pct = (used: number, cap: number) => (cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0);
+  const rows: [string, React.ReactNode][] = s ? [
+    ['Status', <StatusPill key="s" value={s.enabled && s.configured} trueLabel="AI enabled" falseLabel={s.enabled ? 'Offline (no key)' : 'Disabled'} />],
+    ['Copilot model', <span key="c" className="font-mono text-xs">{s.copilot_model}</span>],
+    ['Triage model', <span key="t" className="font-mono text-xs">{s.triage_model}</span>],
+    ['Auto-triage', <span key="a" className="font-mono text-xs">{s.auto_triage.auto}{s.auto_triage.paused ? ' (paused)' : ''}</span>],
+    ['Tokens today (all)', <span key="u" className="font-mono text-xs">{s.budget.used_today.toLocaleString()} / {s.budget.daily_tokens.toLocaleString()} ({pct(s.budget.used_today, s.budget.daily_tokens)}%)</span>],
+    ['Tokens today (you)', <span key="y" className="font-mono text-xs">{s.budget.used_today_by_you.toLocaleString()} / {s.budget.user_daily_tokens.toLocaleString()}</span>],
+    ['Knowledge base', <span key="k" className="font-mono text-xs">{s.knowledge_base.doc_chunks} doc sections · {s.knowledge_base.walkthroughs} walkthroughs</span>],
+  ] : [];
+  return (
+    <div className="cyber-card overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-cyber-border bg-cyber-bg/30">
+        <div className="flex items-center gap-2.5">
+          <Sparkles className="w-4 h-4 text-cyber-muted" />
+          <h2 className="text-sm font-semibold text-cyber-text uppercase tracking-wider">AI Copilot &amp; Triage</h2>
+        </div>
+        {s?.configured && !readOnly && (
+          <button type="button" onClick={() => toggle.mutate(!s.auto_triage.paused)} disabled={toggle.isPending}
+            title="Kill switch: stops new and queued AI triage runs (admins)"
+            className={s.auto_triage.paused ? 'cyber-btn-primary text-xs px-2.5 py-1.5' : 'cyber-btn-danger text-xs px-2.5 py-1.5'}>
+            {s.auto_triage.paused ? 'Resume AI triage' : 'Pause AI triage'}
+          </button>
+        )}
+      </div>
+      <div className="divide-y divide-cyber-border/30">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-2 px-5 py-3">
+            <p className="text-sm text-cyber-text">{label}</p>
+            <div className="text-cyber-text">{value}</div>
+          </div>
+        ))}
+      </div>
+      {toggle.isError && <p className="px-5 pb-3 text-xs text-red-400">{(toggle.error as Error).message}</p>}
+      <p className="px-5 py-3 text-xs text-cyber-muted border-t border-cyber-border/30">
+        Configure with <span className="font-mono">ANTHROPIC_API_KEY</span> (or <span className="font-mono">ANTHROPIC_KEY</span>),{' '}
+        <span className="font-mono">AI_AUTO_TRIAGE</span>, <span className="font-mono">AI_DAILY_TOKEN_BUDGET</span>. The key is never sent to the browser.
+      </p>
+    </div>
+  );
+};
+
 const ThreatFeedsSection: React.FC = () => {
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
@@ -937,6 +990,7 @@ const Settings: React.FC = () => {
         <APITokensSection />
         <IntegrationsSection />
         <ThreatFeedsSection />
+        <AISection />
       </div>
 
       {/* Footer */}

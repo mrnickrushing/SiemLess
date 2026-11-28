@@ -2,7 +2,7 @@ import logging
 import sys
 from typing import Optional
 
-from pydantic import field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEFAULT_SECRET_KEYS = {
@@ -119,6 +119,28 @@ class Settings(BaseSettings):
     DEMO_REPLAY_COOLDOWN_SECONDS: int = 120
     DEMO_STEP_PAUSE_SECONDS: float = 2.5
     DEMO_SCENARIOS: str = "cloud-account-takeover,kubernetes-breakout"
+
+    # AI copilot and live AI triage (see docs/ai-copilot.md). Without a key the
+    # copilot runs in offline mode (docs search + guided walkthroughs) and AI
+    # triage is unavailable. ANTHROPIC_KEY is accepted as an alias.
+    ANTHROPIC_API_KEY: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "ANTHROPIC_KEY"))
+    AI_ENABLED: bool = True
+    AI_COPILOT_MODEL: str = "claude-sonnet-5-5"
+    AI_TRIAGE_MODEL: str = "claude-opus-5-5"
+    AI_COPILOT_EFFORT: str = "low"
+    AI_TRIAGE_EFFORT: str = "high"
+    # Tokens (input + output, all models) per UTC day; 0 = unlimited.
+    AI_DAILY_TOKEN_BUDGET: int = 2_000_000
+    AI_USER_DAILY_TOKEN_BUDGET: int = 200_000
+    # off | high | critical — auto-triage new alerts at or above this severity
+    AI_AUTO_TRIAGE: str = "off"
+    AI_TRIAGE_CONCURRENCY: int = 1
+    AI_TRIAGE_MAX_TOOL_CALLS: int = 12
+    AI_TRIAGE_MAX_TOKENS: int = 16000
+    AI_TRIAGE_TIMEOUT_SECONDS: int = 240
+    AI_TRIAGE_POLL_SECONDS: int = 20
+    AI_COPILOT_MAX_TOOL_CALLS: int = 6
 
     # SLA tracking (minutes until breach; 0 = disabled for that severity)
     SLA_CRITICAL_MINUTES: int = 15

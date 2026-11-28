@@ -100,3 +100,15 @@
     @apply hover:bg-cyber-border/20 transition-colors cursor-pointer;
   }
 }
+
+/* Copilot walkthroughs: "Show me" points at an element on the page */
+.copilot-highlight {
+  outline: 2px solid rgb(45 212 170);
+  outline-offset: 3px;
+  border-radius: 6px;
+  animation: copilot-pulse 1.2s ease-in-out 3;
+}
+@keyframes copilot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(45 212 170 / 0.5); }
+  50% { box-shadow: 0 0 0 8px rgb(45 212 170 / 0); }
+}

@@ -11,7 +11,7 @@ const client = axios.create({
 // the browser with a clear message instead of a confusing error toast.
 let readOnly = false;
 const READONLY_ALLOWED_WRITES = [
-  /^\/?auth\/logout$/, /^\/?demo\/replay$/, /^\/?rules\/[^/]+\/run-tests$/, /^\/?search\/query$/,
+  /^\/?auth\/logout$/, /^\/?demo\/replay$/, /^\/?rules\/[^/]+\/run-tests$/, /^\/?search\/query$/, /^\/?ai\/copilot\/chat$/,
 ];
 
 export function setReadOnlySession(value: boolean): void {
