@@ -40,6 +40,12 @@ jobs:
           python -m app.cli.detections test || true
           exit $status
 
+      - name: Replay real attacks (Stratus Red Team CloudTrail)
+        if: always()
+        run: |
+          python -m app.cli.detections validate --format markdown >> "$GITHUB_STEP_SUMMARY"
+          python -m app.cli.detections validate --format json > reports/attack-validation.json
+
       - name: ATT&CK coverage of the rule library
         if: always()
         run: |
