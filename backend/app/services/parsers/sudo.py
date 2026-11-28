@@ -9,7 +9,8 @@ RE_SUDO = re.compile(
 def parse_sudo_log(message: str) -> dict:
     """Parse a sudo log message into a normalised dict."""
     user = None
-    user_m = re.match(r"(\w+)\s*:", message)
+    # Usernames routinely contain '-', '.', '@' or '$' (www-data, svc.backup, DOMAIN$)
+    user_m = re.match(r"\s*([\w.@$-]+)\s*:", message)
     if user_m:
         user = user_m.group(1)
 
@@ -18,7 +19,8 @@ def parse_sudo_log(message: str) -> dict:
         kv[k.upper()] = v.strip()
 
     run_as = kv.get("USER") or ""
-    command = kv.get("COMMAND") or ""
+    # COMMAND is always the last field and may itself contain ';'
+    command = message.split("COMMAND=", 1)[1].strip() if "COMMAND=" in message else ""
 
     if not run_as:
         m = RE_SUDO.search(message)

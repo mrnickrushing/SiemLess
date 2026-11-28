@@ -26,3 +26,14 @@ def test_malformed_returns_partial():
     result = parse_sudo_log("this is not a sudo log")
     assert result["log_type"] == "sudo"
     assert result["category"] == "system"
+
+
+@pytest.mark.parametrize("user", ["www-data", "svc.backup", "op-t1", "CORP$"])
+def test_usernames_with_punctuation(user):
+    result = parse_sudo_log(f"{user} : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/bin/true")
+    assert result["user"] == user
+
+
+def test_command_keeps_semicolons():
+    result = parse_sudo_log("alice : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/bin/sh -c 'id; whoami'")
+    assert result["parsed_fields"]["command"] == "/bin/sh -c 'id; whoami'"
