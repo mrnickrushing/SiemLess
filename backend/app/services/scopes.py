@@ -27,6 +27,7 @@ _AGENT_ALLOW: tuple[tuple[str, re.Pattern], ...] = tuple(
         ("GET", r"/auth/me"),
         ("GET", r"/events(/[0-9a-fA-F-]{36})?"),
         ("GET", r"/search"),
+        ("GET", r"/search/query"),                 # pipe-query hunting (read-only)
         ("GET", r"/alerts(/[0-9a-fA-F-]{36})?"),
         ("GET", r"/stats/[\w-]+"),
         ("GET", r"/assets(/[\w.:-]+)?"),

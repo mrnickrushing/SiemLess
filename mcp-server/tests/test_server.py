@@ -23,6 +23,10 @@ def handler(request: httpx.Request) -> httpx.Response:
     if path == "/api/v1/search":
         return httpx.Response(200, json={"total": 1, "items": [{"id": "e1", "message": "x" * 2000,
                                                                  "parsed_fields": {"big": 1}}]})
+    if path == "/api/v1/search/query":
+        return httpx.Response(200, json={
+            "columns": ["source_ip", "users"], "rows": [{"source_ip": "192.0.2.99", "users": 9, "note": "y" * 900}],
+            "chart": {"type": "bar"}, "stats": {"compiled": "sql", "scanned": 12, "truncated": False}})
     if path == "/api/v1/agent/actions" and request.method == "POST":
         body = json.loads(request.content)
         return httpx.Response(201, json={"id": "a1", "status": "pending_approval", **body})
@@ -93,3 +97,14 @@ def test_missing_token_is_a_clear_error(monkeypatch):
     monkeypatch.delenv("SIEMLESS_TOKEN", raising=False)
     with pytest.raises(Exception, match="agent-scoped token"):
         SiemLessClient(base_url="http://siem")
+
+
+def test_hunt_runs_pipe_query_and_trims_output():
+    q = "log_type:okta action:failed | stats dc(user) as users by source_ip | where users >= 5"
+    out = call("hunt", {"query": q, "max_rows": 50})
+    req = calls[-1]
+    assert req.url.path == "/api/v1/search/query" and req.method == "GET"
+    assert req.url.params["q"] == q and req.url.params["max_rows"] == "50"
+    assert req.headers["x-agent-tool"] == "hunt"
+    assert out["rows"][0]["users"] == 9 and len(out["rows"][0]["note"]) == 500
+    assert "chart" not in out
