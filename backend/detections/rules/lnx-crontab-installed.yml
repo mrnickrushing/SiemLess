@@ -1,0 +1,26 @@
+id: lnx-crontab-installed
+name: User Crontab Installed or Replaced
+description: crontab run with a file argument, -e or -r (anything but -l) — installing a cron job is a common Linux persistence step.
+severity: medium
+category: endpoint
+mitre:
+  tactic: Persistence
+  techniques: [T1053.003]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, auditd]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: linux}
+    - {field: parsed_fields.Image, op: endswith, value: /crontab}
+    - {field: parsed_fields.CommandLine, op: regex, value: '(^|\s)-l(\s|$)', negate: true}
+    - {field: parsed_fields.CommandLine, op: regex, value: '^\S*crontab\s+\S'}
+threshold: 1
+time_window: 3600
+alert:
+  title: Crontab changed on {group}
+  description: "uid {user} installed or replaced a crontab on {group}."
+tags: [linux, auditd, persistence, cron]
+falsepositives:
+  - Configuration management (Ansible, Puppet) managing crontabs; suppress by user

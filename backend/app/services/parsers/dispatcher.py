@@ -26,6 +26,8 @@ from app.services.parsers.cloudtrail import is_cloudtrail, parse_cloudtrail
 from app.services.parsers.okta import is_okta, parse_okta
 from app.services.parsers.entra import is_entra_signin, parse_entra_signin
 from app.services.parsers.k8s_audit import is_k8s_audit, parse_k8s_audit
+from app.services.parsers.windows_events import is_windows_event, parse_windows_record
+from app.services.parsers.auditd import is_auditd_text, parse_auditd_text
 
 # Structured JSON formats recognised by shape, checked in order.
 STRUCTURED_PARSERS = (
@@ -33,6 +35,7 @@ STRUCTURED_PARSERS = (
     ("k8s_audit", is_k8s_audit, parse_k8s_audit),
     ("okta", is_okta, parse_okta),
     ("entra_id", is_entra_signin, parse_entra_signin),
+    ("windows", is_windows_event, parse_windows_record),
 )
 
 
@@ -82,11 +85,21 @@ class LogParser:
         """
         if isinstance(raw, str):
             text = raw.strip()
+            if is_auditd_text(text) and not text.startswith(("{", "[")):
+                return [self._finish(p, log_source) for p in parse_auditd_text(text)] or [self.parse(text, log_source)]
+            if text.startswith("<Event") and is_windows_event(text):
+                return [self.parse(text, log_source=log_source)]
             if not text.startswith(("{", "[")):
                 return [self.parse(text, log_source=log_source)]
             try:
                 data = json.loads(text)
             except json.JSONDecodeError:
+                lines = [ln for ln in text.splitlines() if ln.strip()]
+                if len(lines) > 1 and all(ln.lstrip().startswith("{") for ln in lines):
+                    out = []  # NDJSON (Winlogbeat / NXLog / Mordor exports)
+                    for ln in lines:
+                        out.extend(self.parse_records(ln, log_source=log_source))
+                    return out
                 return [self.parse(text, log_source=log_source)]
         else:
             data = raw
@@ -107,8 +120,26 @@ class LogParser:
         parsed["log_source"] = log_source
         return parsed
 
+    @staticmethod
+    def _finish(parsed: dict, log_source: str) -> dict:
+        parsed.setdefault("raw_log", "")
+        parsed["log_source"] = log_source
+        return parsed
+
     def parse(self, raw_log: str, log_source: str = "api") -> dict:
         raw_log = raw_log.strip()
+        if raw_log.startswith("<Event") and is_windows_event(raw_log):
+            parsed = parse_windows_record(raw_log)
+            parsed["raw_log"] = raw_log
+            parsed["log_source"] = log_source
+            return parsed
+        if is_auditd_text(raw_log) and not raw_log.startswith(("{", "[")):
+            events = parse_auditd_text(raw_log)
+            if events:
+                parsed = events[0]
+                parsed["raw_log"] = raw_log
+                parsed["log_source"] = log_source
+                return parsed
         fmt = self.detect_format(raw_log)
 
         if fmt == "json":
@@ -317,6 +348,13 @@ class LogParser:
         self, process: str, message: str
     ) -> tuple[str, dict, dict]:
         proc_lower = (process or "").lower()
+
+        if message.lstrip().startswith("<Event") and is_windows_event(message.strip()):
+            # Sysmon for Linux (and WEF→syslog bridges) send event XML over syslog
+            r = parse_windows_record(message.strip())
+            top = {k: r[k] for k in ("source_ip", "destination_ip", "user", "action", "source_port",
+                                     "destination_port", "severity") if r.get(k) is not None}
+            return r["log_type"], top, r.get("parsed_fields", {})
 
         if "sshd" in proc_lower:
             r = parse_ssh_log(message)

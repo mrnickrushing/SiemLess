@@ -1,0 +1,24 @@
+id: lnx-reverse-shell-command
+name: Linux Reverse Shell Command Line
+description: A process started with a classic reverse-shell command line (/dev/tcp redirection, nc -e, socat exec, mkfifo pipe).
+severity: critical
+category: endpoint
+mitre:
+  tactic: Execution
+  techniques: [T1059.004]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, auditd]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: linux}
+    - field: parsed_fields.CommandLine
+      op: contains
+      value: ['/dev/tcp/', '/dev/udp/', 'nc -e ', 'ncat -e ', 'nc.traditional -e', 'socat exec:', 'socat tcp-connect', 'mkfifo /tmp/', 'sh -i 2>&1', "pty.spawn("]
+threshold: 1
+time_window: 3600
+alert:
+  title: Reverse shell on {group}
+  description: "uid {user} started a reverse shell on {group}."
+tags: [linux, auditd, reverse-shell]

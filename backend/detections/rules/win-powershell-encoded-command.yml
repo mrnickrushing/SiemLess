@@ -1,0 +1,28 @@
+id: win-powershell-encoded-command
+name: PowerShell Launched with an Encoded Command
+description: PowerShell started with -EncodedCommand (or an abbreviation) and a base64 payload, the default launcher of Empire, Cobalt Strike and most commodity malware.
+severity: high
+category: endpoint
+mitre:
+  tactic: Execution
+  techniques: [T1059.001, T1027.010]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: in, value: [sysmon, windows]}
+    - {field: parsed_fields.sigma_category, op: equals, value: process_creation}
+    - {field: parsed_fields.os, op: equals, value: windows}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.Image, op: endswith, value: ['\powershell.exe', '\pwsh.exe']}
+        - {field: parsed_fields.OriginalFileName, op: in, value: [PowerShell.EXE, pwsh.dll]}
+    - {field: parsed_fields.CommandLine, op: regex, value: '\s[-/](e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}'}
+threshold: 1
+time_window: 3600
+alert:
+  title: Encoded PowerShell on {group}
+  description: "{user} launched PowerShell with an encoded command on {group}."
+tags: [windows, powershell, obfuscation]
+falsepositives:
+  - Management agents (SCCM, some RMM tools) that wrap scripts in -EncodedCommand

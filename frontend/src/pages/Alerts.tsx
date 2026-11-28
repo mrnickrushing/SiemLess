@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
@@ -26,8 +26,11 @@ import {
   TrendingUp,
   Briefcase,
   Link2,
+  Sparkles,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getAIStatus, getTriageRuns, triageAlertWithAI } from '../api/ai';
+import { useCopilot, useCopilotSelection } from '../context/CopilotContext';
 import { getAlerts, getAlert, updateAlert, getRelatedAlerts, createCaseFromAlert } from '../api/alerts';
 import { useReadOnly } from '../context/AuthContext';
 import { getTriageReports, decideTriage } from '../api/agent';
@@ -131,7 +134,76 @@ const AlertTriageDraft: React.FC<{ alertId: string }> = ({ alertId }) => {
   );
 };
 
+const RUN_STYLE: Record<string, string> = {
+  queued: 'text-cyber-muted', running: 'text-cyber-accent animate-pulse', completed: 'text-emerald-400',
+  failed: 'text-red-400', refused: 'text-amber-400', cancelled: 'text-cyber-muted', skipped_budget: 'text-amber-400',
+};
+
+/** On-demand AI triage + the run log (tokens, cost, latency, failures) for this alert. */
+const AlertAITriage: React.FC<{ alertId: string }> = ({ alertId }) => {
+  const readOnly = useReadOnly();
+  const qc = useQueryClient();
+  const { ask } = useCopilot();
+  const { data: status } = useQuery({ queryKey: ['ai', 'status'], queryFn: getAIStatus, staleTime: 60_000, retry: false });
+  const { data: runs } = useQuery({
+    queryKey: ['ai', 'triage-runs', alertId],
+    queryFn: () => getTriageRuns(alertId, 5),
+    retry: false,
+    refetchInterval: (q) => ((q.state.data ?? []).some((r) => r.status === 'queued' || r.status === 'running') ? 3000 : false),
+  });
+  const prevActive = React.useRef(false);
+  const active = (runs ?? []).some((r) => r.status === 'queued' || r.status === 'running');
+  React.useEffect(() => {
+    if (prevActive.current && !active) qc.invalidateQueries({ queryKey: ['agent-triage', 'alert', alertId] });
+    prevActive.current = active;
+  }, [active, alertId, qc]);
+  const run = useMutation({
+    mutationFn: () => triageAlertWithAI(alertId),
+    onSuccess: () => { toast.success('AI triage queued'); qc.invalidateQueries({ queryKey: ['ai', 'triage-runs', alertId] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const configured = !!status?.configured && status.enabled;
+  return (
+    <div className="border-t border-cyber-border pt-4">
+      <div className="flex items-center gap-2 mb-2">
+        <h4 className="text-sm font-semibold text-cyber-text flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-cyber-accent" />AI assist</h4>
+        <div className="ml-auto flex gap-1.5">
+          <button type="button" onClick={() => ask('Explain this alert: what happened, why it fired, and what should I check first?')}
+            className="cyber-btn-secondary text-xs px-2.5 py-1">Explain</button>
+          {!readOnly && (
+            <button type="button" onClick={() => run.mutate()} disabled={!configured || run.isPending || active}
+              title={configured ? `Runs ${status?.triage_model} as agent:ai-triage; output is a draft for you to accept or discard` : 'Needs ANTHROPIC_API_KEY on the server'}
+              className="cyber-btn-primary text-xs px-2.5 py-1 disabled:opacity-40">
+              {active ? 'Triaging…' : 'Triage with AI'}
+            </button>
+          )}
+        </div>
+      </div>
+      {!configured && status && (
+        <p className="text-[11px] text-cyber-muted">AI triage is off: no Anthropic API key is configured. The copilot still answers from the docs.</p>
+      )}
+      {(runs ?? []).length > 0 && (
+        <div className="space-y-1 mt-2">
+          {(runs ?? []).map((r) => (
+            <div key={r.id} className="text-[11px] font-mono flex flex-wrap gap-x-3 gap-y-0.5 bg-cyber-bg/50 border border-cyber-border/50 rounded px-2 py-1.5">
+              <span className={RUN_STYLE[r.status] ?? 'text-cyber-muted'}>{r.status}</span>
+              <span className="text-cyber-muted">{r.trigger}</span>
+              <span className="text-cyber-muted">{r.served_model || r.model}</span>
+              <span className="text-cyber-muted">{r.tool_calls} tools</span>
+              <span className="text-cyber-muted">{(r.input_tokens + r.output_tokens).toLocaleString()} tok</span>
+              <span className="text-cyber-muted">${(r.cost_usd ?? 0).toFixed(4)}</span>
+              {r.latency_ms != null && <span className="text-cyber-muted">{(r.latency_ms / 1000).toFixed(1)}s</span>}
+              {r.error && <span className="w-full text-red-400 font-sans">{r.error}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ alertId, onClose }) => {
+  useCopilotSelection({ alert_id: alertId });
   const readOnly = useReadOnly();
   const queryClient = useQueryClient();
   const [editStatus, setEditStatus] = useState<AlertStatus | ''>('');
@@ -235,6 +307,7 @@ const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ 
                   {alert.mitre_technique && <div className="flex gap-2 text-xs mt-1"><span className="text-cyber-muted">Technique:</span><span className="text-cyber-text font-mono">{alert.mitre_technique}</span></div>}
                 </div>
               )}
+              <AlertAITriage alertId={alertId} />
               <AlertTriageDraft alertId={alertId} />
               <RelatedAlerts alertId={alertId} />
               <div className="border-t border-cyber-border pt-4">
@@ -315,7 +388,21 @@ const AlertTimeline: React.FC = () => {
 
 const Alerts: React.FC = () => {
   const [filters, setFilters] = useState<AlertFilters>({ page: 1, page_size: 20 });
-  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
+  // ?alert=<id> deep links (desktop notifications, copilot, shared links) open that alert
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedAlertId, setSelectedAlertIdState] = useState<string | null>(searchParams.get('alert'));
+  const setSelectedAlertId = (id: string | null) => {
+    setSelectedAlertIdState(id);
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('alert', id);
+    else next.delete('alert');
+    setSearchParams(next, { replace: true });
+  };
+  useEffect(() => {
+    const fromUrl = searchParams.get('alert');
+    if (fromUrl !== selectedAlertId) setSelectedAlertIdState(fromUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['alerts', filters],

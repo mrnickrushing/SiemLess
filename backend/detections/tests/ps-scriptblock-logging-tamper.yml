@@ -1,0 +1,13 @@
+rule: ps-scriptblock-logging-tamper
+cases:
+  - name: Empire stager disabling script block logging (OTRF) fires
+    expect: alert
+    events: [{sample: windows/ps4104_download_cradle.json}]
+  - name: classic amsiInitFailed bypass fires
+    expect: alert
+    events:
+      - sample: windows/security4104_scriptblock.json
+        patch: {ScriptBlockText: "[Ref].Assembly.GetType('System.Management.Automation.AmsiUtils').GetField('amsiInitFailed','NonPublic,Static').SetValue($null,$true)"}
+  - name: Windows-shipped DSC script block (OTRF) stays quiet
+    expect: no_alert
+    events: [{sample: windows/security4104_scriptblock.json}]

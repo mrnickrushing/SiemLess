@@ -61,12 +61,15 @@ _READONLY_DENY_GET: tuple[re.Pattern, ...] = tuple(
     for p in (r"/admin", r"/auth/oidc/configs", r"/connectors", r"/integrations", r"/threat-feeds", r"/retention")
 )
 # readonly: the only POSTs allowed — none of them stores or changes anything,
-# except /demo/replay, which only replays the scripted demo (rate-limited).
+# except /demo/replay, which only replays the scripted demo (rate-limited), and
+# /ai/copilot/chat, which stores the caller's own conversation (budget-limited).
 _READONLY_ALLOW_POST: tuple[re.Pattern, ...] = tuple(
     re.compile(f"^{_API}{p}$")
     for p in (r"/auth/logout", r"/rules/[0-9a-fA-F-]{36}/run-tests", r"/demo/replay",
               # playbook simulation / validation render plans and never touch anything
-              r"/playbooks/[0-9a-fA-F-]{36}/simulate", r"/playbooks/validate")
+              r"/playbooks/[0-9a-fA-F-]{36}/simulate", r"/playbooks/validate",
+              r"/search/query",   # pipe-query hunting reads only
+              r"/ai/copilot/chat")  # copilot: read-only tools, budget-limited
 )
 
 

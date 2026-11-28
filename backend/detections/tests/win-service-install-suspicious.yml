@@ -1,0 +1,15 @@
+rule: win-service-install-suspicious
+cases:
+  - name: Empire psexec service running %COMSPEC% /C powershell -enc (OTRF) fires
+    expect: alert
+    events: [{sample: windows/system7045_service_powershell.json}]
+  - name: a normal svchost-hosted service stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/system7045_service_powershell.json
+        patch: {ServiceName: 'AarSvc', ImagePath: 'C:\Windows\system32\svchost.exe -k AarSvcGroup -p'}
+  - name: a vendor driver service stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/system7045_service_powershell.json
+        patch: {ServiceName: 'VBoxSup', ImagePath: '\SystemRoot\system32\DRIVERS\VBoxSup.sys'}

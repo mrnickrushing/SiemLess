@@ -473,13 +473,19 @@ def _timeout_error(message: str) -> HTTPException:
     )
 
 
+def _log_safe(value: str, limit: int) -> str:
+    """Neutralise CR/LF and other control characters so user input can't forge log lines."""
+    text = str(value)[:limit].replace("\r", "\\r").replace("\n", "\\n")
+    return "".join(ch if ch.isprintable() else f"\\x{ord(ch):02x}" for ch in text)
+
+
 async def _run_pipe_query(db: AsyncSession, username: str, body: PipeQueryRequest) -> dict:
     from sqlalchemy.exc import DBAPIError
 
     from app.services.query.runner import execute
 
     _check_rate_limit(username)
-    logger.info("HUNT user=%s query=%r", username, body.q)
+    logger.info("HUNT user=%s query=%s", _log_safe(username, 255), _log_safe(body.q, 2000))
     try:
         return await execute(db, body.q, body.start_time, body.end_time, body.max_rows)
     except QueryError as exc:

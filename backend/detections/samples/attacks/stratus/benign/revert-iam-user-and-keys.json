@@ -7,7 +7,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:28:24Z",
@@ -40,7 +40,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:28:24Z",
@@ -51,7 +51,7 @@
    "userAgent": "stratus-red-team_21b27090-a535-432d-97e9-a519a2bda2fe",
    "requestParameters": {
     "userName": "malicious-iam-user",
-    "accessKeyId": "AKIATFQR7NSCQLA2F4OD"
+    "accessKeyId": "AKIA12992551CEXAMPLE"
    },
    "responseElements": null,
    "requestID": "a67baf7f-8ce8-49c0-9076-8270470ba791",
@@ -74,7 +74,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:28:24Z",
@@ -108,7 +108,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:28:24Z",
@@ -141,7 +141,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:28:24Z",
@@ -174,7 +174,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:28:24Z",
@@ -185,7 +185,7 @@
    "userAgent": "stratus-red-team_2a9377af-f140-478b-b688-f35019ca8517",
    "requestParameters": {
     "userName": "stratus-red-team-backdoor-u-user",
-    "accessKeyId": "AKIATFQR7NSC3ZO6PKAZ"
+    "accessKeyId": "AKIA8D904A23FEXAMPLE"
    },
    "responseElements": null,
    "requestID": "36611e0f-b0da-4031-8346-ae89764f751f",

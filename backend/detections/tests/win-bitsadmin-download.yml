@@ -1,0 +1,10 @@
+rule: win-bitsadmin-download
+cases:
+  - name: Atomic T1197 bitsadmin /transfer from GitHub (OTRF) fires
+    expect: alert
+    events: [{sample: windows/sysmon1_bitsadmin_download.json}]
+  - name: listing BITS jobs stays quiet
+    expect: no_alert
+    events:
+      - sample: windows/sysmon1_bitsadmin_download.json
+        patch: {CommandLine: 'bitsadmin.exe /list /allusers /verbose'}

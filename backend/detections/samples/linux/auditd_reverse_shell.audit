@@ -1,0 +1,6 @@
+node=web01 type=SYSCALL msg=audit(1767873600.101:51001): arch=c000003e syscall=59 success=yes exit=0 a0=55d6f0a1b2c0 a1=55d6f0a1c3d0 a2=55d6f0a1d4e0 a3=8 items=2 ppid=4120 pid=4188 auid=33 uid=33 gid=33 euid=33 suid=33 fsuid=33 egid=33 sgid=33 fsgid=33 tty=pts1 ses=12 comm="bash" exe="/usr/bin/bash" key="exec"
+node=web01 type=EXECVE msg=audit(1767873600.101:51001): argc=3 a0="bash" a1="-c" a2=62617368202D69203E26202F6465762F7463702F3230332E302E3131332E35302F3434343420303E2631
+node=web01 type=CWD msg=audit(1767873600.101:51001): cwd="/var/www/html"
+node=web01 type=PATH msg=audit(1767873600.101:51001): item=0 name="/usr/bin/bash" inode=131 dev=08:01 mode=0100755 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+node=web01 type=PROCTITLE msg=audit(1767873600.101:51001): proctitle=62617368002D630062617368202D69203E26202F6465762F7463702F3230332E302E3131332E35302F3434343420303E2631
+node=web01 type=EOE msg=audit(1767873600.101:51001): 

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connect to SiemLess</title>
+  <link rel="stylesheet" href="connect.css" />
+</head>
+<body>
+  <main class="card">
+    <header>
+      <img class="logo" src="../assets/icon.png" alt="" />
+      <div>
+        <h1>SiemLess</h1>
+        <p class="sub">Connect to your SiemLess server</p>
+      </div>
+    </header>
+
+    <form id="connect-form" novalidate>
+      <label for="url">Server address</label>
+      <input id="url" name="url" type="text" autocomplete="url" spellcheck="false"
+             placeholder="https://siem.example.com or localhost:8000" required autofocus />
+      <label for="label">Name <span class="muted">(optional)</span></label>
+      <input id="label" name="label" type="text" maxlength="80" placeholder="Production SOC" />
+
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+
+      <section id="cert" class="cert" hidden>
+        <h2>Untrusted certificate</h2>
+        <p>This server's certificate is not signed by an authority this computer trusts.
+           Only continue if the fingerprint below matches the one your administrator gave you.
+           SiemLess will trust <strong>only this exact certificate</strong> for this host.</p>
+        <dl>
+          <dt>Subject</dt><dd id="cert-subject"></dd>
+          <dt>Issuer</dt><dd id="cert-issuer"></dd>
+          <dt>Valid until</dt><dd id="cert-valid"></dd>
+          <dt>SHA-256</dt><dd id="cert-fp" class="mono"></dd>
+        </dl>
+        <label class="check"><input id="cert-confirm" type="checkbox" /> I have verified this fingerprint</label>
+      </section>
+
+      <div class="actions">
+        <button type="button" id="test" class="secondary">Test</button>
+        <button type="submit" id="connect" class="primary">Connect</button>
+      </div>
+    </form>
+
+    <section id="recent" hidden>
+      <h2>Recent servers</h2>
+      <ul id="server-list"></ul>
+    </section>
+
+    <footer>
+      <span id="app-version"></span>
+      <span>The desktop app is a client: run the server with Docker Compose, Helm, or use a hosted instance.</span>
+    </footer>
+  </main>
+  <script src="connect.js"></script>
+</body>
+</html>

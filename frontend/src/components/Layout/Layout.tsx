@@ -5,6 +5,8 @@ import DemoBanner from './DemoBanner';
 import KeyboardShortcutsModal from '../shared/KeyboardShortcutsModal';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useTheme } from '../../context/ThemeContext';
+import { CopilotProvider } from '../../context/CopilotContext';
+import CopilotPanel from '../copilot/CopilotPanel';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -24,6 +26,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   });
 
   return (
+    <CopilotProvider>
     <div className="flex min-h-screen bg-cyber-bg">
       {/* Mobile backdrop */}
       {sidebarOpen && (
@@ -76,7 +79,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
       {/* Keyboard shortcuts modal */}
       <KeyboardShortcutsModal open={shortcutsOpen} onClose={closeHelp} />
+
+      {/* AI copilot: slide-over, Ctrl/Cmd+J */}
+      <CopilotPanel />
     </div>
+    </CopilotProvider>
   );
 };
 
