@@ -34,7 +34,8 @@ class RBACService:
             result = await db.execute(select(OrgUser).where(OrgUser.username == username))
             user = result.scalars().first()
         except Exception as exc:
-            logger.warning("RBAC lookup failed for %s, denying: %s", username, exc)
+            safe_user = str(username)[:255].replace("\r", "\\r").replace("\n", "\\n")
+            logger.warning("RBAC lookup failed for %s, denying: %s", safe_user, type(exc).__name__)
             return None
         if user is not None:
             return user.role
