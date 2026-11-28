@@ -15,12 +15,19 @@ client.interceptors.response.use(
         window.location.href = '/login';
       }
     }
+    const detail = error.response?.data?.detail;
+    // Structured errors ({error, position, token}) come from the hunt query API
+    const structured =
+      detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.error === 'string';
     const message =
-      error.response?.data?.detail ||
+      (structured ? detail.error : typeof detail === 'string' ? detail : undefined) ||
       error.response?.data?.message ||
       (error.request ? 'Network error — unable to reach the server' : error.message) ||
       'An unknown error occurred';
-    return Promise.reject(new Error(message));
+    const err = new Error(message) as Error & { detail?: unknown; status?: number };
+    err.detail = detail;
+    err.status = error.response?.status;
+    return Promise.reject(err);
   }
 );
 

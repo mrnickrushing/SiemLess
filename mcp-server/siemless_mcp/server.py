@@ -115,6 +115,28 @@ def search_events(
     return data
 
 
+@mcp.tool(description="Hunt with a pipe query: '<filter> | <command> | ...'. Commands: where, eval, stats "
+                      "(count dc sum avg min max values earliest latest ... by f), timechart span=1h, sort -f, "
+                      "head N, table, rename, dedup, top/rare. Example: 'log_type:okta action:failed earliest=-24h "
+                      "| stats dc(user) as users by source_ip | where users >= 5 | sort -users'. "
+                      "Fields: event columns or parsed_fields.<vendor.path>. Returns columns, rows and stats.")
+def hunt(
+    query: Annotated[str, Field(min_length=1, max_length=2000)],
+    start_time: Optional[str] = None,
+    end_time: Optional[str] = None,
+    max_rows: Annotated[int, Field(ge=1, le=500)] = 100,
+) -> Any:
+    data = _call("hunt", "GET", "/search/query", params={"q": query, "start_time": start_time,
+                                                         "end_time": end_time, "max_rows": max_rows})
+    if isinstance(data, dict) and isinstance(data.get("rows"), list):
+        for row in data["rows"]:
+            for k, v in row.items():
+                if isinstance(v, str) and len(v) > 500:
+                    row[k] = v[:500]
+        data.pop("chart", None)
+    return data
+
+
 @mcp.tool(description="Full detail of one event, including parsed vendor fields (parsed_fields).")
 def get_event(event_id: str) -> Any:
     data = _call("get_event", "GET", f"/events/{event_id}")
