@@ -142,7 +142,7 @@ level: high
     def test_unmapped_logsource_imports_disabled(self):
         conv = convert("""
 title: proc
-logsource: {product: windows, category: process_creation}
+logsource: {product: macos, category: process_creation}
 detection:
   selection: {Image|endswith: '\\\\mimikatz.exe'}
   condition: selection

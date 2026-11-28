@@ -37,7 +37,15 @@ def _with_event_id(result: dict, message: str) -> dict:
 
 def parse_windows_event(message: str) -> dict:
     """Parse a Windows security event log message."""
-    return _with_event_id(_parse_windows_event(message), message)
+    result = _with_event_id(_parse_windows_event(message), message)
+    # Expose the Security-log field names Sigma rules use, like the structured parser does
+    pf = result.setdefault("parsed_fields", {})
+    if result.get("user"):
+        pf.setdefault("TargetUserName", result["user"])
+    if result.get("source_ip"):
+        pf.setdefault("IpAddress", result["source_ip"])
+    pf.setdefault("os", "windows")
+    return result
 
 
 def _parse_windows_event(message: str) -> dict:
