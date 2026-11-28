@@ -7,7 +7,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:01:55Z",
@@ -40,7 +40,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:01:56Z",
@@ -73,7 +73,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:01:59Z",
@@ -106,7 +106,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:04Z",
@@ -122,7 +122,7 @@
    },
    "responseElements": {
     "credentials": {
-     "accessKeyId": "ASIATFQR7NSC2AF7XJOS",
+     "accessKeyId": "ASIA2EEAFD5CEEXAMPLE",
      "sessionToken": "IQoJb3JpZ2luX2VjECwaCXVzLWVhc3QtMSJHMEUCIHnrRyin0Qc+XFR/NLmDb8+SS87NjaO/cjWDiGjJKtbxAiEApBJf2HH+RENKoHqfOHQG+1D6jc9k2zWbWwCUe7bIWQcqtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDPDZmeoeuPPQOqcj6CqIAtzKvS9cJyMfgXmhTtvvR+O961uDzwZrt+GrIMwq4TYrO1EbGStgoTUjQMr9zWx9+J+t1sbC8cJRH3tt4135+HDyYuzyVd69pH8UNHjP8Yek4oLzZSr/Rz0lBngw6ntQoGps6qrAu3/1A+kfkbY688p2WpemBkPQNxEWZGN9iIpAeFPlai3uoldvz3keObO3+yUQcfN9Zip9L/48okpiWM01K/2CRVGrLNzU7yjjuVTtep2mR6SlLUX91mHN7WMJ82Vbt6R8trasT9k1tIx66XzBu9ncYR21HXaTnavnnDdsN4HfTglqDQTQ/J4jBHp24o0xZS/qiwdltiPcTv5W8pwixvOWVzBD4TC85q+lBjqdAVEvyOM5kOl7MqrrePo6biEZtRE8EIvcbw8HBqF2ZgfboXDA1t8qpOXX+R9217122eAYXWQwbFYoQeXcfvIYO7QgtDoHh/rST1sM+5TnXvYGTW1MRBZ+VRtTyCxPCQOMPY1pV1ezXenYFKiT972HHud0QnzMp0Ys7x4VBYfeR6hCm5JJXohkxS3cDFXMuPE9Nh3Mu8dSfdYtkZdj8jw=",
      "expiration": "Jul 10, 2023, 12:17:04 PM"
     },
@@ -158,7 +158,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:04Z",
@@ -174,7 +174,7 @@
    },
    "responseElements": {
     "credentials": {
-     "accessKeyId": "ASIATFQR7NSCVW2R4OHT",
+     "accessKeyId": "ASIA8043C9F81EXAMPLE",
      "sessionToken": "IQoJb3JpZ2luX2VjECwaCXVzLWVhc3QtMSJHMEUCIGkcihPXJOmN6gPN7IHiX9Je37BWcUL47ZlatVAT7mebAiEA0vQsiIYD+FlrtJYAJmZ5gZlYIvDNsby5toR5zQKWDT8qtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDCLiqhyNt4yaJx5uSSqIAs32jNZ50VwEd3aU8UgIqNu7sM7p1hTcczSqc9ljOPBG6Lt+amGzbOi8iVYDqjeOigRVA9Bg/TTygUnPwn0FdQISnNpGmlNDekIUpuDVmVpgBF1Wn6SkHGxn2tmqfAUkWrqXn9rwAv80SqecBTOcVH79BsW0/RHgRL1bfcFfy4fUQuicx1apHDQr7Bm5WYNAAbAKLXrW2Vgr4wcXBQdS+Xw23lk5hjQBH0i4dng1VWLii9qeGCl7Tc4Th5tSYA9lXqfvB8NZ3IGTKq6IUUL7MtoYyG+i5gnjq7E0hLyqDWIt1SEcuQZn1DfiBHFQPSf2bXyZfE4PA08+nkoskkCTQ4Ejv+Xm+FYO2DC85q+lBjqdAQk6XGyxBnLvQjPcmzPCwqpqiYSx8x58lZHYqZ7e+VQcCuS+nQnTXwHQQOR28jS+tDewgdbRH/tT8efySKPFYzI+Fmn7mULpYnC+yLO0ONj1ezWYCj30aPDohyESNomQbgnlCcP3jYXKDMXSC5mUnBYoyYxQMDQmGExQmER5QkBt+8BUyqxy5pxAlwWEqWvK/YiCkinXCNUSLyW7uj4=",
      "expiration": "Jul 10, 2023, 12:17:04 PM"
     },
@@ -210,7 +210,7 @@
     "principalId": "AROATFQR7NSCRI4ZA26CX:aws-go-sdk-1688990515440126480",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-leave-org-role/aws-go-sdk-1688990515440126480",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSCVW2R4OHT",
+    "accessKeyId": "ASIA8043C9F81EXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",

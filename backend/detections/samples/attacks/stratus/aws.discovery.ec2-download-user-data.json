@@ -7,7 +7,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:45Z",
@@ -40,7 +40,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:46Z",
@@ -73,7 +73,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:49Z",
@@ -106,7 +106,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:54Z",
@@ -122,7 +122,7 @@
    },
    "responseElements": {
     "credentials": {
-     "accessKeyId": "ASIATFQR7NSC6LRKSQNV",
+     "accessKeyId": "ASIA0A6110F3EEXAMPLE",
      "sessionToken": "IQoJb3JpZ2luX2VjECwaCXVzLWVhc3QtMSJHMEUCIQC7NZbZQHrI2azHxQMlkomyefocE+qMkhvIRYFPi/WZSQIgG1RbueXktu8QgtdAPvQvP2uszUozRkni/eDnr9pMEEcqtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDNLcNZh1JETOR7A3eCqIAm1Uk1mAt5PQwH7iWzgSq7gQS+SHaGnZkubGOWfSMLEwgDQGUzOoLQki9/v/1UUCpLALIAKsyDq4a+iBIHjo8CAxgv8f/C+6GTmCUeqGOKmF61LKjzDle2NW9USTgkW/dVP+jc1S1LY5MozrUW8xaNPCAE1+UuNaeXaK1OfsA1GyYWX5c+CJjLMMYe/aVWWzKaWzt8cStbmsjZev+pnciKgAVUNj0+k4baZu7teJeEEWOW3YUM2ml0rrggi5wvpvHKPf9D3RUbTw29YVXdsBiwuVPgXT3PDPuEQk65vTJV762YRQLxTXjS5GssNneSCR3aS2l5BGijyfbPdJj9sllbHE7F2ExXscxDDu5q+lBjqdAS5rT5fnvusPCBbSz34PyZaIZfMl/AEXvuef4d5BT+OUjG+BfFfugFKhQNHY2iUWrSGVkC3heTguKIbQjflhzB/PVbuioukm0gGA1Ys4/8ITUNA/HizLkU/VJJmdQ4uE1PsxV0tXItfiQpvDCmjoLuzEcBioEA0tarCUKggpKhCtJ+tyJUkorBwx+YBIrphQvRmtOc20thRmMqGeNaU=",
      "expiration": "Jul 10, 2023, 12:17:54 PM"
     },
@@ -158,7 +158,7 @@
     "principalId": "AIDATFQR7NSC5AU2ZV3IE",
     "arn": "arn:aws:iam::123837392027:user/bert-jan",
     "accountId": "123837392027",
-    "accessKeyId": "AKIATFQR7NSC8Q4X20BJ",
+    "accessKeyId": "AKIAA2F3C0834EXAMPLE",
     "userName": "bert-jan"
    },
    "eventTime": "2023-07-10T12:02:54Z",
@@ -174,7 +174,7 @@
    },
    "responseElements": {
     "credentials": {
-     "accessKeyId": "ASIATFQR7NSC2632JLFK",
+     "accessKeyId": "ASIACBFC3C36DEXAMPLE",
      "sessionToken": "IQoJb3JpZ2luX2VjECwaCXVzLWVhc3QtMSJHMEUCIQCGbwZuv1Ul6Y4CuMOxcycNJ7vJ324Q68Io+qBmXl91LwIgQ1/zYm29Hp3azM0RaDTw2MEOFJNXYpR12vjfro3szVUqtAIIpf//////////ARABGgwyMTgwMDczMDEyNTMiDNBJSCE9hrJoTpun/iqIAlDJNjUb1eeBlEv1JrdR35MA1saqc4j6q98UqY8U8AZOtse8eznPRgTFSzAVfmQbyL6+a0UmOtFrGJPKil8n3zUvgQ3liDZE4jXdp7+41CABp4uBiAPHnvjPAN2tbrxwYT4fU6wB9ew3OCkHegU7fD4APAwf15PzTesoNuha//BkNsdQ9oR/HuqRrmv1kp0xwk+k3yYeoKuOED+9XIEskYHGZnW+VKmIG3KJmGw2GurcTKJ6RTFsTAJlslielsfeVlCC44xc5yofSkJAIVJ/x7apJ3pIs/+DqaBtLPKIvRoJ2LYjy+XkJYSs/Mx886Eu8jzQlCB+vIo9Llvi0ItkDu8BS4bHQ3raqjDu5q+lBjqdAbh4xvpOOHbGxWtk3Ny6F1mBt5wQ2evCoj6vJNWaHPH+9I1diTkZpgrC/BRf8K/gl//ZIecV8RP2JY0qbeR4teMpfCp1sye/JEXWWx3Qf1swFnaPmFfzm9TslEixH/7NO1RKEuviUduJLsxc18TcnK3Ha4UbzEfP+RSzKDi1Cqjp1CXQEWAUY/EZ5qN9r8JtXSmLxldEbzd4bntDJpg=",
      "expiration": "Jul 10, 2023, 12:17:54 PM"
     },
@@ -210,7 +210,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -259,7 +259,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -308,7 +308,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -357,7 +357,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -406,7 +406,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -455,7 +455,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -504,7 +504,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -553,7 +553,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -602,7 +602,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -651,7 +651,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -700,7 +700,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -749,7 +749,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -798,7 +798,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -847,7 +847,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",
@@ -896,7 +896,7 @@
     "principalId": "AROATFQR7NSCWCZMFXMXZ:aws-go-sdk-1688990565286187801",
     "arn": "arn:aws:sts::123837392027:assumed-role/stratus-red-team-get-usr-data-role/aws-go-sdk-1688990565286187801",
     "accountId": "123837392027",
-    "accessKeyId": "ASIATFQR7NSC2632JLFK",
+    "accessKeyId": "ASIACBFC3C36DEXAMPLE",
     "sessionContext": {
      "sessionIssuer": {
       "type": "Role",

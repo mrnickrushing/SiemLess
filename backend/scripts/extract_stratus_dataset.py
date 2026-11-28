@@ -18,6 +18,7 @@ Records are copied verbatim, except that very long certificate bodies are
 truncated to keep the fixtures small.
 """
 import glob
+import hashlib
 import json
 import re
 import sys
@@ -94,8 +95,24 @@ def label_for(record: dict) -> tuple[str, str] | None:
     return None
 
 
+_KEY_ID = re.compile(r"\b(AKIA|ASIA)([A-Z0-9]{16})\b")
+
+
+def _placeholder_key_id(m: "re.Match") -> str:
+    """Swap real access key IDs for stable AWS-documentation-style placeholders.
+
+    Key IDs aren't credentials on their own, but secret scanners (Trivy,
+    gitleaks) rightly flag them; the same real ID always maps to the same
+    placeholder, so correlation across records is preserved.
+    """
+    if m.group(0).endswith("EXAMPLE"):
+        return m.group(0)
+    digest = hashlib.sha256(m.group(0).encode()).hexdigest().upper()
+    return f"{m.group(1)}{digest[:9]}EXAMPLE"
+
+
 def trim(record: dict) -> dict:
-    text = json.dumps(record)
+    text = _KEY_ID.sub(_placeholder_key_id, json.dumps(record))
     text = re.sub(r"(-----BEGIN CERTIFICATE-----)[^\"]{200,}?(-----END CERTIFICATE-----)",
                   r"\1\\n...truncated...\\n\2", text)
     return json.loads(text)
