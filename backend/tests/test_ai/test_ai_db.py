@@ -330,3 +330,26 @@ async def test_manual_triage_endpoint(env):
         ro = await anon.post(f"/ai/triage/{alert_id}",
                              headers={"Authorization": f"Bearer {create_access_token('demo', scope='readonly')}"})
         assert ro.status_code == 403
+
+
+async def test_runs_orphaned_by_a_restart_are_reclaimed(env):
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.models.ai import AITriageRun
+
+    old = datetime.now(timezone.utc) - timedelta(hours=2)
+    async with env["Session"]() as db:
+        stale = AITriageRun(alert_id=str(uuid.uuid4()), trigger="auto", requested_by="agent:ai-triage",
+                            model="claude-opus-5-5", status="running", created_at=old)
+        fresh = AITriageRun(alert_id=str(uuid.uuid4()), trigger="manual", requested_by="admin",
+                            model="claude-opus-5-5", status="queued")
+        db.add_all([stale, fresh])
+        await db.commit()
+        ids = (stale.id, fresh.id)
+    assert await env["svc"].reclaim_orphans() >= 1
+    async with env["Session"]() as db:
+        got = {r.id: r for r in (await db.execute(select(AITriageRun).where(AITriageRun.id.in_(ids)))).scalars()}
+    assert got[ids[0]].status == "cancelled" and "restarted" in got[ids[0]].error
+    assert got[ids[1]].status == "queued"          # a live run in another replica is left alone

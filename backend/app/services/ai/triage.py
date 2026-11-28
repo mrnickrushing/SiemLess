@@ -72,9 +72,30 @@ class TriageService:
         level = (settings.AI_AUTO_TRIAGE or "off").lower()
         return SEVERITY_RANK.get(level) if level in ("high", "critical") else None
 
+    async def reclaim_orphans(self) -> int:
+        """The queue lives in memory, so runs left queued/running by a process that
+        stopped would stay that way forever (and block re-triage of their alert).
+        Mark them cancelled. Only rows older than twice the run timeout are touched,
+        so a live run in another replica is never reclaimed."""
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=2 * settings.AI_TRIAGE_TIMEOUT_SECONDS)
+        async with AsyncSessionLocal() as db:
+            rows = (await db.execute(select(AITriageRun).where(
+                AITriageRun.status.in_(("queued", "running")), AITriageRun.created_at < cutoff))).scalars().all()
+            for run in rows:
+                run.status, run.error = "cancelled", "interrupted: the server restarted before this run finished"
+                run.finished_at = datetime.now(timezone.utc)
+            await db.commit()
+        return len(rows)
+
     async def start(self) -> None:
         if self._workers:
             return
+        try:
+            n = await self.reclaim_orphans()
+            if n:
+                logger.info("AI triage: cancelled %d run(s) orphaned by a restart", n)
+        except Exception:  # never block start-up on housekeeping
+            logger.warning("AI triage: could not reclaim orphaned runs", exc_info=True)
         for i in range(max(1, min(2, settings.AI_TRIAGE_CONCURRENCY))):
             self._workers.append(asyncio.create_task(self._worker(), name=f"ai-triage-{i}"))
         if self.auto_threshold is not None:

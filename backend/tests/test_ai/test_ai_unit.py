@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.services.ai import knowledge, llm
-from app.services.ai.copilot import offline_answer
+from app.services.ai.copilot import offline_answer, trim_excerpt
 from app.services.ai.tools import (
     APP_ROUTES,
     COPILOT_TOOLS,
@@ -185,6 +185,15 @@ def test_offline_answer_cites_docs_and_offers_walkthroughs():
     text, citations, actions = offline_answer("how do I hunt for a password spray", "no Anthropic API key is configured")
     assert "AI answers are unavailable" in text
     assert citations and any(a["type"] == "walkthrough" for a in actions)
+
+
+def test_trim_excerpt_keeps_markdown_valid():
+    doc = "Intro line\n\n```yaml\n" + "\n".join(f"key{i}: value" for i in range(80)) + "\n```\n**Bold tail**"
+    out = trim_excerpt(doc, limit=200)
+    assert len(out) < 260 and out.endswith("…")
+    assert out.count("```") % 2 == 0          # fence closed
+    assert "**Bold" not in out                  # no half-cut emphasis
+    assert trim_excerpt("short") == "short"
 
 
 # -- settings, pricing, fallbacks -------------------------------------------------------------

@@ -120,6 +120,28 @@ async def _history(db, conv_id) -> list[dict]:
     return msgs
 
 
+def trim_excerpt(text: str, limit: int = 600) -> str:
+    """Shorten a docs excerpt at a line boundary, closing any open code fence, so it
+    still renders as valid Markdown (no half-cut **bold** or unterminated ```)."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    kept: list[str] = []
+    size = 0
+    for line in text.splitlines():
+        if kept and size + len(line) + 1 > limit:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    if len(kept) == 1 and len(kept[0]) > limit:
+        kept[0] = kept[0][:limit].rsplit(" ", 1)[0]
+    if sum(1 for ln in kept if ln.lstrip().startswith("```")) % 2:
+        kept.append("```")
+    while kept and not kept[-1].strip():
+        kept.pop()
+    return "\n".join(kept) + "\n\n…"
+
+
 def offline_answer(message: str, reason: str) -> tuple[str, list[dict], list[dict]]:
     hits = knowledge.search_docs(message, k=4)
     walks = knowledge.suggest_walkthroughs(message, k=2)
@@ -127,9 +149,7 @@ def offline_answer(message: str, reason: str) -> tuple[str, list[dict], list[dic
     citations, actions = [], []
     doc_hits = [h for h in hits if h["type"] == "doc"]
     for h in doc_hits[:3]:
-        excerpt = h["excerpt"].strip()
-        if len(excerpt) > 600:
-            excerpt = excerpt[:600].rsplit(" ", 1)[0] + " …"
+        excerpt = trim_excerpt(h["excerpt"])
         lines += [f"**{h['title']}**", "", excerpt, ""]
         citations.append({k: h[k] for k in ("type", "id", "title", "url")})
     for w in walks:

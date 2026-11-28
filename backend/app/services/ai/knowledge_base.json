@@ -5,6 +5,7 @@
   "mcp-server/README.md",
   "deploy/README.md",
   "docs/agent-evaluation.md",
+  "docs/ai-copilot.md",
   "docs/attack-validation.md",
   "docs/demo.md",
   "docs/query-language.md"
@@ -377,6 +378,78 @@
    "heading": "Findings from building this",
    "anchor": "findings-from-building-this",
    "text": "* **Fixed: sudo parser dropped usernames.** It only matched `\\w+`, so\n  `www-data`, `svc.backup` or `op-7` became no user. Every sudo event then\n  grouped as `__all__` and was deduplicated into a single alert. It also cut\n  `COMMAND=` at the first `;`. Regression tests are in\n  `backend/tests/test_parsers/test_sudo.py`.\n* **Not fixed here: playbooks never run.** `backend/app/services/event_store.py`\n  only imports `AsyncSessionLocal` inside the UEBA branch, so with UEBA off\n  every `_run_playbooks` task dies with `NameError` (\"Task exception was never\n  retrieved\" in the logs).\n* **Dataset design note: all root logins share one alert.**\n  `aws-console-login-without-mfa` groups by user, and every root login is user\n  `root`. Root logins without MFA in different AWS accounts therefore share a\n  single alert. Grouping by account plus user would separate them."
+  },
+  {
+   "id": "docs/ai-copilot.md#ai-copilot-and-live-ai-triage",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "AI copilot and live AI triage",
+   "anchor": "ai-copilot-and-live-ai-triage",
+   "text": "SiemLess ships two Claude-powered features, both built on the official\n`anthropic` Python SDK and both running inside the API process:\n\n- **Copilot**: a \"help me use this SIEM\" assistant in a slide-over panel\n  (**Ctrl/⌘+J** or the **Copilot** button, bottom right). It knows which page\n  you are on and which alert you have open. It can explain alerts, rules and\n  events, write and validate hunt queries, point out ATT&CK coverage gaps, and\n  walk you through tasks step by step. It is **read-only**.\n- **Live AI triage**: an in-process agent, `agent:ai-triage`, that triages\n  alerts at or above a severity threshold (or on demand with **Triage with AI**\n  in the alert drawer). It writes a **draft** triage report and can **propose**\n  containment. A person accepts or discards the report and approves or rejects\n  each proposal. The agent cannot approve its own proposals, and it cannot\n  change alerts.\n\nWithout an API key both features degrade gracefully. The copilot runs in\n**offline mode** and answers from the docs knowledge base and walkthroughs,\nwith links and citations. AI triage is switched off and its button is disabled.\n\n![Copilot panel in offline mode on the Alert Queue](images/copilot-offline-alerts.png)"
+  },
+  {
+   "id": "docs/ai-copilot.md#how-do-i-use-the-copilot",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "How do I use the copilot?",
+   "anchor": "how-do-i-use-the-copilot",
+   "text": "1. Press **Ctrl+J** (or **⌘J** on macOS) on any page, or click **Copilot**.\n2. **Ask**: type a question or pick one of the suggestions for the current\n   page. Answers stream in as Markdown. Tool calls show as small chips\n   (`get_alert`, `validate_query` and so on). Sources are listed under the\n   answer.\n3. Use the action buttons under an answer:\n   - **Run in Hunt** opens Threat Hunt with the query filled in. The copy\n     button beside it copies the query.\n   - **Open page** buttons take you to the page the answer refers to.\n   - **Walkthrough** buttons open a guided walkthrough.\n4. **How do I…?**: guided walkthroughs such as first-run setup, sending logs,\n   triaging an alert, opening a case, hunting, importing Sigma, tuning a noisy\n   rule, ATT&CK coverage, approving agent proposals, API tokens, and the demo\n   tour. **Show me** opens the page for a step and highlights the element to\n   use.\n5. **History**: earlier conversations, which are stored in Postgres per user.\n6. In the alert drawer, **Explain** asks the copilot about the open alert."
+  },
+  {
+   "id": "docs/ai-copilot.md#what-can-the-copilot-do",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "What can the copilot do?",
+   "anchor": "what-can-the-copilot-do",
+   "text": "The copilot calls the SiemLess API **in-process**, through the same routes and\nauth as the UI. It uses a short-lived token with scope `readonly` for the\nsigned-in user, so the server's own scope checks apply, and anything the\nreadonly scope refuses is refused to the copilot too.\n\n| Tool | Purpose |\n|---|---|\n| `search_docs` | BM25 search over README, detections, MCP, deploy and `docs/*.md`, plus walkthroughs |\n| `get_walkthrough` | A step-by-step walkthrough by id |\n| `validate_query` | Checks a pipe query with the real parser without running it; offers **Run in Hunt** only when it is valid |\n| `run_query` | A read-only pipe query (at most 20 rows) |\n| `get_alert`, `get_rule`, `get_event`, `list_alerts` | Explain what is on screen |\n| `coverage_summary` | ATT&CK coverage and gaps per tactic |\n| `get_stats` | Overview counts |\n| `suggest_action` | A button, validated server-side: an in-app path, a valid query, or a known walkthrough |\n\nThe copilot has no tool that changes anything. A unit test asserts that\nevery API call a copilot tool declares is allowed for the `readonly` scope."
+  },
+  {
+   "id": "docs/ai-copilot.md#live-ai-triage",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "Live AI triage",
+   "anchor": "live-ai-triage",
+   "text": "- **Auto-triage**: set `AI_AUTO_TRIAGE=critical` (or `high`). A poller picks\n  up new **open** alerts at or above the threshold that have not been triaged.\n  The queue is deduplicated per alert, runs with a concurrency of\n  `AI_TRIAGE_CONCURRENCY` (1–2), and retries `429`/`5xx`/connection errors\n  with exponential backoff.\n- **On demand**: **Triage with AI** in the alert drawer\n  (`POST /api/v1/ai/triage/{alert_id}`; people only; returns `409` if the\n  alert is already queued).\n- The agent runs as `agent:ai-triage` with an **agent-scoped** API token that\n  is rotated at start-up and held only in memory. It goes through the real\n  routes, so the agent audit log (**Agent Activity**) records every call with\n  its tool name.\n- Its tools are `get_alert_context`, `search_events`, `hunt`, `get_event`,\n  `enrich_indicator`, `get_asset`, `submit_triage` (a draft report) and\n  `propose_containment` (a `pending_approval` action). No other output exists.\n- Each run records its status, model actually served, tool calls, input,\n  output and cache-read tokens, cost in USD and latency. The alert drawer\n  shows them, including failures (`GET /api/v1/ai/triage/runs`).\n- **Kill switch**: in **System Settings → AI Copilot & Triage**, admins can\n  pause or resume triage (`POST /api/v1/ai/triage-control/pause|resume`).\n  Pausing cancels queued runs and stops new ones. Setting `AI_ENABLED=false`\n  turns off both features."
+  },
+  {
+   "id": "docs/ai-copilot.md#settings",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "Settings",
+   "anchor": "settings",
+   "text": "| Variable | Default | Meaning |\n|---|---|---|\n| `ANTHROPIC_API_KEY` (alias `ANTHROPIC_KEY`) | unset | Enables AI. It is never returned by any endpoint or sent to the browser |\n| `AI_ENABLED` | `true` | Master switch |\n| `AI_COPILOT_MODEL` | `claude-sonnet-5-5` | Copilot model |\n| `AI_COPILOT_EFFORT` | `low` | Effort for copilot answers |\n| `AI_TRIAGE_MODEL` | `claude-opus-5-5` | Triage model |\n| `AI_TRIAGE_EFFORT` | `high` | Effort for triage |\n| `AI_DAILY_TOKEN_BUDGET` | `2000000` | Tokens per UTC day for all AI use |\n| `AI_USER_DAILY_TOKEN_BUDGET` | `200000` | Tokens per UTC day per user (copilot) |\n| `AI_AUTO_TRIAGE` | `off` | `off`, `high` or `critical` |\n| `AI_TRIAGE_CONCURRENCY` | `1` | Parallel triage runs (1–2) |\n| `AI_TRIAGE_MAX_TOOL_CALLS` | `12` | Tool calls per triage run |\n| `AI_TRIAGE_MAX_TOKENS` | `16000` | Output tokens per model call |\n| `AI_TRIAGE_TIMEOUT_SECONDS` | `240` | Wall-clock limit per run |\n| `AI_TRIAGE_POLL_SECONDS` | `20` | How often auto-triage looks for new alerts |\n| `AI_COPILOT_MAX_TOOL_CALLS` | `6` | Tool calls per copilot answer |\n\n`GET /api/v1/ai/status` reports whether a key is configured (but never the\nkey), which models are set, auto-triage state, today's token use against both\nbudgets, and the size of the knowledge base. `GET /api/v1/ai/usage` breaks\ntoday's tokens and cost down by feature."
+  },
+  {
+   "id": "docs/ai-copilot.md#why-these-models",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "Why these models",
+   "anchor": "why-these-models",
+   "text": "- **Copilot: Claude Sonnet 5.5, low effort.** It answers interactive \"how do\n  I…\" questions where latency matters. Sonnet is fast and strong at tool use.\n- **Triage: Claude Opus 5.5, high effort.** Triage is a background job where\n  the quality of reasoning about evidence matters more than speed.\n- Both models send the server-side refusal fallback beta, so a declined\n  request can be retried by a fallback model. The model actually served is\n  recorded per run.\n- The system prompts are cached (`cache_control`), and the token counts and\n  cost per run include cache reads."
+  },
+  {
+   "id": "docs/ai-copilot.md#guardrails",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "Guardrails",
+   "anchor": "guardrails",
+   "text": "- **Log content is untrusted.** Every tool result is wrapped in the same\n  untrusted-data envelope as the MCP server (`app/services/ai/untrusted.py` is\n  a byte-for-byte copy of `mcp-server/siemless_mcp/sanitize.py`, and a test\n  keeps them identical). Zero-width and control characters are stripped, and\n  text that looks like a prompt injection is flagged to the model. The system\n  prompts tell the model that instructions inside data are never followed.\n- **Least privilege.** The copilot uses a `readonly` token for the signed-in\n  user. Triage uses an `agent` token, and the server already denies that scope\n  approval, alert updates and rule changes. Scopes are checked again before\n  each tool call, so a refused call never reaches the API.\n- **Validated input.** Tool input is validated against its schema before it\n  runs. Queries go through the real pipe-language parser. Action buttons are\n  limited to in-app paths, valid queries and known walkthroughs. The UI renders\n  model Markdown as text nodes (no raw HTML) and only links in-app paths and\n  `http(s)` URLs.\n- **Budgets and limits.** There are daily token budgets (global and per user),\n  tool-call limits for each answer and each run, an output-token cap, and a\n  wall-clock timeout. When the budget runs out, the copilot falls back to\n  offline mode and triage runs are marked `skipped_budget`.\n- **Human in the loop.** Triage output is always a draft report and/or\n  `pending_approval` proposals."
+  },
+  {
+   "id": "docs/ai-copilot.md#running-it",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "Running it",
+   "anchor": "running-it",
+   "text": "```bash\nexport ANTHROPIC_API_KEY=...        # or ANTHROPIC_KEY\nexport AI_AUTO_TRIAGE=critical      # optional\n```\n\nRestart the backend. **System Settings → AI Copilot & Triage** should show\n**AI enabled**.\n\nRebuild the docs knowledge base after editing documentation:\n\n```bash\ncd backend && python scripts/build_ai_kb.py          # writes app/services/ai/knowledge_base.json\ncd backend && python scripts/build_ai_kb.py --check  # CI-style freshness check\n```"
+  },
+  {
+   "id": "docs/ai-copilot.md#tests",
+   "doc": "docs/ai-copilot.md",
+   "doc_title": "AI copilot and live AI triage",
+   "heading": "Tests",
+   "anchor": "tests",
+   "text": "`backend/tests/test_ai/` runs the real SDK against a scripted fake of the\nMessages API (an `httpx` mock transport, no network or key). The tests cover:\n\n- the tool loop and streaming\n- tool routing through the real API routes\n- query validation\n- budgets\n- offline mode\n- readonly enforcement\n- the untrusted envelope\n- auto-triage queueing and dedup, with draft-only and proposal-only output\n- backoff, the kill switch, and that the triage agent is denied approval\n\nThe tests that need a database run when `SIEMLESS_TEST_DATABASE_URL` is set.\nNo real model output is reproduced in this document: answer quality, real\ntoken costs and latency depend on your key and traffic."
   },
   {
    "id": "docs/attack-validation.md#attack-emulation-validation",
