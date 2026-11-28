@@ -209,8 +209,9 @@ async def get_playbook(playbook_id: str, db: AsyncSession = Depends(get_db)) -> 
     out = _pb_to_dict(pb)
     try:
         out["graph"] = graph(pb.steps or [])
-    except Exception as exc:
-        out["graph_error"] = str(exc)
+    except Exception:
+        logger.warning("Playbook %s graph could not be built", _log_safe(pb.name), exc_info=True)
+        out["graph_error"] = "graph could not be built; run POST /playbooks/validate on the steps for details"
     return out
 
 
@@ -267,7 +268,8 @@ async def set_mode(
     pb.updated_by = username
     await db.commit()
     await db.refresh(pb)
-    logger.warning("Playbook %s switched to %s by %s", _log_safe(pb.name), body.mode, _log_safe(username))
+    logger.warning("Playbook %s switched to %s by %s", _log_safe(pb.name), _log_safe(str(pb.mode)),
+                   _log_safe(username))
     return _pb_to_dict(pb)
 
 

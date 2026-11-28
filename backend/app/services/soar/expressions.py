@@ -379,7 +379,29 @@ def truthy(expr: Any, ctx: dict) -> bool:
     return bool(evaluate(str(expr), ctx))
 
 
-_TEMPLATE = re.compile(r"\{\{(.*?)\}\}", re.DOTALL)
+def _templates(text: str):
+    """Yield (start, end, inner) for every ``{{ ... }}`` in text. A linear scan instead of a lazy regex,
+    which backtracks polynomially on inputs like ``{{{{a{{{{a...``."""
+    pos = 0
+    while True:
+        start = text.find("{{", pos)
+        if start < 0:
+            return
+        end = text.find("}}", start + 2)
+        if end < 0:
+            return
+        yield start, end + 2, text[start + 2:end]
+        pos = end + 2
+
+
+def _substitute(text: str, fn) -> str:
+    parts, last = [], 0
+    for start, end, inner in _templates(text):
+        parts.append(text[last:start])
+        parts.append(fn(inner))
+        last = end
+    parts.append(text[last:])
+    return "".join(parts)
 
 
 def render(value: Any, ctx: dict) -> Any:
@@ -388,10 +410,10 @@ def render(value: Any, ctx: dict) -> Any:
         if "{{" not in value:
             return value
         stripped = value.strip()
-        m = _TEMPLATE.fullmatch(stripped)
-        if m and stripped.count("{{") == 1:
-            return evaluate(m.group(1), ctx)
-        return _cap(_TEMPLATE.sub(lambda mm: _to_text(evaluate(mm.group(1), ctx)), value))
+        found = list(_templates(stripped))
+        if len(found) == 1 and stripped.count("{{") == 1 and found[0][0] == 0 and found[0][1] == len(stripped):
+            return evaluate(found[0][2], ctx)
+        return _cap(_substitute(value, lambda inner: _to_text(evaluate(inner, ctx))))
     if isinstance(value, list):
         return [render(v, ctx) for v in value]
     if isinstance(value, dict):
@@ -411,7 +433,7 @@ def template_expressions(value: Any) -> list[str]:
     """All ``{{ }}`` expressions inside a value (for linting)."""
     out: list[str] = []
     if isinstance(value, str):
-        out.extend(m.group(1) for m in _TEMPLATE.finditer(value))
+        out.extend(inner for _s, _e, inner in _templates(value))
     elif isinstance(value, list):
         for v in value:
             out.extend(template_expressions(v))

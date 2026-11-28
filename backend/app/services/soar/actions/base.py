@@ -21,6 +21,7 @@ Every action declares:
 from __future__ import annotations
 
 import logging
+import ssl
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
@@ -214,10 +215,14 @@ class ActionContext:
                               + (f" named {name!r}" if name else "") + " — add one under Settings → Integrations")
         return dict(row.config or {})
 
-    def http(self, base_url: str = "", headers: Optional[dict] = None, verify: Any = True) -> httpx.AsyncClient:
+    def http(self, base_url: str = "", headers: Optional[dict] = None,
+             ssl_context: Optional[ssl.SSLContext] = None) -> httpx.AsyncClient:
+        """Outbound client. TLS is always verified against the system store unless a caller passes its own
+        SSLContext (e.g. a Kubernetes cluster CA)."""
         return httpx.AsyncClient(
             base_url=base_url, headers=headers or {}, timeout=self.timeout,
-            transport=self.http_transport, follow_redirects=False, verify=verify,
+            transport=self.http_transport, follow_redirects=False,
+            verify=ssl_context if ssl_context is not None else ssl.create_default_context(),
         )
 
     def boto3_client(self, service: str, cfg: dict):
