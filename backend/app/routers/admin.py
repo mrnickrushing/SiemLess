@@ -75,13 +75,13 @@ async def create_user(
     Returns:
         dict: Serialized user object containing `id`, `org_id`, `username`, `email`, `role`, and `created_at` (ISO-8601 string).
     """
-    from app.services.accounts import hash_password
+    from app.services.accounts import hash_password_async
 
     role = payload.get("role", "analyst")
     if role not in VALID_ROLES:
         raise HTTPException(status_code=422, detail=f"role must be one of {sorted(VALID_ROLES)}")
     try:
-        password_hash = hash_password(payload["password"]) if payload.get("password") else None
+        password_hash = await hash_password_async(payload["password"]) if payload.get("password") else None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     user = OrgUser(
@@ -126,7 +126,7 @@ async def update_user(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    from app.services.accounts import hash_password, invalidate_deactivated_cache
+    from app.services.accounts import hash_password_async, invalidate_deactivated_cache
 
     if "role" in payload:
         if payload["role"] not in VALID_ROLES:
@@ -138,7 +138,7 @@ async def update_user(
         user.display_name = payload["display_name"]
     if "password" in payload:
         try:
-            user.password_hash = hash_password(payload["password"]) if payload["password"] else None
+            user.password_hash = await hash_password_async(payload["password"]) if payload["password"] else None
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
     if "active" in payload:

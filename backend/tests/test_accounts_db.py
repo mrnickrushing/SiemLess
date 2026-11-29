@@ -232,3 +232,50 @@ async def test_metrics_and_readiness(api, monkeypatch):
     assert ok.status_code == 200
     ready = await api["anon"].get("/health/ready")
     assert ready.json()["checks"]["database"] == "ok"
+
+
+@db_only
+async def test_one_totp_code_cannot_sign_in_twice_concurrently(api):
+    import asyncio
+    import time
+
+    user, pw = f"erin-{api['tag']}", "concurrency is hard to get right"
+    await api["admin"].post("/api/v1/admin/users", json={"username": user, "password": pw, "role": "analyst"})
+    session = {"Authorization": f"Bearer {(await _login(api, user, pw)).cookies.get('access_token')}"}
+    secret = (await api["anon"].post("/api/v1/auth/mfa/setup", headers=session)).json()["secret"]
+    now = time.time()
+    await api["anon"].post("/api/v1/auth/mfa/enable", json={"code": totp.code_at(secret, now - 30)}, headers=session)
+    code = totp.code_at(secret, now)
+    results = await asyncio.gather(*(_login(api, user, pw, code) for _ in range(4)))
+    assert sorted(r.status_code for r in results) == [200, 401, 401, 401]
+
+
+@db_only
+async def test_scim_rename_keeps_old_credentials_revocable(api):
+    from app.deps import create_access_token
+
+    tag = api["tag"]
+    tok = (await api["admin"].post("/api/v1/admin/tokens", json={"scope": "scim", "description": f"idp {tag}"})).json()
+    scim = {"Authorization": f"Bearer {tok['raw_token']}"}
+    c, base = api["anon"], "/api/v1/scim/v2/Users"
+    old, new = f"frank-{tag}@acme.test", f"frank.renamed-{tag}@acme.test"
+    u = (await c.post(base, json={"userName": old, "roles": [{"value": "analyst"}]}, headers=scim)).json()
+    api_token = (await api["admin"].post("/api/v1/admin/tokens", json={
+        "username": old, "description": f"frank cli {tag}"})).json()["raw_token"]
+    old_jwt = {"Authorization": f"Bearer {create_access_token(old)}"}
+    by_token = {"Authorization": f"Bearer {api_token}"}
+    assert (await c.get("/api/v1/auth/me", headers=old_jwt)).status_code == 200
+
+    renamed = await c.patch(f"{base}/{u['id']}", json={"Operations": [
+        {"op": "replace", "path": "userName", "value": new}]}, headers=scim)
+    assert renamed.status_code == 200 and renamed.json()["userName"] == new
+    # The old name is now revoked; the API token followed the account to its new name.
+    assert (await c.get("/api/v1/auth/me", headers=old_jwt)).status_code == 401
+    assert (await c.get("/api/v1/auth/me", headers=by_token)).json()["username"] == new
+    # ...and is cut off when the renamed account is deactivated.
+    await c.patch(f"{base}/{u['id']}", json={"Operations": [{"op": "replace", "path": "active", "value": False}]},
+                  headers=scim)
+    assert (await c.get("/api/v1/auth/me", headers=by_token)).status_code == 401
+    # The placeholder for the old name is not a SCIM user.
+    found = (await c.get(base, params={"filter": f'userName eq "{old}"'}, headers=scim)).json()
+    assert found["totalResults"] == 0

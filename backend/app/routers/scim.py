@@ -203,11 +203,33 @@ async def create_user(request: Request, db: AsyncSession = Depends(get_db)) -> J
                         headers={"Location": _location(request, u.id)})
 
 
+async def _rename_guard(db: AsyncSession, u: OrgUser, old_username: str) -> None:
+    """Sessions (JWT ``sub``) and API tokens name a user by username. When the IdP renames a user,
+    keep the old name revocable: tokens move to the new name (so they follow the account's
+    status), and a deleted placeholder row keeps the old name in the deny set, so anything still
+    carrying it is refused."""
+    from app.models.rbac import APIToken
+    from sqlalchemy import update as _update
+
+    if u.username == old_username:
+        return
+    taken = (await db.execute(select(OrgUser).where(func.lower(OrgUser.username) == u.username.lower(),
+                                                    OrgUser.id != u.id).limit(1))).scalars().first()
+    if taken is not None:
+        raise _ScimError(409, f"User {u.username} already exists", "uniqueness")
+    await db.execute(_update(APIToken).where(APIToken.username == old_username).values(username=u.username))
+    now = datetime.now(timezone.utc)
+    db.add(OrgUser(id=str(uuid.uuid4()), org_id=u.org_id, username=old_username, role="readonly",
+                   active=False, deleted_at=now, display_name=f"renamed to {u.username}"[:255]))
+
+
 @router.put("/Users/{uid}")
 async def replace_user(uid: str, request: Request, db: AsyncSession = Depends(get_db)) -> JSONResponse:
     u = await _get(db, uid)
     data = await request.json()
+    old = u.username
     _apply(u, data, replace=True)
+    await _rename_guard(db, u, old)
     await db.commit()
     await db.refresh(u)
     _invalidate()
@@ -218,6 +240,7 @@ async def replace_user(uid: str, request: Request, db: AsyncSession = Depends(ge
 async def patch_user(uid: str, request: Request, db: AsyncSession = Depends(get_db)) -> JSONResponse:
     u = await _get(db, uid)
     body = await request.json()
+    old = u.username
     for op in body.get("Operations") or []:
         kind = str(op.get("op", "")).lower()
         path = op.get("path")
@@ -236,6 +259,7 @@ async def patch_user(uid: str, request: Request, db: AsyncSession = Depends(get_
                 _apply(u, {key: value}, replace=False)
         elif isinstance(value, dict):          # Entra/Okta: {"op": "replace", "value": {"active": false}}
             _apply(u, value, replace=False)
+    await _rename_guard(db, u, old)
     await db.commit()
     await db.refresh(u)
     _invalidate()

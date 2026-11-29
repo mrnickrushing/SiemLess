@@ -45,6 +45,21 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(digest, bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode()
 
 
+# bcrypt is deliberately slow (~250 ms at cost 12): never run it on the event loop, and bound how
+# many run at once so a burst of logins cannot starve ingest and search of threads.
+_BCRYPT_SLOTS = asyncio.Semaphore(4)
+
+
+async def verify_password_async(password: str, password_hash: Optional[str]) -> bool:
+    async with _BCRYPT_SLOTS:
+        return await asyncio.to_thread(verify_password, password, password_hash)
+
+
+async def hash_password_async(password: str) -> str:
+    async with _BCRYPT_SLOTS:
+        return await asyncio.to_thread(hash_password, password)
+
+
 def verify_password(password: str, password_hash: Optional[str]) -> bool:
     digest = hashlib.sha256(password.encode()).hexdigest().encode()
     try:
@@ -69,13 +84,19 @@ async def _user(db: AsyncSession, username: str) -> Optional[OrgUser]:
     return (await db.execute(select(OrgUser).where(OrgUser.username == username).limit(1))).scalars().first()
 
 
+async def _lock(db: AsyncSession, user: OrgUser) -> OrgUser:
+    """Re-read the row FOR UPDATE (fresh values; released at commit/rollback)."""
+    return (await db.execute(select(OrgUser).where(OrgUser.id == user.id).with_for_update()
+                             .execution_options(populate_existing=True))).scalar_one()
+
+
 async def authenticate(db: AsyncSession, username: str, password: str, otp: Optional[str]) -> SignIn:
     user = await _user(db, username)
     if username == settings.ADMIN_USERNAME and settings.ADMIN_PASSWORD:
-        verify_password(password, None)  # equal work on every path
+        await verify_password_async(password, None)  # equal work on every path
         ok = hmac.compare_digest(password.encode(), settings.ADMIN_PASSWORD.encode())
     else:
-        ok = verify_password(password, user.password_hash if user else None)
+        ok = await verify_password_async(password, user.password_hash if user else None)
     if not ok:
         return SignIn(False, username, "invalid")
     if user is not None and (not user.active or user.deleted_at is not None):
@@ -83,7 +104,11 @@ async def authenticate(db: AsyncSession, username: str, password: str, otp: Opti
     if user is not None and user.mfa_enabled:
         if not otp:
             return SignIn(False, username, "mfa_required", user)
+        # Lock the row before checking and consuming the code, so two concurrent logins cannot
+        # both spend the same TOTP step or recovery code.
+        user = await _lock(db, user)
         if not _check_second_factor(user, otp):
+            await db.commit()
             return SignIn(False, username, "mfa_invalid", user)
     if user is not None:
         user.last_login_at = datetime.now(timezone.utc)
@@ -148,7 +173,9 @@ async def disable_mfa(db: AsyncSession, username: str, code: Optional[str], admi
     user = await _user(db, username)
     if user is None or not user.mfa_enabled:
         return
+    user = await _lock(db, user)
     if not admin_reset and not (code and _check_second_factor(user, code)):
+        await db.commit()
         raise ValueError("a current MFA code or recovery code is required")
     user.mfa_enabled = False
     user.mfa_secret = None
