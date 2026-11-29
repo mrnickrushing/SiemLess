@@ -42,7 +42,7 @@ def test_suricata_alert_and_dns():
     low, _ = _one("suricata_alert.json", alert={"severity": 3, "signature": "x"})
     assert low.severity == "low"
     ev, _ = _one("suricata_dns.json")
-    assert ev.action == "query" and "www.example.com" in ev.message
+    assert ev.action == "query" and ev.message == "DNS query www.example.com"
 
 
 def test_other_json_is_not_mistaken_for_zeek_or_suricata():

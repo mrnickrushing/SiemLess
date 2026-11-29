@@ -103,7 +103,7 @@ async def retro_hunt(db: AsyncSession, pairs: list[tuple[str, str]], *, days: in
         matches.append(match)
     if raise_alerts and matches:
         await db.commit()
-    logger.info("Retro-hunt over %d days: %d indicators, %d matched", days, len(pairs), len(matches))
+    logger.info("Retro-hunt: %d indicators checked, %d matched", len(pairs), len(matches))
     return {"days": days, "indicators_checked": len(pairs), "indicators_matched": len(matches),
             "events_matched": sum(m["events"] for m in matches), "alert_ids": alert_ids, "matches": matches[:200]}
 

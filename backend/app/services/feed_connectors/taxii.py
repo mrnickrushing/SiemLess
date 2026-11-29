@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.feed_connectors.base import BaseFeedConnector, upsert_indicators
 from app.services.feed_connectors.stix import indicators_from_objects
 
+from app.logsafe import log_safe
+
 logger = logging.getLogger(__name__)
 
 TAXII_MEDIA = "application/taxii+json;version=2.1"
@@ -72,5 +74,5 @@ class TAXIIFeedConnector(BaseFeedConnector):
                     params = {**params, "next": env["next"]}
         self.new_indicators = await upsert_indicators(db, items, "taxii")
         logger.info("TAXII %s: %d indicators (%d new), %d non-atomic patterns skipped",
-                    self.url, len(items), len(self.new_indicators), skipped)
+                    log_safe(self.url, 300), len(items), len(self.new_indicators), skipped)
         return len(self.new_indicators)

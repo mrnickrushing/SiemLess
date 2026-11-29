@@ -9,6 +9,8 @@ from app.config import settings
 from app.database import AsyncSessionLocal
 from app.models.threat_feed import ThreatFeedConnector
 
+from app.logsafe import log_safe
+
 logger = logging.getLogger(__name__)
 
 
@@ -65,7 +67,7 @@ class FeedManager:
             await db.execute(update(ThreatFeedConnector).where(ThreatFeedConnector.id == row_id)
                              .values(last_error=error))
             await db.commit()
-            logger.warning("Feed %s pull failed: %s", name, exc)
+            logger.warning("Feed %s pull failed: %s", log_safe(name, 120), log_safe(exc, 300))
             return {"indicators_added": 0, "error": error}
         row.last_pulled_at = now
         row.indicator_count = (row.indicator_count or 0) + count
@@ -80,7 +82,7 @@ class FeedManager:
                 out["retro_hunt"] = {k: hunt[k] for k in ("indicators_matched", "events_matched", "alert_ids")}
             except Exception as exc:
                 await db.rollback()
-                logger.warning("Retro-hunt after %s pull failed: %s", name, exc)
+                logger.warning("Retro-hunt after %s pull failed: %s", log_safe(name, 120), log_safe(exc, 300))
         return out
 
     async def _poll_loop(self) -> None:

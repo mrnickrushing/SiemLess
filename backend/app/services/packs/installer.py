@@ -30,6 +30,8 @@ from app.models.soar import Playbook
 from app.services.packs.core import Pack, PackError, builtin_packs, load_pack, run_pack_tests, verify
 from app.services.packs.parsers import registry
 
+from app.logsafe import log_safe
+
 logger = logging.getLogger(__name__)
 
 
@@ -112,8 +114,8 @@ async def install(db: AsyncSession, pack: Pack, *, source: str, actor: str,
     await db.commit()
     registry.set_pack(pack.id, pack.parsers)
     await _reload_rules(db)
-    logger.info("Content pack %s %s installed by %s (%s)", pack.id, pack.manifest.version, actor,
-                f"upgraded from {previous_version}" if previous_version else "new")
+    logger.info("Content pack %s %s installed by %s (%s)", log_safe(pack.id, 80), log_safe(pack.manifest.version, 40),
+                log_safe(actor, 120), f"upgraded from {log_safe(previous_version, 40)}" if previous_version else "new")
     return {"installed": pack.id, "version": pack.manifest.version, "previous_version": previous_version,
             "rules": sorted(rule_ids), "playbooks": sorted(pb_ids), "parsers": [p.id for p in pack.parsers],
             "tests": report.as_dict()}
@@ -145,7 +147,7 @@ async def sync_registry(db: AsyncSession) -> list[str]:
         try:
             packs[row.id] = load_pack(row.files).parsers
         except PackError as exc:
-            logger.error("Installed pack %s no longer loads: %s", row.id, exc)
+            logger.error("Installed pack %s no longer loads: %s", log_safe(row.id, 80), log_safe(exc, 300))
     registry.replace_all(packs)
     return sorted(packs)
 
@@ -156,7 +158,7 @@ async def auto_install(db: AsyncSession, ids: list[str]) -> None:
     for pid in ids:
         pack = catalog.get(pid)
         if pack is None:
-            logger.warning("PACKS_AUTO_INSTALL: no built-in pack %r", pid)
+            logger.warning("PACKS_AUTO_INSTALL: no built-in pack %s", log_safe(pid, 80))
             continue
         row = await db.get(ContentPack, pid)
         if row is not None and row.digest == pack.digest():
@@ -164,7 +166,7 @@ async def auto_install(db: AsyncSession, ids: list[str]) -> None:
         try:
             await install(db, pack, source="builtin", actor="system:auto-install")
         except PackError as exc:
-            logger.error("Auto-install of %s failed: %s", pid, exc)
+            logger.error("Auto-install of %s failed: %s", log_safe(pid, 80), log_safe(exc, 300))
 
 
 async def _reload_rules(db: AsyncSession) -> None:

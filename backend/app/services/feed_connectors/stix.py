@@ -15,8 +15,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional
 
+# Bounded quantifiers and a length cap keep matching linear on hostile input.
+MAX_PATTERN = 8192
 _COMPARISON = re.compile(
-    r"""\s*([a-z0-9-]+):([A-Za-z0-9_.'\-]+)\s*=\s*'((?:[^'\\]|\\.)*)'\s*""")
+    r"""[ \t]{0,16}([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9_.'-]{1,128})[ \t]{0,16}=[ \t]{0,16}'((?:[^'\\]|\\.){0,4096})'[ \t]{0,16}""")
 _HASHES = {"md5": "hash_md5", "sha-1": "hash_sha1", "sha1": "hash_sha1", "sha-256": "hash_sha256",
            "sha256": "hash_sha256"}
 _HIGH_LABELS = {"malicious-activity", "attribution", "compromised"}
@@ -58,6 +60,8 @@ def _map(obj_type: str, path: str, value: str) -> Optional[tuple[str, str]]:
 def parse_pattern(pattern: str) -> Optional[list[tuple[str, str]]]:
     """[(indicator_type, value)] for an atomic pattern, None if it is not one."""
     p = (pattern or "").strip()
+    if len(p) > MAX_PATTERN:
+        return None
     if not (p.startswith("[") and p.endswith("]")) or "] " in p or "FOLLOWEDBY" in p:
         return None
     body = p[1:-1]
