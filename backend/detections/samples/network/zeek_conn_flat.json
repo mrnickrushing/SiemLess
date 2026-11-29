@@ -1,0 +1,1 @@
+{"_path": "conn", "ts": 1768471200.5, "uid": "C4J4Th3PJpwUYZZ6gc", "id.orig_h": "10.0.5.20", "id.orig_p": 49152, "id.resp_h": "93.184.216.34", "id.resp_p": 443, "proto": "tcp", "service": "ssl", "conn_state": "SF", "duration": 1.2, "orig_bytes": 512, "resp_bytes": 4096}

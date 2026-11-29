@@ -149,7 +149,7 @@ def load_all() -> None:
     if _loaded:
         return
     import importlib
-    for mod in ("aws", "collab", "enrichment", "entra", "kubernetes", "network", "okta"):
+    for mod in ("aws", "collab", "endpoint", "enrichment", "entra", "kubernetes", "network", "okta"):
         importlib.import_module(f"app.services.soar.actions.{mod}")
     _loaded = True
 

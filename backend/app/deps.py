@@ -100,6 +100,7 @@ async def get_current_user(
     # Try JWT first (fast path — no DB hit).
     # _try_decode_jwt raises 401 immediately for expired JWTs.
     principal: Optional[Principal] = None
+    token_tenant: Optional[str] = None
     claims = _decode_jwt_claims(raw_token)
     if claims and claims.get("sub"):
         scope = claims.get("scope", "full")
@@ -117,6 +118,7 @@ async def get_current_user(
             principal = Principal(
                 username=row.username, scope=getattr(row, "scope", None) or "full", token_id=row.id
             )
+            token_tenant = getattr(row, "tenant_id", None)
 
     if principal is not None:
         from app.services.accounts import is_deactivated
@@ -133,6 +135,21 @@ async def get_current_user(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Token scope '{principal.scope}' does not allow {request.method} {request.url.path}",
             )
+        from app.services import tenancy
+        try:
+            tenant, provider = await tenancy.resolve(principal.username, request.headers.get("X-Tenant"),
+                                                     token_tenant)
+        except tenancy.TenantError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+        path = request.url.path
+        path = path[len("/api/v1"):] if path.startswith("/api/v1/") else path
+        if not provider and not tenancy.customer_may(request.method, path):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="This is shared configuration; only the provider can change it")
+        # Every database transaction from here on in this request runs as this tenant.
+        tenancy.CURRENT.set(tenant)
+        request.state.tenant = tenant
+        request.state.provider = provider
         return principal.username
 
     raise HTTPException(

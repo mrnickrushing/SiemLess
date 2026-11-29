@@ -7,6 +7,9 @@ API token scopes — the server-side guardrail for machine clients.
                or execute containment, change rules, manage users or tokens.
 * ``ingest`` — log shippers (Kubernetes audit webhook, Fluent Bit…): POST
                /ingest/* only.
+* ``enroll`` — handed to hosts to enrol the endpoint agent: POST /endpoints/enroll only.
+* ``endpoint`` — one enrolled endpoint agent: its heartbeat, command queue,
+               inventory and POST /ingest/lines.
 * ``scim``   — an identity provider's provisioning connector (Okta, Entra
                ID): /scim/v2/Users and discovery endpoints only.
 * ``readonly`` — the public demo login (and any viewer token): every GET
@@ -22,7 +25,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-SCOPES = ("full", "agent", "ingest", "readonly", "scim")
+SCOPES = ("full", "agent", "ingest", "readonly", "scim", "enroll", "endpoint")
 
 _API = "/api/v1"
 
@@ -53,6 +56,18 @@ _AGENT_ALLOW: tuple[tuple[str, re.Pattern], ...] = tuple(
 
 _INGEST_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
     ("POST", re.compile(f"^{_API}/ingest/[\\w-]+$")),
+)
+
+# enroll: a one-purpose token an admin hands to hosts so they can enrol an endpoint agent.
+_ENROLL_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
+    ("POST", re.compile(f"^{_API}/endpoints/enroll$")),
+)
+# endpoint: one enrolled endpoint agent: its own heartbeat, commands, inventory, and log shipping.
+_ENDPOINT_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
+    ("POST", re.compile(f"^{_API}/ingest/lines$")),
+    ("POST", re.compile(f"^{_API}/endpoints/self/(heartbeat|inventory)$")),
+    ("GET", re.compile(f"^{_API}/endpoints/self/commands$")),
+    ("POST", re.compile(f"^{_API}/endpoints/self/commands/[0-9a-fA-F-]{{36}}/result$")),
 )
 
 # scim: an identity provider's provisioning connector. Users only.
@@ -103,7 +118,8 @@ def scope_allows(scope: str, method: str, path: str) -> bool:
         if method == "POST":
             return any(rx.match(path) for rx in _READONLY_ALLOW_POST)
         return False
-    rules = {"agent": _AGENT_ALLOW, "ingest": _INGEST_ALLOW, "scim": _SCIM_ALLOW}.get(scope, ())
+    rules = {"agent": _AGENT_ALLOW, "ingest": _INGEST_ALLOW, "scim": _SCIM_ALLOW, "enroll": _ENROLL_ALLOW,
+             "endpoint": _ENDPOINT_ALLOW}.get(scope, ())
     method = method.upper()
     if method == "HEAD":
         method = "GET"

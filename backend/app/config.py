@@ -32,7 +32,7 @@ class Settings(BaseSettings):
 
     # Application
     APP_NAME: str = "SiemLess"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.1.0"
     DEBUG: bool = False
 
     # Database
@@ -68,6 +68,19 @@ class Settings(BaseSettings):
     # Threat intel
     THREAT_INTEL_VIRUSTOTAL_KEY: Optional[str] = None
     THREAT_INTEL_ABUSEIPDB_KEY: Optional[str] = None
+    # MSSP multi-tenancy: organizations are tenants; PostgreSQL row-level security isolates them.
+    MULTI_TENANT: bool = False
+    PROVIDER_TENANT: str = "default"              # the organization whose staff see every tenant
+    # ClickHouse event store (optional): events are also written there for long retention and fast queries.
+    CLICKHOUSE_URL: Optional[str] = None          # e.g. http://clickhouse:8123
+    CLICKHOUSE_USER: str = "default"
+    CLICKHOUSE_PASSWORD: Optional[str] = None
+    CLICKHOUSE_DATABASE: str = "siemless"
+    CLICKHOUSE_TTL_DAYS: int = 365
+    QUERY_BACKEND: str = "postgres"               # postgres | clickhouse: default backend for pipe queries
+    # Retro-hunt indicators a feed pull adds over this many days of stored events (0 = off).
+    RETROHUNT_DAYS: int = 30
+    RETROHUNT_MAX_INDICATORS: int = 5000
 
     # SMTP
     SMTP_HOST: Optional[str] = None
@@ -158,6 +171,11 @@ class Settings(BaseSettings):
 
     # Retention (days; 0 = disabled)
     EVENT_RETENTION_DAYS: int = 90
+    # Content packs (docs/content-packs.md). Comma-separated base64 Ed25519 public keys that may sign
+    # uploaded packs; built-in packs are trusted. PACKS_AUTO_INSTALL: built-in pack ids to install at start.
+    PACK_TRUSTED_KEYS: str = ""
+    PACKS_ALLOW_UNSIGNED: bool = False
+    PACKS_AUTO_INSTALL: str = ""
     # Bearer token for GET /metrics (Prometheus). Unset = /metrics is open (keep it on a private network).
     METRICS_TOKEN: Optional[str] = None
     # Search / pipe-query requests per user per minute (per worker)

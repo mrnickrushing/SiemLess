@@ -29,6 +29,24 @@ services:
       timeout: 5s
       retries: 10
 
+  # Optional event store for long retention and fast queries:
+  #   CLICKHOUSE_URL=http://clickhouse:8123 docker compose --profile clickhouse up -d
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    profiles: ["clickhouse"]
+    environment:
+      CLICKHOUSE_USER: siemless
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-siemless-dev}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "siemless", "--password", "${CLICKHOUSE_PASSWORD:-siemless-dev}", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   backend:
     build:
       context: ./backend
@@ -36,6 +54,9 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://siemless:siemless_secret@postgres:5432/siemless
       REDIS_URL: redis://redis:6379
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
+      CLICKHOUSE_USER: siemless
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-siemless-dev}
       DEBUG: "true"
       SECRET_KEY: change-me-in-production-use-openssl-rand-hex-32
       ADMIN_PASSWORD: siemless
@@ -79,4 +100,5 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  clickhouse_data:
   log_uploads:

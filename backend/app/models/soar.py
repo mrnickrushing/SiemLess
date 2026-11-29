@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
 class Playbook(Base):
@@ -34,6 +35,7 @@ class Playbook(Base):
     # Playbook-as-code provenance and safety mode
     playbook_uid: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, unique=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="custom", server_default="custom")
+    pack_id: Mapped[Optional[str]] = mapped_column(String(60), nullable=True, index=True)  # content pack
     # dry_run: every step is rendered and recorded, external systems are never called.
     # live: actions execute (approval gates still apply). Only admins can switch.
     mode: Mapped[str] = mapped_column(String(10), nullable=False, default="dry_run", server_default="dry_run")
@@ -45,7 +47,7 @@ class Playbook(Base):
         return f"<Playbook name={self.name!r} enabled={self.enabled} mode={self.mode}>"
 
 
-class PlaybookRun(Base):
+class PlaybookRun(TenantMixin, Base):
     __tablename__ = "playbook_runs"
 
     id: Mapped[str] = mapped_column(
@@ -79,7 +81,7 @@ class PlaybookRun(Base):
         return f"<PlaybookRun id={self.id} status={self.status}>"
 
 
-class PlaybookApproval(Base):
+class PlaybookApproval(TenantMixin, Base):
     """A paused playbook run waiting for a human decision."""
 
     __tablename__ = "playbook_approvals"

@@ -1,0 +1,16 @@
+id: crowdstrike-falcon-detection
+log_type: crowdstrike
+format: json
+match:
+  equals: {metadata.eventType: DetectionSummaryEvent}
+  all_keys: [event.ComputerName]
+fields:
+  timestamp: metadata.eventCreationTime
+  hostname: event.ComputerName
+  user: event.UserName
+  source_ip: event.LocalIP
+  process: event.FileName
+  severity: {from: event.SeverityName, map: {Critical: critical, High: high, Medium: medium, Low: low, Informational: low}, default: medium}
+  action: {from: event.PatternDispositionValue, map: {"0": detected, "16": detected, "2048": prevented, "4096": prevented, "16384": prevented}, default: detected}
+  message: "Falcon {event.SeverityName}: {event.DetectName} on {event.ComputerName} ({event.Tactic} / {event.Technique}) {event.FileName}"
+category: {value: endpoint}

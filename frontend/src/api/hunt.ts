@@ -74,9 +74,18 @@ export function pivotQuery(q: string, field: string, value: string): string {
   return `${filter} | where ${field} = ${quoted}`;
 }
 
-export async function runHunt(q: string, maxRows = 1000): Promise<HuntResult> {
-  const response = await client.post<HuntResult>('/search/query', { q, max_rows: maxRows });
+export async function runHunt(q: string, maxRows = 1000, backend?: string): Promise<HuntResult> {
+  const response = await client.post<HuntResult>('/search/query', { q, max_rows: maxRows, backend: backend || undefined });
   return response.data;
+}
+
+export interface QueryBackends {
+  default: string;
+  backends: string[];
+}
+
+export async function getQueryBackends(): Promise<QueryBackends> {
+  return (await client.get<QueryBackends>('/search/backends')).data;
 }
 
 export function huntErrorDetail(err: unknown): HuntError | null {

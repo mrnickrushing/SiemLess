@@ -118,8 +118,9 @@ class RedisStateBackend:
     def counters(self) -> dict:  # no local state to expose
         return {}
 
-    def _key(self, rule: Any, group: str, kind: str) -> str:
-        return f"{self.prefix}{rule.id}:{group}:{kind}"
+    def _key(self, rule: Any, group: str, kind: str, event: Any = None) -> str:
+        from app.services.detection.evaluator import state_scope
+        return f"{self.prefix}{state_scope(rule, event)}:{group}:{kind}"
 
     async def observe(self, rule: Any, event: Any, ts: float, event_id: str) -> Optional[Trigger]:
         condition = rule.condition or {}
@@ -139,7 +140,7 @@ class RedisStateBackend:
                 v = v[0] if v else None
             distinct_value = "" if v is None else str(v)
         res = await self._threshold(
-            keys=[self._key(rule, group, "ev"), self._key(rule, group, "dv")],
+            keys=[self._key(rule, group, "ev", event), self._key(rule, group, "dv", event)],
             args=[repr(float(ts)), event_id, window, int(rule.threshold or 1),
                   "1" if distinct_field else "0", distinct_value, window + 300],
         )
@@ -154,7 +155,7 @@ class RedisStateBackend:
             return None
         group, cur = point
         flat = await self._travel(
-            keys=[self._key(rule, group, "geo")],
+            keys=[self._key(rule, group, "geo", event)],
             args=[repr(cur.ts), repr(cur.lat), repr(cur.lon), cur.event_id, cur.place, TRAVEL_TTL],
         )
         prev = None

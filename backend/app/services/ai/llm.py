@@ -169,8 +169,11 @@ async def ensure_triage_token(db: AsyncSession) -> str:
     await db.execute(delete(APIToken).where(
         APIToken.username == TRIAGE_AGENT, APIToken.description == _TRIAGE_TOKEN_DESCRIPTION))
     raw = secrets.token_urlsafe(48)
+    from app.config import settings
+    # Provider-level identity; each triage run narrows it to its alert's tenant (X-Tenant).
     db.add(APIToken(id=str(uuid.uuid4()), username=TRIAGE_AGENT, scope="agent",
-                    token_hash=hashlib.sha256(raw.encode()).hexdigest(), description=_TRIAGE_TOKEN_DESCRIPTION))
+                    token_hash=hashlib.sha256(raw.encode()).hexdigest(), description=_TRIAGE_TOKEN_DESCRIPTION,
+                    tenant_id=settings.PROVIDER_TENANT if settings.MULTI_TENANT else None))
     await db.commit()
     _triage_raw_token = raw
     return raw
@@ -191,7 +194,8 @@ def readonly_bearer(username: str) -> str:
 class InternalAPI:
     """httpx client bound to the FastAPI app in-process (no network hop)."""
 
-    def __init__(self, bearer: str, *, tool_header: bool = False, session_id: Optional[str] = None):
+    def __init__(self, bearer: str, *, tool_header: bool = False, session_id: Optional[str] = None,
+                 tenant: Optional[str] = None):
         import httpx
 
         from app.main import app
@@ -199,6 +203,8 @@ class InternalAPI:
         headers = {"Authorization": f"Bearer {bearer}", "User-Agent": "siemless-ai/1.0"}
         if session_id:
             headers["X-Agent-Session"] = session_id
+        if tenant and tenant != "*":
+            headers["X-Tenant"] = tenant  # tools see only this tenant's data
         self._tool_header = tool_header
         self._http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                        base_url="http://siemless.internal/api/v1", headers=headers, timeout=30.0)

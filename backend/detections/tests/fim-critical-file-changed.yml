@@ -1,0 +1,20 @@
+rule: fim-critical-file-changed
+cases:
+  - name: /etc/sudoers modified fires
+    expect: alert
+    events: [{sample: linux/fim_sudoers_modified.json}]
+  - name: a new authorized_keys for a user fires
+    expect: alert
+    events:
+      - sample: linux/fim_sudoers_modified.json
+        patch: {path: /home/deploy/.ssh/authorized_keys, action: created}
+  - name: a sudoers.d drop-in fires
+    expect: alert
+    events:
+      - sample: linux/fim_sudoers_modified.json
+        patch: {path: /etc/sudoers.d/99-backdoor, action: created}
+  - name: an ordinary watched file stays quiet
+    expect: no_alert
+    events:
+      - sample: linux/fim_sudoers_modified.json
+        patch: {path: /etc/hostname}

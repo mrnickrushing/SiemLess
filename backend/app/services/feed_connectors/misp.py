@@ -1,115 +1,83 @@
-"""MISP threat intelligence feed connector."""
+"""
+MISP connector (``/attributes/restSearch``).
+
+Pulls attributes flagged ``to_ids`` (MISP's "use for detection" bit) that
+changed since the last pull, page by page. Composite types such as
+``domain|ip`` and ``filename|sha256`` contribute each indicator part. MISP
+tags (``tlp:amber``, ``misp-galaxy:...``) are kept as indicator tags, and
+threat level comes from the attribute's event.
+"""
+from __future__ import annotations
+
 import logging
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-import httpx
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.feed_connectors.base import BaseFeedConnector
+from app.services.feed_connectors.base import BaseFeedConnector, upsert_indicators
 
 logger = logging.getLogger(__name__)
 
-_MISP_TO_INDICATOR_TYPE = {
-    "ip-src": "ip",
-    "ip-dst": "ip",
-    "domain": "domain",
-    "hostname": "domain",
-    "md5": "hash_md5",
-    "sha1": "hash_sha1",
-    "sha256": "hash_sha256",
-    "url": "url",
-    "email-src": "email",
-    "email-dst": "email",
+_SIMPLE = {
+    "ip-src": "ip", "ip-dst": "ip", "domain": "domain", "hostname": "domain", "md5": "hash_md5",
+    "sha1": "hash_sha1", "sha256": "hash_sha256", "url": "url", "uri": "url", "link": None,
+    "email-src": "email", "email-dst": "email", "email": "email",
 }
+# composite type -> indicator type of each "|"-separated part (None = ignore that part)
+_COMPOSITE = {
+    "domain|ip": ("domain", "ip"), "hostname|port": ("domain", None), "ip-src|port": ("ip", None),
+    "ip-dst|port": ("ip", None), "filename|md5": (None, "hash_md5"), "filename|sha1": (None, "hash_sha1"),
+    "filename|sha256": (None, "hash_sha256"),
+}
+# MISP event threat_level_id: 1 high, 2 medium, 3 low, 4 undefined
+_THREAT_LEVEL = {"1": "high", "2": "medium", "3": "low", "4": "medium"}
+PAGE_SIZE = 1000
+MAX_PAGES = 50
+
+
+def attribute_indicators(attr: dict) -> list[dict]:
+    atype, value = attr.get("type", ""), str(attr.get("value") or "").strip()
+    if not value or attr.get("deleted"):
+        return []
+    pairs: list[tuple[str, str]] = []
+    if atype in _COMPOSITE:
+        for itype, part in zip(_COMPOSITE[atype], value.split("|")):
+            if itype and part.strip():
+                pairs.append((itype, part.strip()))
+    elif _SIMPLE.get(atype):
+        pairs.append((_SIMPLE[atype], value))
+    if not pairs:
+        return []
+    event = attr.get("Event") or {}
+    severity = _THREAT_LEVEL.get(str(event.get("threat_level_id") or "4"), "medium")
+    tags = ["misp", attr.get("category") or ""] + [t.get("name", "") for t in attr.get("Tag") or []]
+    desc = " — ".join(x for x in (event.get("info"), attr.get("comment")) if x)
+    confidence = 80 if attr.get("to_ids") else 50
+    return [{"indicator_type": t, "value": v, "severity": severity, "confidence": confidence,
+             "tags": [x for x in tags if x][:20], "description": desc,
+             "raw_data": {"misp_attribute": attr.get("uuid"), "misp_event": event.get("uuid") or attr.get("event_id"),
+                          "type": atype}} for t, v in pairs]
 
 
 class MISPFeedConnector(BaseFeedConnector):
 
     async def pull(self, db: AsyncSession, since: Optional[datetime] = None) -> int:
-        """
-        Fetches recent attributes from the configured MISP instance and upserts them as ThreatIndicator records.
-        
-        Attributes whose MISP type is unmapped or whose value is empty are skipped. The database session is committed only if at least one new indicator is added.
-        
-        Parameters:
-            since (Optional[datetime]): Fetch attributes modified at or after this timestamp. If omitted, defaults to now minus 1 day (UTC).
-        
-        Returns:
-            int: Number of indicators newly inserted into the database.
-        
-        Raises:
-            Exception: If the HTTP request to the MISP REST search endpoint fails or the response cannot be processed.
-        """
-        from app.models.threat_intel import ThreatIndicator
-
-        start = since or (datetime.now(timezone.utc) - timedelta(days=1))
-
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    f"{self.url.rstrip('/')}/attributes/restSearch",
-                    headers={
-                        "Authorization": self.api_key or "",
-                        "Accept": "application/json",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "returnFormat": "json",
-                        "limit": 1000,
-                        "timestamp": int(start.timestamp()),
-                    },
-                )
+        start = since or (datetime.now(timezone.utc) - timedelta(days=30))
+        items: list[dict] = []
+        headers = {"Authorization": self.api_key or "", "Accept": "application/json",
+                   "Content-Type": "application/json"}
+        async with self.http() as client:
+            for page in range(1, MAX_PAGES + 1):
+                resp = await client.post(f"{self.url.rstrip('/')}/attributes/restSearch", headers=headers, json={
+                    "returnFormat": "json", "limit": PAGE_SIZE, "page": page, "to_ids": True,
+                    "deleted": False, "includeEventTags": True, "timestamp": int(start.timestamp()),
+                })
                 resp.raise_for_status()
-        except Exception as exc:
-            logger.error("MISP restSearch failed: %s", exc)
-            raise
-
-        attrs = resp.json().get("response", {}).get("Attribute", [])
-        count = 0
-
-        for attr in attrs:
-            attr_type = attr.get("type", "")
-            indicator_type = _MISP_TO_INDICATOR_TYPE.get(attr_type)
-            if not indicator_type:
-                continue
-
-            value = attr.get("value", "").strip()
-            if not value:
-                continue
-
-            # Upsert indicator
-            try:
-                existing = await db.execute(
-                    select(ThreatIndicator).where(
-                        ThreatIndicator.indicator_type == indicator_type,
-                        ThreatIndicator.value == value,
-                    )
-                )
-                if existing.scalar_one_or_none() is not None:
-                    continue
-
-                now = datetime.now(timezone.utc)
-                indicator = ThreatIndicator(
-                    id=uuid.uuid4(),
-                    indicator_type=indicator_type,
-                    value=value,
-                    confidence=70,
-                    severity="medium",
-                    source="misp",
-                    tags=["misp", attr.get("category", "")],
-                    first_seen=now,
-                    last_seen=now,
-                    description=attr.get("comment", ""),
-                )
-                db.add(indicator)
-                count += 1
-            except Exception as exc:
-                logger.debug("MISP indicator upsert failed: %s", exc)
-
-        if count > 0:
-            await db.commit()
-
-        return count
+                attrs = (resp.json().get("response") or {}).get("Attribute") or []
+                for attr in attrs:
+                    items.extend(attribute_indicators(attr))
+                if len(attrs) < PAGE_SIZE:
+                    break
+        self.new_indicators = await upsert_indicators(db, items, "misp")
+        return len(self.new_indicators)

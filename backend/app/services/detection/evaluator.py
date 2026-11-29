@@ -333,6 +333,12 @@ def _first_float(event: Any, path: str) -> Optional[float]:
     return None
 
 
+def state_scope(rule: Any, event: Any) -> str:
+    """Correlation state is per tenant: the same rule never counts two customers' events together."""
+    tenant = get_field(event, "tenant_id")
+    return str(rule.id) if tenant in (None, "", "default") else f"{tenant}/{rule.id}"
+
+
 def travel_point(rule: Any, corr: dict, event: Any, ts: float, event_id: str) -> Optional[tuple[str, "_LastSeen"]]:
     """(group value, location sample) for an impossible-travel event, or None if unusable."""
     lat = _first_float(event, corr.get("lat_field", "parsed_fields.geo_lat"))
@@ -437,7 +443,7 @@ class DetectionState:
 
     def _observe_threshold(self, rule, condition, event, ts, event_id) -> Optional[Trigger]:
         group_value = self.group_value(event, condition)
-        key = (str(rule.id), group_value)
+        key = (state_scope(rule, event), group_value)
         window = int(rule.time_window or 300)
         counter = self.counters.get(key)
         if counter is None:
@@ -465,7 +471,7 @@ class DetectionState:
         if point is None:
             return None
         group_value, current = point
-        key = (str(rule.id), group_value)
+        key = (state_scope(rule, event), group_value)
         prev = self.last_seen.get(key)
         self.last_seen[key] = current
         return travel_trigger(prev, current, corr, int(rule.time_window or 86400), group_value)

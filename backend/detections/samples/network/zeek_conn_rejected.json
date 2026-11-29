@@ -1,0 +1,1 @@
+{"ts": 1768471200.123456, "uid": "CHhAvVGS1DHFjwGM9", "id": {"orig_h": "198.51.100.23", "orig_p": 51000, "resp_h": "10.0.5.20", "resp_p": 22}, "proto": "tcp", "conn_state": "REJ", "duration": 0.000041, "orig_bytes": 0, "resp_bytes": 0, "missed_bytes": 0, "history": "Sr", "orig_pkts": 1, "resp_pkts": 1, "_node": "zeek-sensor-1"}

@@ -3,19 +3,21 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, JSON, String, Text, func
+from sqlalchemy import UniqueConstraint, DateTime, Float, ForeignKey, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
-class Asset(Base):
+class Asset(TenantMixin, Base):
     __tablename__ = "assets"
+    __table_args__ = (UniqueConstraint("tenant_id", "hostname", name="uq_assets_tenant_hostname"),)
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
-    hostname: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    hostname: Mapped[str] = mapped_column(String(255), nullable=False, index=True)  # unique per tenant
     ip_addresses: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     os_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     os_version: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
@@ -34,7 +36,7 @@ class Asset(Base):
         return f"<Asset hostname={self.hostname!r} criticality={self.criticality}>"
 
 
-class AssetSoftware(Base):
+class AssetSoftware(TenantMixin, Base):
     __tablename__ = "asset_software"
 
     id: Mapped[str] = mapped_column(
@@ -54,7 +56,7 @@ class AssetSoftware(Base):
         return f"<AssetSoftware name={self.name!r} version={self.version!r}>"
 
 
-class AssetVulnerability(Base):
+class AssetVulnerability(TenantMixin, Base):
     __tablename__ = "asset_vulnerabilities"
 
     id: Mapped[str] = mapped_column(

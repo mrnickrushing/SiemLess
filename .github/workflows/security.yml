@@ -67,6 +67,15 @@ jobs:
           languages: ${{ matrix.language }}
           queries: security-extended
       - uses: github/codeql-action/analyze@v3
+        with:
+          output: codeql-results
+      # The SARIF is also kept as an artifact, so alerts can be read without code-scanning access.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: codeql-results
+          if-no-files-found: ignore
 
   image:
     name: Container image scan + SBOM

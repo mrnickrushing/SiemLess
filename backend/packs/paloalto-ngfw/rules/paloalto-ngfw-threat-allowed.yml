@@ -1,0 +1,22 @@
+id: paloalto-ngfw-threat-allowed
+name: Palo Alto - High/Critical Threat Allowed Through
+description: A high or critical PAN-OS threat signature matched but the firewall only alerted (the security profile did not block), so the exploit attempt reached the target.
+severity: critical
+category: intrusion
+mitre:
+  tactic: Initial Access
+  techniques: [T1190]
+condition:
+  operator: AND
+  group_by: source_ip
+  filters:
+    - {field: log_type, op: equals, value: paloalto}
+    - {field: parsed_fields.type, op: equals, value: THREAT}
+    - {field: parsed_fields.severity, op: in, value: [high, critical]}
+    - {field: action, op: equals, value: allowed}
+threshold: 1
+time_window: 300
+alert:
+  title: "{group}: high/critical threat allowed by the firewall"
+  description: "{group} triggered a high or critical PAN-OS threat that was alerted, not blocked."
+tags: [palo-alto, firewall, exploit]

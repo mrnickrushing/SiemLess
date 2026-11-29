@@ -24,11 +24,15 @@ RE_SHA256 = re.compile(r"^[a-fA-F0-9]{64}$")
 RE_SHA1 = re.compile(r"^[a-fA-F0-9]{40}$")
 RE_DOMAIN = re.compile(r"^(?:[a-zA-Z0-9-]{1,63}\.)+[a-zA-Z]{2,}$")
 RE_URL = re.compile(r"^https?://")
-RE_EMAIL = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
+# Labels are separated by dots that the label class cannot contain, so matching is linear.
+RE_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s.]{1,63}(?:\.[^@\s.]{1,63})+$")
+MAX_INDICATOR_LENGTH = 2048
 
 
 def _detect_indicator_type(value: str) -> str:
     value = value.strip()
+    if not value or len(value) > MAX_INDICATOR_LENGTH:
+        return "unknown"
     if RE_IPV4.match(value):
         return "ip"
     if RE_MD5.match(value):
@@ -160,6 +164,13 @@ class ThreatIntelService:
                 if indicator_type not in ("hash_md5", "hash_sha256", "hash_sha1"):
                     indicator_type = "hash_md5"
                 out.append(("hash", indicator_type, hash_val))
+        for field in ("query", "domain", "dns_query", "server_name", "host"):
+            dom = pf.get(field)
+            if isinstance(dom, str) and RE_DOMAIN.match(dom):
+                out.append(("domain", "domain", dom.lower().rstrip(".")))
+        url = pf.get("url")
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            out.append(("url", "url", url))
         return out
 
     async def enrich_events(self, db: AsyncSession, event_dicts: list[dict]) -> list[dict]:

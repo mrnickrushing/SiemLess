@@ -1,14 +1,11 @@
 """OpenCTI threat intelligence feed connector via GraphQL."""
 import logging
-import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Optional
 
-import httpx
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.feed_connectors.base import BaseFeedConnector
+from app.services.feed_connectors.base import BaseFeedConnector, upsert_indicators
 
 logger = logging.getLogger(__name__)
 
@@ -66,10 +63,8 @@ class OpenCTIFeedConnector(BaseFeedConnector):
         Raises:
             Exception: Propagates exceptions from the HTTP request or response processing when the GraphQL query fails.
         """
-        from app.models.threat_intel import ThreatIndicator
-
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with self.http() as client:
                 resp = await client.post(
                     f"{self.url.rstrip('/')}/graphql",
                     headers={
@@ -84,51 +79,16 @@ class OpenCTIFeedConnector(BaseFeedConnector):
             raise
 
         data = resp.json().get("data", {})
-        edges = data.get("indicators", {}).get("edges", [])
-        count = 0
-        now = datetime.now(timezone.utc)
-
-        for edge in edges:
+        items = []
+        for edge in data.get("indicators", {}).get("edges", []):
             node = edge.get("node", {})
-            observables = node.get("observables", {}).get("edges", [])
-            for obs_edge in observables:
+            for obs_edge in node.get("observables", {}).get("edges", []):
                 obs = obs_edge.get("node", {})
-                entity_type = obs.get("entity_type", "")
-                indicator_type = _OPENCTI_TO_INDICATOR_TYPE.get(entity_type)
-                value = obs.get("value", "")
-
-                if not indicator_type or not value:
-                    continue
-
-                try:
-                    existing = await db.execute(
-                        select(ThreatIndicator).where(
-                            ThreatIndicator.indicator_type == indicator_type,
-                            ThreatIndicator.value == value,
-                        )
-                    )
-                    if existing.scalar_one_or_none() is not None:
-                        continue
-
-                    confidence = node.get("confidence") or 50
-                    indicator = ThreatIndicator(
-                        id=uuid.uuid4(),
-                        indicator_type=indicator_type,
-                        value=value,
-                        confidence=int(confidence),
-                        severity="medium",
-                        source="opencti",
-                        tags=["opencti"] + (node.get("indicator_types") or []),
-                        first_seen=now,
-                        last_seen=now,
-                        description=node.get("name", ""),
-                    )
-                    db.add(indicator)
-                    count += 1
-                except Exception as exc:
-                    logger.debug("OpenCTI indicator upsert failed: %s", exc)
-
-        if count > 0:
-            await db.commit()
-
-        return count
+                indicator_type = _OPENCTI_TO_INDICATOR_TYPE.get(obs.get("entity_type", ""))
+                if indicator_type and obs.get("value"):
+                    items.append({"indicator_type": indicator_type, "value": obs["value"],
+                                  "confidence": int(node.get("confidence") or 50),
+                                  "tags": ["opencti"] + (node.get("indicator_types") or []),
+                                  "description": node.get("name", "")})
+        self.new_indicators = await upsert_indicators(db, items, "opencti")
+        return len(self.new_indicators)

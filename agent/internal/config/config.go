@@ -1,0 +1,76 @@
+// Package config loads the agent's local configuration. Everything that decides
+// what the agent reads or runs lives here, on the host, never in server responses.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"runtime"
+)
+
+type Config struct {
+	// Server is the SiemLess base URL, e.g. https://siemless.example.com
+	Server string `json:"server"`
+	// CAFile optionally pins a private CA for the server certificate. TLS is always verified.
+	CAFile string `json:"ca_file,omitempty"`
+	// StateFile holds the enrolment token, log offsets and the FIM baseline (mode 0600).
+	StateFile string `json:"state_file"`
+	// LogPaths are tailed and shipped to POST /api/v1/ingest/lines.
+	LogPaths []string `json:"log_paths"`
+	// FIMPaths are hashed every FIMIntervalSec; changes become log_type=fim events.
+	FIMPaths       []string `json:"fim_paths"`
+	FIMIntervalSec int      `json:"fim_interval_sec"`
+	PollSec        int      `json:"poll_sec"`
+	// AllowAtomic lets the server run tests from the built-in atomic catalog (lab hosts only).
+	AllowAtomic bool   `json:"allow_atomic"`
+	LogSource   string `json:"log_source"`
+}
+
+func Defaults() Config {
+	c := Config{FIMIntervalSec: 300, PollSec: 15, LogSource: "siemless-agent"}
+	switch runtime.GOOS {
+	case "windows":
+		c.StateFile = `C:\ProgramData\SiemLess\agent-state.json`
+		c.FIMPaths = []string{`C:\Windows\System32\drivers\etc\hosts`, `C:\Windows\System32\GroupPolicy`}
+	default:
+		c.StateFile = "/var/lib/siemless-agent/state.json"
+		c.LogPaths = []string{"/var/log/auth.log", "/var/log/secure", "/var/log/audit/audit.log", "/var/log/syslog"}
+		c.FIMPaths = []string{"/etc/passwd", "/etc/shadow", "/etc/group", "/etc/sudoers", "/etc/sudoers.d",
+			"/etc/ssh/sshd_config", "/root/.ssh/authorized_keys", "/etc/crontab", "/etc/cron.d", "/etc/ld.so.preload"}
+	}
+	return c
+}
+
+// Load reads a JSON config over the defaults.
+func Load(path string) (Config, error) {
+	c := Defaults()
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return c, err
+		}
+		if err == nil {
+			if err := json.Unmarshal(data, &c); err != nil {
+				return c, fmt.Errorf("%s: %w", path, err)
+			}
+		}
+	}
+	return c, c.Validate()
+}
+
+func (c Config) Validate() error {
+	u, err := url.Parse(c.Server)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("server must be a URL like https://siemless.example.com (got %q)", c.Server)
+	}
+	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")) {
+		return fmt.Errorf("server must use https (plain http is allowed only for localhost testing)")
+	}
+	if c.PollSec < 5 || c.FIMIntervalSec < 30 {
+		return fmt.Errorf("poll_sec must be >= 5 and fim_interval_sec >= 30")
+	}
+	return nil
+}

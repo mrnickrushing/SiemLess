@@ -30,6 +30,8 @@ Thumbs.db
 # Uploads
 /tmp/
 *.log
+!backend/packs/*/samples/**/*.log
+!backend/detections/samples/**/*.log
 uploads/
 
 # IDE

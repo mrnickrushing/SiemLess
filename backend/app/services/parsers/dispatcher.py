@@ -28,6 +28,8 @@ from app.services.parsers.entra import is_entra_signin, parse_entra_signin
 from app.services.parsers.k8s_audit import is_k8s_audit, parse_k8s_audit
 from app.services.parsers.windows_events import is_windows_event, parse_windows_record
 from app.services.parsers.auditd import is_auditd_text, parse_auditd_text
+from app.services.parsers.network import (is_agent_fim, is_suricata, is_zeek, parse_agent_fim, parse_suricata,
+                                          parse_zeek)
 
 # Structured JSON formats recognised by shape, checked in order.
 STRUCTURED_PARSERS = (
@@ -36,6 +38,9 @@ STRUCTURED_PARSERS = (
     ("okta", is_okta, parse_okta),
     ("entra_id", is_entra_signin, parse_entra_signin),
     ("windows", is_windows_event, parse_windows_record),
+    ("agent_fim", is_agent_fim, parse_agent_fim),
+    ("suricata", is_suricata, parse_suricata),
+    ("zeek", is_zeek, parse_zeek),
 )
 
 
@@ -114,6 +119,12 @@ class LogParser:
                 if detect(record):
                     parsed = parse_fn(record)
                     break
+            if parsed is None:
+                from app.services.packs.parsers import registry as _packs
+                for pack_parser in _packs.json:
+                    if pack_parser.matches_json(record):
+                        parsed = pack_parser.parse(record)
+                        break
         if parsed is None:
             parsed = parse_json_log(raw_log)
         parsed["raw_log"] = raw_log
@@ -140,6 +151,15 @@ class LogParser:
                 parsed["raw_log"] = raw_log
                 parsed["log_source"] = log_source
                 return parsed
+        if not raw_log.startswith(("{", "[")):
+            from app.services.packs.parsers import registry as _packs
+            for pack_parser in _packs.text:
+                rec = pack_parser.record_from_text(raw_log)
+                if rec is not None:
+                    parsed = pack_parser.parse(rec)
+                    parsed["raw_log"] = raw_log
+                    parsed["log_source"] = log_source
+                    return parsed
         fmt = self.detect_format(raw_log)
 
         if fmt == "json":
@@ -253,7 +273,7 @@ class LogParser:
             tags.append(log_type)
         if action:
             tags.append(action)
-        if event:
+        if isinstance(event, str) and event:  # ECS / EDR records carry an "event" object, not a name
             tags.append(event)
         if parsed.get("severity"):
             tags.append(f"severity:{parsed['severity']}")

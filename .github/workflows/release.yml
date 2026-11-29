@@ -42,9 +42,10 @@ jobs:
           app=$(grep -Po 'APP_VERSION: str = "\K[^"]+' backend/app/config.py)
           chart=$(grep -Po '^appVersion: "\K[^"]+' deploy/helm/siemless/Chart.yaml)
           desktop=$(jq -r .version desktop/package.json)
+          agent=$(grep -Po 'var version = "\K[^"]+' agent/cmd/siemless-agent/main.go)
           frontend=$(jq -r .version frontend/package.json)
-          echo "tag=$version app=$app chart=$chart desktop=$desktop frontend=$frontend"
-          for v in "$app" "$chart" "$desktop" "$frontend"; do
+          echo "tag=$version app=$app chart=$chart desktop=$desktop frontend=$frontend agent=$agent"
+          for v in "$app" "$chart" "$desktop" "$frontend" "$agent"; do
             [ "$v" = "$version" ] || { echo "::error::version $v does not match tag $tag"; exit 1; }
           done
           grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no [$version] section"; exit 1; }
@@ -115,9 +116,14 @@ jobs:
     needs: verify
     uses: ./.github/workflows/desktop.yml
 
+  agent:
+    name: Endpoint agent binaries
+    needs: verify
+    uses: ./.github/workflows/agent.yml
+
   publish:
     name: GitHub release
-    needs: [verify, image, desktop]
+    needs: [verify, image, desktop, agent]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -130,6 +136,10 @@ jobs:
           pattern: siemless-desktop-*
           path: installers
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: siemless-agent
+          path: installers
       - name: Release notes from CHANGELOG.md
         env:
           VERSION: ${{ needs.verify.outputs.version }}

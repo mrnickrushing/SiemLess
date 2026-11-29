@@ -1,0 +1,19 @@
+playbook: paloalto-ngfw-threat-block-response
+cases:
+  - name: external attacker -> blocked for 7 days, case, page
+    alert: {rule_uid: paloalto-ngfw-threat-allowed, severity: critical}
+    events: [{sample: threat.log}]
+    expect:
+      status: completed
+      calls:
+        - {action: firewall.block_ip, params: {ip: 198.51.100.66, duration_minutes: 10080}}
+        - {action: case.create}
+        - {action: oncall.page}
+  - name: allowlisted source is never blocked (real safety check), still a case
+    alert: {rule_uid: paloalto-ngfw-threat-allowed, severity: critical}
+    events: [{sample: threat.log}]
+    vars: {never_block: [198.51.100.0/24]}
+    expect:
+      status: completed
+      no_calls: [firewall.block_ip]
+      calls: [{action: case.create}]

@@ -5,6 +5,7 @@
 [![Security](https://github.com/mrnickrushing/SiemLess/actions/workflows/security.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/security.yml)
 [![Agent guardrails](https://github.com/mrnickrushing/SiemLess/actions/workflows/agent-guardrails.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/agent-guardrails.yml)
 [![Uptime](https://github.com/mrnickrushing/SiemLess/actions/workflows/uptime.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/uptime.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **A self-hosted SIEM and SOAR, built the way a detection engineering team works:**
 detections and response playbooks as code with tests in CI, Sigma and MITRE
@@ -24,12 +25,12 @@ cases and playbook runs while you watch.
 
 | | |
 | --- | --- |
-| **Detections** | 54 rules as YAML with should-fire / should-stay-quiet logs: 185 test cases in CI, including real **Stratus Red Team** detonations |
+| **Detections** | 60 rules as YAML with should-fire / should-stay-quiet logs: 204 test cases in CI, including real **Stratus Red Team** detonations, plus 3 signed content packs (Microsoft 365, Palo Alto NGFW, CrowdStrike Falcon) |
 | **Sigma** | 99.4% of the 3,164 SigmaHQ rules import; any rule exports back to Sigma |
 | **Response** | 15 playbooks over 45 actions (AWS, Okta, Entra ID, Kubernetes, Cloudflare, EDR, Slack, PagerDuty, Jira/ServiceNow), 51 offline test cases, human approval before containment |
 | **Throughput** | **1,453 events/s** with all 54 rules on 4 vCPU (API + PostgreSQL + Redis on one VM), p99 2.1 s, 0 errors ([performance](docs/performance.md)) |
 | **Hunting** | 24 h brute-force pipe query over 2.1 M events: **174 ms** p50 |
-| **Tests** | 867 backend tests (65% coverage, gated in CI), browser E2E journeys, an AI-agent red-team eval suite |
+| **Tests** | 975 backend tests (coverage gated in CI), ClickHouse/PostgreSQL query parity, tenant-isolation tests against real row-level security, browser E2E journeys, an AI-agent red-team eval suite |
 
 ## What it does
 
@@ -37,10 +38,14 @@ cases and playbook runs while you watch.
 - Detection-as-code: [`backend/detections`](backend/detections/README.md). Thresholds, distinct counts, impossible travel, nested conditions, suppressions
 - [Sigma](https://github.com/SigmaHQ/sigma) import and export; [MITRE ATT&CK](https://attack.mitre.org/) coverage matrix and Navigator layer export
 - Per-rule metrics: alert volume, false-positive rate, time to triage
-- UEBA baselines and risk scoring; threat intel (AbuseIPDB, VirusTotal, feeds); watchlists
+- UEBA baselines and risk scoring; watchlists
+- Threat intel: **TAXII 2.1** and **STIX 2.1**, MISP, OpenCTI, AbuseIPDB and VirusTotal, with **retro-hunt** of new indicators over stored history ([docs](docs/threat-intel.md))
+- Network security monitoring: **Zeek** and **Suricata** parsers and detections
+- **Purple team**: run built-in Atomic Red Team tests on lab endpoints and see which ones your rules caught
 
 **Investigate**
-- Pipe query language for hunting (`filter | stats | where | timechart | sort | head`), pushed down to SQL ([reference](docs/query-language.md))
+- Pipe query language for hunting (`filter | stats | where | timechart | sort | head`), pushed down to PostgreSQL or **ClickHouse** ([reference](docs/query-language.md), [ClickHouse](docs/clickhouse.md))
+- Custom dashboards, and scheduled searches that raise alerts or email reports
 - Cases with timelines, evidence and related alerts
 - **AI triage agent** over MCP ([`mcp-server`](mcp-server/README.md)): reads, enriches and drafts. Containment is only *proposed*; a human approves. Every agent request is audited and the guardrails are red-teamed in CI ([evals](docs/agent-evaluation.md))
 - **AI copilot** that teaches the product and answers questions about your data with read-only tools ([docs](docs/ai-copilot.md))
@@ -49,6 +54,8 @@ cases and playbook runs while you watch.
 - SOAR playbooks as code ([docs](docs/playbooks.md)): sandboxed expressions, retries, approvals, dry-run by default, NIST SP 800-61 phases, rollback commands recorded per step
 
 **Collect**
+- **Endpoint agent** (Go, Linux and Windows): log shipping, file-integrity monitoring, software inventory, one-click host isolation ([agent](agent/README.md))
+- **Content packs**: a product's parsers, detections and playbooks as one versioned, tested, signed package ([docs](docs/content-packs.md))
 - Syslog, HTTP batch, shipper endpoint (Vector, Fluent Bit, NXLog, rsyslog), file upload, Kafka, Kubernetes audit webhook, and pull connectors for CloudTrail, Okta and Entra ID ([data sources](docs/data-sources.md))
 - Parsers for SSH, sudo, auditd, web access logs, iptables, CEF, Windows events (XML, EVTX JSON, Winlogbeat, NXLog), CloudTrail, Okta, Entra ID, Kubernetes audit
 - ECS normalisation at ingest; **OCSF 1.3** export for Amazon Security Lake and other OCSF consumers
@@ -58,7 +65,8 @@ cases and playbook runs while you watch.
 - Local accounts (bcrypt) with **TOTP MFA**, OIDC SSO, **SCIM 2.0** provisioning, fail-closed RBAC, scoped API tokens
 - Audit log of every change and sign-in, with NDJSON export; credentials encrypted at rest
 - Prometheus `/metrics`, readiness probe, alert rules, tested backup/restore scripts ([runbook](docs/operations.md))
-- Day-partitioned event storage with whole-partition retention
+- Day-partitioned event storage with whole-partition retention; optional ClickHouse store for long history
+- **Multi-tenant (MSSP)** mode: one install for many customers, isolated by PostgreSQL row-level security ([docs](docs/multi-tenancy.md))
 - Runs on Docker Compose, Kubernetes (Helm), Railway, or as a **Linux/Windows desktop app** ([desktop](desktop/README.md))
 
 ## Architecture
@@ -73,7 +81,7 @@ flowchart LR
   end
   subgraph SiemLess["SiemLess (FastAPI)"]
     I[Ingest: parse · enrich · ECS] --> S[(PostgreSQL<br/>day-partitioned events)]
-    I --> E[Correlation engine<br/>54 rules · Sigma]
+    I --> E[Correlation engine<br/>60 rules · Sigma · packs]
     E <-->|windows, counts| R[(Redis)]
     E --> AL[Alerts · Cases]
     AL --> P[SOAR playbooks<br/>approval-gated]
@@ -106,7 +114,9 @@ a kind cluster that ships its own audit log into SiemLess, run
 | --- | --- |
 | [Data sources](docs/data-sources.md) | shippers, endpoints, ECS and OCSF |
 | [Detections](backend/detections/README.md) · [ATT&CK validation](docs/attack-validation.md) | rules as code, tests, Stratus Red Team |
-| [Query language](docs/query-language.md) | hunting with pipes |
+| [Query language](docs/query-language.md) · [ClickHouse](docs/clickhouse.md) | hunting with pipes; long-term event store |
+| [Threat intel](docs/threat-intel.md) · [Content packs](docs/content-packs.md) | TAXII/STIX, MISP, retro-hunt; packaged detections |
+| [Endpoint agent](agent/README.md) · [Multi-tenancy](docs/multi-tenancy.md) | Go agent, isolation, purple team; MSSP mode |
 | [Playbooks](docs/playbooks.md) | SOAR, approvals, dry-run |
 | [AI agent](mcp-server/README.md) · [evals](docs/agent-evaluation.md) · [copilot](docs/ai-copilot.md) | guardrails and how they are tested |
 | [Performance](docs/performance.md) | throughput, latency, how to reproduce |
@@ -287,8 +297,10 @@ uvicorn app.main:app --reload --port 8000
 # Tests: unit tests need nothing; DB-backed tests run when SIEMLESS_TEST_DATABASE_URL
 # points at a migrated PostgreSQL
 python -m pytest
-python -m app.cli.detections test      # 185 detection cases
+python -m app.cli.detections test      # 204 detection cases
 python -m app.cli.playbooks test       # 51 playbook cases
+python -m app.cli.packs test           # content packs (23 cases)
+cd ../agent && go test ./...           # endpoint agent
 
 # Browser E2E against a running instance
 cd frontend && E2E_BASE_URL=http://localhost:8000 E2E_ADMIN_PASSWORD=... npx playwright test
@@ -298,3 +310,9 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## License
+
+SiemLess is licensed under the [Apache License 2.0](LICENSE). Bundled
+third-party data (MITRE ATT&CK, OTRF Security-Datasets, Stratus Red Team
+logs) keeps its own terms; see [NOTICE](NOTICE).

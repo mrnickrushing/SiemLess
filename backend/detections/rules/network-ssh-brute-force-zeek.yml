@@ -1,0 +1,21 @@
+id: network-ssh-brute-force-zeek
+name: SSH Brute Force Seen on the Wire (Zeek)
+description: Ten or more failed SSH authentications from one source within five minutes, observed by Zeek on the network, so it also covers hosts that do not ship auth.log.
+severity: high
+category: authentication
+mitre:
+  tactic: Credential Access
+  techniques: [T1110.001]
+condition:
+  operator: AND
+  group_by: source_ip
+  filters:
+    - {field: log_type, op: equals, value: zeek}
+    - {field: parsed_fields.zeek_log, op: equals, value: ssh}
+    - {field: action, op: equals, value: failed}
+threshold: 10
+time_window: 300
+alert:
+  title: SSH brute force on the wire from {group}
+  description: "{group} failed SSH authentication {count} times in {window} seconds (Zeek ssh.log)."
+tags: [network, zeek, ssh, credential-access]

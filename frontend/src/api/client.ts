@@ -18,7 +18,12 @@ export function setReadOnlySession(value: boolean): void {
   readOnly = value;
 }
 
+// MSSP providers act inside one tenant by sending X-Tenant (see TenantBar).
+export const TENANT_KEY = 'siemless.tenant';
+
 client.interceptors.request.use((config) => {
+  const tenant = window.localStorage.getItem(TENANT_KEY);
+  if (tenant) config.headers.set('X-Tenant', tenant);
   const method = (config.method || 'get').toLowerCase();
   if (readOnly && !['get', 'head', 'options'].includes(method)) {
     const url = (config.url || '').split('?')[0];

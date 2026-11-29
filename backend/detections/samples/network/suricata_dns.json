@@ -1,0 +1,1 @@
+{"timestamp": "2026-01-15T10:06:00.000000+0000", "flow_id": 1922511035744231, "event_type": "dns", "src_ip": "10.0.5.31", "src_port": 55431, "dest_ip": "10.0.0.2", "dest_port": 53, "proto": "UDP", "dns": {"type": "query", "id": 1203, "rrname": "www.example.com", "rrtype": "TXT", "tx_id": 0}, "host": "suricata-1"}

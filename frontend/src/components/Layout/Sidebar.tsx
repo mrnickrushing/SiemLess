@@ -24,6 +24,9 @@ import {
   Brain,
   Cloud,
   PlugZap,
+  Package,
+  Laptop,
+  LayoutGrid,
   Zap,
   Monitor,
   Gauge,
@@ -56,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/events', icon: <Activity className="w-5 h-5" />, label: 'Event Explorer', hint: 'g e' },
       { to: '/search', icon: <Search className="w-5 h-5" />, label: 'Hunt Search', hint: 'g s' },
       { to: '/saved-searches', icon: <Bookmark className="w-5 h-5" />, label: 'Saved Hunts' },
+      { to: '/dashboards', icon: <LayoutGrid className="w-5 h-5" />, label: 'Dashboards & Schedules' },
     ],
   },
   {
@@ -67,6 +71,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/watchlist', icon: <List className="w-5 h-5" />, label: 'Watchlists', hint: 'g w' },
       { to: '/mitre', icon: <Target className="w-5 h-5" />, label: 'ATT&CK Coverage', hint: 'g m' },
       { to: '/assets', icon: <Monitor className="w-5 h-5" />, label: 'Asset Inventory' },
+      { to: '/endpoints', icon: <Laptop className="w-5 h-5" />, label: 'Endpoints & Purple Team' },
     ],
   },
   {
@@ -83,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/onboarding', icon: <PlugZap className="w-5 h-5" />, label: 'Add Data Source' },
       { to: '/connectors', icon: <Cloud className="w-5 h-5" />, label: 'Data Sources' },
+      { to: '/packs', icon: <Package className="w-5 h-5" />, label: 'Content Packs' },
       { to: '/compliance', icon: <ShieldCheck className="w-5 h-5" />, label: 'Compliance Reports' },
       { to: '/settings', icon: <Settings className="w-5 h-5" />, label: 'System Settings' },
     ],

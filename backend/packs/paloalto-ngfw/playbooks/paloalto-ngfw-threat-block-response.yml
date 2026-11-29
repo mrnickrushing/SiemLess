@@ -1,0 +1,48 @@
+id: paloalto-ngfw-threat-block-response
+name: Threat allowed through the firewall — block the source, open a case
+description: >
+  A critical exploit attempt that the firewall only alerted on reached its
+  target. Block the source at the perimeter (after the safety check that never
+  blocks private, allowlisted or own addresses), open a case to check the
+  target for compromise, and page on-call.
+severity: critical
+owner: network-security
+attack: [T1190]
+trigger:
+  type: detection
+  rules: [paloalto-ngfw-threat-allowed]
+  cooldown_minutes: 60
+vars:
+  never_block: []
+steps:
+  - id: safety
+    phase: detection_analysis
+    action: network.check_block_safety
+    params: {ip: "{{ alert.source_ip }}", allowlist: "{{ vars.never_block }}"}
+
+  - id: block
+    name: Block at the perimeter (7 days)
+    phase: containment
+    action: firewall.block_ip
+    if: "steps.safety.safe_to_block"
+    params:
+      ip: "{{ alert.source_ip }}"
+      allowlist: "{{ vars.never_block }}"
+      duration_minutes: 10080
+      reason: "PAN-OS {{ alert.event.parsed_fields.threatid }} allowed through to {{ alert.event.destination_ip }}"
+    on_failure: continue
+
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Exploit reached {{ alert.event.destination_ip }}: {{ alert.event.parsed_fields.threatid }}"
+      severity: critical
+      tasks:
+        - "Check {{ alert.event.destination_ip }} for signs of compromise (new processes, outbound connections)"
+        - "Change the security profile for rule {{ alert.event.parsed_fields.rule }} from alert to block"
+
+  - id: page
+    phase: detection_analysis
+    action: oncall.page
+    params: {summary: "Critical exploit allowed through PAN-OS to {{ alert.event.destination_ip }}", severity: critical}

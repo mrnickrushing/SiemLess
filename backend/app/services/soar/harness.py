@@ -33,6 +33,7 @@ Case format::
 from __future__ import annotations
 
 import copy
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -40,6 +41,8 @@ from app.services.soar.actions import ActionContext, load_all
 from app.services.soar.executor import ApprovalRequest, Executor, RunState
 
 RAN = ("ok", "planned", "approved")
+# Content packs test their playbooks against their own detection rules too.
+EXTRA_RULES: ContextVar[Optional[dict]] = ContextVar("siemless_extra_rules", default=None)
 # Pure actions that are safe and meaningful to run for real in tests.
 REAL_IN_TESTS = {"network.check_block_safety", "aws.exposed_admin_ingress"}
 DEFAULT_MOCKS: dict[str, dict] = {
@@ -125,6 +128,7 @@ async def run_case(spec: Any, case: dict) -> PlaybookCaseResult:
         from app.services.detection.library import load_library
 
         rules = {s.id: s for s in load_library()}
+        rules.update(EXTRA_RULES.get() or {})
         det = rules.get(alert["rule_uid"])
         if det is None:
             problems.append(f"unknown detection rule {alert['rule_uid']!r}")

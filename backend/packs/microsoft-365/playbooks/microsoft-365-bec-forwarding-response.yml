@@ -1,0 +1,52 @@
+id: microsoft-365-bec-forwarding-response
+name: Mailbox forwarding (possible BEC) — case, then revoke sessions after approval
+description: >
+  A forwarding rule is how most business email compromises keep reading a
+  victim's mail. Open a case with the rule as evidence and, once an analyst
+  approves, revoke every Entra ID session and refresh token for the user and
+  mark them compromised so Conditional Access forces re-authentication.
+severity: high
+owner: email-security
+attack: [T1114.003]
+trigger:
+  type: detection
+  rules: [microsoft-365-mailbox-forwarding]
+  cooldown_minutes: 60
+steps:
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Possible BEC: mail forwarding rule by {{ alert.user }}"
+      severity: high
+      tasks:
+        - "Confirm with {{ alert.user }} whether they created the rule"
+        - "Remove the inbox rule (Remove-InboxRule) and check for others"
+        - "Search the mailbox for invoice/payment threads the attacker may have read"
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Revoke all sessions for {{ alert.user }} and mark the account compromised?"
+      summary: "{{ alert.description }} From {{ alert.source_ip }}."
+      timeout_minutes: 30
+
+  - id: revoke
+    phase: containment
+    action: entra.revoke_sessions
+    params: {user: "{{ alert.user }}"}
+
+  - id: confirm
+    phase: containment
+    action: entra.confirm_compromised
+    params: {user: "{{ alert.user }}"}
+    on_failure: continue
+
+  - id: evidence
+    phase: post_incident
+    action: case.attach_evidence
+    params:
+      case_id: "{{ steps.case.case_id }}"
+      title: Forwarding rule audit record
+      content: "{{ alert.event.raw_log }}"

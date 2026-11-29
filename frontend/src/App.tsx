@@ -18,6 +18,9 @@ import Compliance from './pages/Compliance';
 import UEBA from './pages/UEBA';
 import Connectors from './pages/Connectors';
 import Onboarding from './pages/Onboarding';
+import Packs from './pages/Packs';
+import Endpoints from './pages/Endpoints';
+import Dashboards from './pages/Dashboards';
 import Playbooks from './pages/Playbooks';
 import Assets from './pages/Assets';
 import DetectionMetrics from './pages/DetectionMetrics';
@@ -84,6 +87,9 @@ const App: React.FC = () => {
                     <Route path="/ueba" element={<UEBA />} />
                     <Route path="/connectors" element={<Connectors />} />
                     <Route path="/onboarding" element={<Onboarding />} />
+                    <Route path="/packs" element={<Packs />} />
+                    <Route path="/endpoints" element={<Endpoints />} />
+                    <Route path="/dashboards" element={<Dashboards />} />
                     <Route path="/playbooks" element={<Playbooks />} />
                     <Route path="/assets" element={<Assets />} />
                     <Route path="/settings" element={<Settings />} />

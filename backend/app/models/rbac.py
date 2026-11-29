@@ -91,6 +91,7 @@ class APIToken(Base):
     # full = same rights as the user; agent = read + propose (see app/services/scopes.py);
     # ingest = POST /ingest/* only
     scope: Mapped[str] = mapped_column(String(20), nullable=False, default="full", server_default="full")
+    tenant_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # MULTI_TENANT: token's tenant
     expires_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

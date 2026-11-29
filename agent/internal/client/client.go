@@ -1,0 +1,208 @@
+// Package client talks to the SiemLess API. TLS is always verified (optionally
+// against a pinned CA); the agent's credential is an endpoint-scoped token that
+// can reach only its own endpoints and POST /ingest/lines.
+package client
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Client struct {
+	Base  string
+	Token string
+	HTTP  *http.Client
+	// Pinned, when set, replaces DNS for the server: connections go to these IPs
+	// (TLS still verifies the server's hostname). Used while the host is isolated.
+	pinned []string
+	mu     sync.RWMutex
+}
+
+// Pin makes the client dial these IPs instead of resolving the server name (nil = resolve normally).
+func (c *Client) Pin(ips []string) {
+	c.mu.Lock()
+	c.pinned = append([]string(nil), ips...)
+	c.mu.Unlock()
+	if c.HTTP != nil {
+		c.HTTP.CloseIdleConnections() // the next request dials under the new rule
+	}
+}
+
+func (c *Client) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	c.mu.RLock()
+	ips := c.pinned
+	c.mu.RUnlock()
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	if len(ips) == 0 {
+		return d.DialContext(ctx, network, addr)
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	var last error
+	for _, ip := range ips {
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip, port))
+		if err == nil {
+			return conn, nil
+		}
+		last = err
+	}
+	return nil, last
+}
+
+func New(base, caFile string) (*Client, error) {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	if caFile != "" {
+		pem, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, err
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%s: no certificates", caFile)
+		}
+		tr.TLSClientConfig.RootCAs = pool
+	}
+	c := &Client{Base: strings.TrimRight(base, "/")}
+	tr.DialContext = c.dial
+	c.HTTP = &http.Client{Transport: tr, Timeout: 60 * time.Second}
+	return c, nil
+}
+
+func (c *Client) do(method, path, token, ctype string, body io.Reader, out any) error {
+	req, err := http.NewRequest(method, c.Base+"/api/v1"+path, body)
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
+	req.Header.Set("User-Agent", "siemless-agent")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if resp.StatusCode >= 300 {
+		return &HTTPError{Status: resp.StatusCode, Body: string(data)}
+	}
+	if out != nil && len(data) > 0 {
+		return json.Unmarshal(data, out)
+	}
+	return nil
+}
+
+type HTTPError struct {
+	Status int
+	Body   string
+}
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("HTTP %d: %.300s", e.Status, e.Body) }
+
+func (c *Client) json(method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		data, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(data)
+	}
+	return c.do(method, path, c.Token, "application/json", body, out)
+}
+
+type EnrollRequest struct {
+	Hostname     string         `json:"hostname"`
+	OS           string         `json:"os"`
+	OSVersion    string         `json:"os_version,omitempty"`
+	Arch         string         `json:"arch"`
+	AgentVersion string         `json:"agent_version"`
+	IPAddresses  []string       `json:"ip_addresses"`
+	Capabilities map[string]any `json:"capabilities"`
+	AtomicOptIn  bool           `json:"atomic_opt_in"`
+}
+
+type EnrollResponse struct {
+	EndpointID  string `json:"endpoint_id"`
+	Token       string `json:"token"`
+	PollSeconds int    `json:"poll_seconds"`
+}
+
+func (c *Client) Enroll(enrollToken string, req EnrollRequest) (EnrollResponse, error) {
+	var out EnrollResponse
+	data, _ := json.Marshal(req)
+	err := c.do("POST", "/endpoints/enroll", enrollToken, "application/json", bytes.NewReader(data), &out)
+	return out, err
+}
+
+type Heartbeat struct {
+	AgentVersion string         `json:"agent_version"`
+	OSVersion    string         `json:"os_version,omitempty"`
+	IPAddresses  []string       `json:"ip_addresses"`
+	Isolated     bool           `json:"isolated"`
+	Capabilities map[string]any `json:"capabilities"`
+	Stats        map[string]any `json:"stats"`
+}
+
+func (c *Client) Heartbeat(h Heartbeat) error {
+	return c.json("POST", "/endpoints/self/heartbeat", h, nil)
+}
+
+type Command struct {
+	ID     string         `json:"id"`
+	Kind   string         `json:"kind"`
+	Params map[string]any `json:"params"`
+}
+
+func (c *Client) Commands() ([]Command, error) {
+	var out []Command
+	err := c.json("GET", "/endpoints/self/commands", nil, &out)
+	return out, err
+}
+
+type Result struct {
+	OK      bool           `json:"ok"`
+	Output  string         `json:"output"`
+	Details map[string]any `json:"details"`
+}
+
+func (c *Client) Report(id string, r Result) error {
+	return c.json("POST", "/endpoints/self/commands/"+url.PathEscape(id)+"/result", r, nil)
+}
+
+type Package struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+}
+
+func (c *Client) Inventory(pkgs []Package) error {
+	return c.json("POST", "/endpoints/self/inventory", map[string]any{"packages": pkgs}, nil)
+}
+
+// Ship sends raw log lines (and agent JSON events) to the shipper endpoint.
+func (c *Client) Ship(lines []string, logSource string) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	body := strings.Join(lines, "\n") + "\n"
+	return c.do("POST", "/ingest/lines?log_source="+url.QueryEscape(logSource), c.Token, "text/plain",
+		strings.NewReader(body), nil)
+}

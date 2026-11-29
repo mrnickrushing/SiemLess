@@ -1,0 +1,14 @@
+id: crowdstrike-falcon
+name: CrowdStrike Falcon (SIEM Connector detections)
+version: 1.0.0
+description: >
+  Falcon DetectionSummaryEvent records from the SIEM Connector or the
+  Event Streams API. Raises alerts for credential dumping and for high-severity
+  detections Falcon did not prevent, and network-contains the host after
+  analyst approval.
+author: SiemLess
+license: Apache-2.0
+siemless: ">=1.1.0"
+tags: [crowdstrike, edr, endpoint]
+references:
+  - https://falcon.crowdstrike.com/documentation/page/d88d9ed6/streaming-api-event-dictionary

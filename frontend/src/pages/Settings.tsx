@@ -826,17 +826,20 @@ const ThreatFeedsSection: React.FC = () => {
                 onChange={(e) => setForm((f) => ({ ...f, feed_type: e.target.value }))}>
                 <option value="misp">MISP</option>
                 <option value="opencti">OpenCTI</option>
+                <option value="taxii">TAXII 2.1</option>
               </select>
             </div>
             <div>
               <label className="block text-xs text-cyber-muted mb-1">URL</label>
               <input className="cyber-input w-full text-sm font-mono" value={form.url}
-                onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))} placeholder="https://" />
+                onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
+                placeholder={form.feed_type === 'taxii' ? 'https://host/api1/ or …/collections/<id>/' : 'https://'} />
             </div>
             <div>
               <label className="block text-xs text-cyber-muted mb-1">API Key</label>
               <input className="cyber-input w-full text-sm" type="password" value={form.api_key}
-                onChange={(e) => setForm((f) => ({ ...f, api_key: e.target.value }))} placeholder="••••" />
+                onChange={(e) => setForm((f) => ({ ...f, api_key: e.target.value }))}
+                placeholder={form.feed_type === 'taxii' ? 'user:password or token' : '••••'} />
             </div>
             <div>
               <label className="block text-xs text-cyber-muted mb-1">Pull Interval (hours)</label>

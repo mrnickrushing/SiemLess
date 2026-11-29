@@ -1,0 +1,19 @@
+[Unit]
+Description=SiemLess endpoint agent
+After=network-online.target auditd.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/siemless-agent -config /etc/siemless/agent.json
+Restart=always
+RestartSec=10
+# Root is needed to read auth/audit logs, hash /etc/shadow for FIM and manage nftables for isolation.
+User=root
+NoNewPrivileges=yes
+ProtectHome=read-only
+ProtectSystem=full
+ReadWritePaths=/var/lib/siemless-agent
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

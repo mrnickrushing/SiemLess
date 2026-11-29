@@ -4,6 +4,95 @@ All notable changes to SiemLess. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-11-29
+
+SiemLess is now open source under the Apache License 2.0. This release adds
+an endpoint agent, an ecosystem for detection content, network monitoring,
+long-term storage and multi-tenancy for managed security providers.
+
+### Added
+
+**Endpoint agent** (`agent/`, Go, Linux and Windows)
+- Enrols with an `enroll`-scoped token and gets its own revocable
+  `endpoint`-scoped credential.
+- Ships log files, monitors file integrity and reports installed software
+  into asset inventory.
+- Isolates and un-isolates the host with nftables (Linux) or Windows
+  Firewall, keeping only its own link to SiemLess open. The
+  `endpoint.isolate_host` playbook action drives this.
+- Runs only a fixed set of commands. It never executes command lines it
+  receives.
+
+**Purple team**
+- Runs built-in Atomic Red Team tests on opted-in lab endpoints
+  (`--allow-atomic`).
+- Each test is scored detected or missed, depending on whether an alert
+  cites the host's events after the run. Coverage is reported per ATT&CK
+  technique.
+
+**Content packs**
+- One versioned package holds a product's declarative parsers (JSON, CSV,
+  regex), detections and playbooks. Its tests gate the install, it carries
+  an Ed25519 signature, and installing it takes one click. Three built-in
+  packs: Microsoft 365, Palo Alto NGFW and CrowdStrike Falcon.
+
+**Network security monitoring**
+- Zeek (conn, dns, http, ssl, ssh, notice, files, x509) and Suricata EVE parsers.
+- Five detections: port scan, SSH brute force, DNS tunnelling, high-severity
+  IDS alerts and Zeek scan notices. A file-integrity detection for critical
+  files.
+
+**Dashboards and scheduled searches**
+- Custom dashboards built from pipe-query panels, with a SOC overview
+  dashboard included.
+- Scheduled searches that raise deduplicated alerts on a threshold, or email
+  HTML reports.
+
+**Threat intelligence**
+- TAXII 2.1 client: an API root or a single collection, incremental and
+  paged.
+- STIX 2.1 import. Only atomic patterns become indicators.
+- The MISP connector now pulls `to_ids` attributes page by page, including
+  composite types, tags and threat level.
+- Retro-hunt: every feed pull searches stored events for the indicators it
+  added, and raises one deduplicated alert per indicator. Analysts can also
+  run it on demand.
+- Live enrichment now matches domains and URLs too.
+
+**ClickHouse event store** (optional, `CLICKHOUSE_URL`)
+- Events are also written, in batches, to a day-partitioned MergeTree table
+  with a TTL.
+- Pipe queries can run on ClickHouse with the same semantics. They are
+  checked against PostgreSQL in CI on a real ClickHouse server.
+- `python -m app.cli.clickhouse backfill` copies stored history.
+
+**Multi-tenancy for MSSPs** (`MULTI_TENANT=true`)
+- Organizations are tenants.
+- PostgreSQL row-level security isolates events, alerts, cases, assets,
+  endpoints, runs, dashboards and searches. A dedicated database role keeps
+  the policies in force even for superuser connections.
+- Correlation state, scheduled searches, retro-hunt, ClickHouse queries,
+  admin and SCIM are all tenant-scoped.
+- Provider staff can switch tenants. Customers cannot change shared
+  configuration.
+
+### Changed
+- Licensed under Apache-2.0 (`LICENSE`, `NOTICE`).
+- Asset hostnames and saved-search names are unique per tenant rather than
+  globally (migration 0028).
+- `python -m app.cli.packs test` runs in CI, alongside the detection and
+  playbook tests.
+
+### Upgrade notes
+- Migrations 0025 to 0028 run at start-up.
+- 0028 adds `tenant_id` columns with a constant default (no table rewrite)
+  and enables row-level security.
+- It tries to create the NOLOGIN role `siemless_tenant`. If the database
+  user lacks CREATEROLE, the role is skipped and a warning is logged.
+  Multi-tenancy then relies on FORCE ROW LEVEL SECURITY, which does not
+  apply to superusers.
+- With `MULTI_TENANT=false` (the default), behaviour is unchanged.
+
 ## [1.0.0] - 2026-11-29
 
 The first release with signed images, published benchmarks and the
@@ -93,4 +182,5 @@ operational features a security team needs before trusting a SIEM.
 - RBAC fails closed; unauthenticated routers; ReDoS, XXE and log-injection
   findings from CodeQL.
 
+[1.1.0]: https://github.com/mrnickrushing/SiemLess/releases/tag/v1.1.0
 [1.0.0]: https://github.com/mrnickrushing/SiemLess/releases/tag/v1.0.0

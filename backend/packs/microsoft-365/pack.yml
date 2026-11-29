@@ -1,0 +1,14 @@
+id: microsoft-365
+name: Microsoft 365 (Office 365 Management Activity)
+version: 1.0.0
+description: >
+  Exchange Online, SharePoint/OneDrive and Entra ID admin activity from the
+  Office 365 Management Activity API (or a Sentinel/Event Hub export). Detects
+  mailbox forwarding to outside addresses, bulk file downloads and admin role
+  grants, with an approval-gated response that revokes the user's sessions.
+author: SiemLess
+license: Apache-2.0
+siemless: ">=1.1.0"
+tags: [microsoft-365, exchange, sharepoint, identity, saas]
+references:
+  - https://learn.microsoft.com/en-us/office/office-365-management-api/office-365-management-activity-api-schema

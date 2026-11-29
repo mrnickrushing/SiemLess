@@ -1,0 +1,15 @@
+rule: crowdstrike-falcon-not-prevented
+cases:
+  - name: high severity, detect-only fires
+    expect: alert
+    events: [{sample: detection_mimikatz.json}]
+  - name: the same detection prevented (process killed) stays quiet
+    expect: no_alert
+    events:
+      - sample: detection_mimikatz.json
+        patch: {event.PatternDispositionValue: 2048, event.PatternDispositionDescription: "Prevention, process killed."}
+  - name: a medium detection stays quiet
+    expect: no_alert
+    events:
+      - sample: detection_mimikatz.json
+        patch: {event.SeverityName: Medium, event.Severity: 3}

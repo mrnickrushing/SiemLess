@@ -19,6 +19,10 @@ from app.config import settings
 from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_searches, search, stats, threat_intel
 from app.routers import watchlists
 from app.routers import scim
+from app.routers import packs as packs_router
+from app.routers import endpoints as endpoints_router
+from app.routers import purple as purple_router
+from app.routers import dashboards as dashboards_router
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
 from app.routers import ai as ai_router
@@ -89,6 +93,59 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("Playbook library sync failed: %s", exc)
 
+    # Content packs: install PACKS_AUTO_INSTALL, then keep this process's parser registry in step
+    # with the installed set (installs on another replica arrive within a minute).
+    packs_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.database import AsyncSessionLocal
+        from app.services.packs import installer as _packs
+
+        async with AsyncSessionLocal() as _db:
+            ids = [p.strip() for p in settings.PACKS_AUTO_INSTALL.split(",") if p.strip()]
+            if ids:
+                await _packs.auto_install(_db, ids)
+            logger.info("Content packs loaded: %s", await _packs.sync_registry(_db))
+
+        async def _pack_sync_loop():
+            while True:
+                await _asyncio.sleep(60)
+                try:
+                    async with AsyncSessionLocal() as _db:
+                        await _packs.sync_registry(_db)
+                except Exception as exc:
+                    logger.warning("Content pack registry sync failed: %s", exc)
+
+        packs_task = _asyncio.create_task(_pack_sync_loop())
+    except Exception as exc:
+        logger.warning("Content packs failed to load: %s", exc)
+
+    # Scheduled searches (alerts / emailed reports) and a starter dashboard
+    scheduled_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.database import AsyncSessionLocal
+        from app.routers.dashboards import seed_default_dashboard
+        from app.services.scheduled import scheduler_loop
+
+        async with AsyncSessionLocal() as _db:
+            await seed_default_dashboard(_db)
+        scheduled_task = _asyncio.create_task(scheduler_loop())
+    except Exception as exc:
+        logger.warning("Scheduled searches failed to start: %s", exc)
+
+    # Purple-team: resolve executed atomic tests as detected / missed
+    purple_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.purple import evaluation_loop as _purple_loop
+        purple_task = _asyncio.create_task(_purple_loop())
+    except Exception as exc:
+        logger.warning("Purple-team evaluation failed to start: %s", exc)
+
     # Expire playbook approvals nobody answered (resumes runs with their on_timeout policy)
     approval_task = None
     try:
@@ -98,6 +155,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         approval_task = _asyncio.create_task(_soar_engine.approval_loop())
     except Exception as exc:
         logger.warning("Playbook approval sweep failed to start: %s", exc)
+
+    # ClickHouse event store: batch the dual-written events
+    clickhouse_task = None
+    if settings.CLICKHOUSE_URL:
+        try:
+            import asyncio as _asyncio
+
+            from app.services.clickhouse import sink_loop
+            clickhouse_task = _asyncio.create_task(sink_loop())
+        except Exception as exc:
+            logger.warning("ClickHouse sink failed to start: %s", exc)
 
     # Daily event partitions: create ahead, drop past EVENT_RETENTION_DAYS (hourly)
     partition_task = None
@@ -193,6 +261,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         demo_task.cancel()
     if partition_task is not None:
         partition_task.cancel()
+    if clickhouse_task is not None:
+        clickhouse_task.cancel()
+        try:
+            from app.services.clickhouse import sink as _ch_sink
+            await _asyncio.wait_for(_ch_sink.flush(), timeout=10)
+        except Exception as exc:
+            logger.warning("ClickHouse final flush failed: %s", exc)
+    if packs_task is not None:
+        packs_task.cancel()
+    if purple_task is not None:
+        purple_task.cancel()
+    if scheduled_task is not None:
+        scheduled_task.cancel()
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()
@@ -343,6 +424,10 @@ app.include_router(auth.router, prefix=_API_PREFIX)
 app.include_router(auth_oidc.router, prefix=_API_PREFIX)
 app.include_router(events.router, prefix=_API_PREFIX)
 app.include_router(scim.router, prefix=_API_PREFIX)
+app.include_router(packs_router.router, prefix=_API_PREFIX)
+app.include_router(endpoints_router.router, prefix=_API_PREFIX)
+app.include_router(purple_router.router, prefix=_API_PREFIX)
+app.include_router(dashboards_router.router, prefix=_API_PREFIX)
 
 
 @app.exception_handler(scim._ScimError)
@@ -369,6 +454,8 @@ app.include_router(network_scanner.router, prefix=_API_PREFIX)
 app.include_router(admin.router, prefix=_API_PREFIX)
 app.include_router(integrations.router, prefix=_API_PREFIX)
 app.include_router(threat_feeds.router, prefix=_API_PREFIX)
+from app.routers import tenants as _tenants  # noqa: E402
+app.include_router(_tenants.router, prefix=_API_PREFIX)
 app.include_router(detections.router, prefix=_API_PREFIX)
 app.include_router(detections.attack_router, prefix=_API_PREFIX)
 app.include_router(agent.router, prefix=_API_PREFIX)

@@ -1,0 +1,24 @@
+id: network-port-scan
+name: Network Port Scan (Zeek)
+description: One source makes rejected or unanswered connections to 20 or more distinct destination ports within two minutes, the signature of a TCP port scan (nmap -sS / -sT, masscan).
+severity: medium
+category: network
+mitre:
+  tactic: Discovery
+  techniques: [T1046]
+condition:
+  operator: AND
+  group_by: source_ip
+  distinct: destination_port
+  filters:
+    - {field: log_type, op: equals, value: zeek}
+    - {field: parsed_fields.zeek_log, op: equals, value: conn}
+    - {field: action, op: equals, value: blocked}
+threshold: 20
+time_window: 120
+alert:
+  title: Port scan from {group}
+  description: "{group} probed {count} distinct ports with rejected/unanswered connections in {window} seconds."
+tags: [network, zeek, discovery]
+references:
+  - https://docs.zeek.org/en/master/scripts/base/protocols/conn/main.zeek.html

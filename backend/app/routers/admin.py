@@ -21,6 +21,29 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 logger = logging.getLogger(__name__)
 
 
+def _tenant() -> Optional[str]:
+    """The tenant an admin manages: one org, or None for provider staff over every tenant."""
+    from app.services import tenancy
+    t = tenancy.current()
+    return None if t in (None, tenancy.ALL) else t
+
+
+def _users_q(username: Optional[str] = None):
+    q = select(OrgUser)
+    if username is not None:
+        q = q.where(OrgUser.username == username)
+    t = _tenant()
+    return q.where(OrgUser.org_id == t) if t else q
+
+
+async def _check_org(db: AsyncSession, org_id: str) -> str:
+    from app.config import settings
+    from app.models.rbac import Organization
+    if settings.MULTI_TENANT and await db.get(Organization, org_id) is None:
+        raise HTTPException(status_code=422, detail=f"unknown organization {org_id!r}")
+    return org_id
+
+
 async def _require_admin(
     db: AsyncSession = Depends(get_db),
     username: str = Depends(get_current_user),
@@ -52,7 +75,7 @@ async def list_users(
     Returns:
         A list of dictionaries for each user with keys `id`, `org_id`, `username`, `email`, `role`, and `created_at` (ISO-8601 string).
     """
-    result = await db.execute(select(OrgUser))
+    result = await db.execute(_users_q())
     return [_user_to_dict(u) for u in result.scalars()]
 
 
@@ -84,9 +107,12 @@ async def create_user(
         password_hash = await hash_password_async(payload["password"]) if payload.get("password") else None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    org_id = _tenant() or await _check_org(db, payload.get("org_id", "default"))
+    if (await db.execute(select(OrgUser.id).where(OrgUser.username == payload["username"]))).first():
+        raise HTTPException(status_code=409, detail="username already exists")  # unique across tenants
     user = OrgUser(
         id=str(uuid.uuid4()),
-        org_id=payload.get("org_id", "default"),
+        org_id=org_id,
         username=payload["username"],
         email=payload.get("email"),
         role=role,
@@ -122,11 +148,22 @@ async def update_user(
     Raises:
         HTTPException: 404 if no user exists with the given username.
     """
-    result = await db.execute(select(OrgUser).where(OrgUser.username == username))
-    user = result.scalar_one_or_none()
+    result = await db.execute(_users_q(username))
+    user = result.scalars().first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     from app.services.accounts import hash_password_async, invalidate_deactivated_cache
+    if "org_id" in payload and payload["org_id"] != user.org_id:
+        if _tenant():
+            raise HTTPException(status_code=403, detail="only the provider can move users between tenants")
+        user.org_id = await _check_org(db, payload["org_id"])
+        from sqlalchemy import update as _update
+        from app.services import tenancy
+        # Tokens follow the user into the new organization.
+        await db.execute(_update(APIToken).where(APIToken.username.in_([user.username, f"agent:{user.username}"]))
+                         .values(tenant_id=user.org_id))
+        tenancy.forget(user.username)
+        tenancy.forget(f"agent:{user.username}")
 
     if "role" in payload:
         if payload["role"] not in VALID_ROLES:
@@ -162,10 +199,15 @@ async def delete_user(
     Raises:
         HTTPException: 404 with detail "User not found" if no user exists with the provided username.
     """
-    result = await db.execute(select(OrgUser).where(OrgUser.username == username))
-    user = result.scalar_one_or_none()
+    result = await db.execute(_users_q(username))
+    user = result.scalars().first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    from sqlalchemy import delete as _delete
+    from app.services import tenancy
+    # A deleted account's tokens go with it (agent tokens issued for it too).
+    await db.execute(_delete(APIToken).where(APIToken.username.in_([user.username, f"agent:{user.username}"])))
+    tenancy.forget(user.username)
     await db.delete(user)
     await db.commit()
 
@@ -201,6 +243,21 @@ async def create_token(
     if scope not in SCOPES:
         raise HTTPException(status_code=400, detail=f"scope must be one of {SCOPES}")
     username = payload.get("username", req_username)
+    tenant = _tenant()
+    if tenant:
+        other = (await db.execute(select(OrgUser.org_id).where(OrgUser.username == username))).scalars().first()
+        if other is not None and other != tenant:
+            raise HTTPException(status_code=404, detail="User not found")
+    elif payload.get("tenant_id"):
+        tenant = await _check_org(db, payload["tenant_id"])
+    if tenant is None:
+        from app.config import settings
+        if settings.MULTI_TENANT:
+            # Every token minted under multi-tenancy records its tenant, so deleting or moving
+            # the user later can never widen what the token reaches.
+            owner = username.split(":", 1)[1] if username.startswith("agent:") else username
+            tenant = (await db.execute(select(OrgUser.org_id).where(OrgUser.username == owner))).scalars().first() \
+                or settings.PROVIDER_TENANT
     if scope == "agent" and not username.startswith("agent:"):
         # Agent identities are always distinguishable from humans in audit
         # logs and are refused by require_human() even if mis-scoped later.
@@ -217,6 +274,7 @@ async def create_token(
         description=payload.get("description"),
         scope=scope,
         expires_at=expires_at,
+        tenant_id=tenant,
     )
     db.add(token)
     await db.commit()
@@ -239,7 +297,7 @@ async def list_tokens(
     Returns:
         list: A list of token dictionaries with keys `id`, `username`, `description`, `expires_at` (ISO-8601 string or `None`), and `created_at` (ISO-8601 string).
     """
-    result = await db.execute(select(APIToken))
+    result = await db.execute(_tokens_q())
     return [_token_to_dict(t) for t in result.scalars()]
 
 
@@ -258,12 +316,22 @@ async def revoke_token(
     Raises:
         HTTPException: 404 error with detail "Token not found" if no token exists with the given ID.
     """
-    result = await db.execute(select(APIToken).where(APIToken.id == token_id))
-    token = result.scalar_one_or_none()
+    result = await db.execute(_tokens_q().where(APIToken.id == token_id))
+    token = result.scalars().first()
     if token is None:
         raise HTTPException(status_code=404, detail="Token not found")
     await db.delete(token)
     await db.commit()
+
+
+def _tokens_q():
+    from sqlalchemy import or_
+    t = _tenant()
+    if not t:
+        return select(APIToken)
+    members = select(OrgUser.username).where(OrgUser.org_id == t)
+    return select(APIToken).where(or_(APIToken.tenant_id == t,
+                                      (APIToken.tenant_id.is_(None)) & APIToken.username.in_(members)))
 
 
 def _user_to_dict(u: OrgUser) -> dict:
@@ -324,6 +392,8 @@ async def reset_user_mfa(
 ) -> dict:
     from app.services.accounts import disable_mfa
 
+    if (await db.execute(_users_q(username))).scalars().first() is None:
+        raise HTTPException(status_code=404, detail="User not found")
     await disable_mfa(db, username, None, admin_reset=True)
     return {"username": username, "mfa_enabled": False}
 

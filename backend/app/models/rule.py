@@ -44,6 +44,7 @@ class CorrelationRule(Base):
         String(20), nullable=False, default="custom", server_default="custom"
     )  # builtin | sigma | custom
     source_document: Mapped[str | None] = mapped_column(Text, nullable=True)  # original Sigma YAML
+    pack_id: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)  # content pack
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
