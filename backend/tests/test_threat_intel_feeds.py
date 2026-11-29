@@ -235,3 +235,17 @@ async def test_stix_import_and_retro_hunt_api(env):
         assert r.json()["indicators_matched"] == 2 and r.json()["alert_ids"] == []
         assert (await c.post("/threat-intel/retro-hunt", json={"days": 30})).status_code == 422
         assert (await c.post("/threat-intel/retro-hunt", json={"values": [ip], "days": 999})).status_code == 422
+
+
+def test_indicator_type_detection_is_linear_on_hostile_input():
+    import time
+
+    from app.services.threat_intel import _detect_indicator_type
+
+    assert _detect_indicator_type("alice@evil.example") == "email"
+    assert _detect_indicator_type("o.brien@mail.co.uk") == "email"
+    assert _detect_indicator_type("a@b") == "unknown"
+    start = time.perf_counter()
+    for hostile in ["a@" + "." * 2000 + "@", "a@" + "b." * 1000, "x" * 100_000]:
+        assert _detect_indicator_type(hostile) == "unknown"
+    assert time.perf_counter() - start < 0.5
