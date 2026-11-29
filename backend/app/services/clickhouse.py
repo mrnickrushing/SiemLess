@@ -19,7 +19,9 @@ import asyncio
 import json
 import logging
 import re
+import threading
 import uuid
+import weakref
 from collections import deque
 from datetime import date, datetime, timezone
 from typing import Any, Optional
@@ -152,10 +154,22 @@ class HTTPClient:
         self.headers = {"X-ClickHouse-User": user or "default"}
         if password:
             self.headers["X-ClickHouse-Key"] = password
-        self._client = httpx.AsyncClient(timeout=timeout, transport=transport, follow_redirects=False)
+        self._transport, self._timeout = transport, timeout
+        # A pooled connection belongs to the event loop that opened it, so keep one pool per loop
+        # (the sink, request handlers and CLI tools may each run their own).
+        self._clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient]" = \
+            weakref.WeakKeyDictionary()
+
+    def _client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        client = self._clients.get(loop)
+        if client is None or client.is_closed:
+            client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport, follow_redirects=False)
+            self._clients[loop] = client
+        return client
 
     async def _post(self, params: dict, body: bytes | str) -> str:
-        resp = await self._client.post(self.url, params=params, content=body, headers=self.headers)
+        resp = await self._client().post(self.url, params=params, content=body, headers=self.headers)
         if resp.status_code >= 400:
             raise ClickHouseError(f"ClickHouse HTTP {resp.status_code}: {resp.text[:500]}")
         return resp.text
@@ -174,7 +188,9 @@ class HTTPClient:
                               "input_format_skip_unknown_fields": "1"}, body)
 
     async def close(self) -> None:
-        await self._client.aclose()
+        client = self._clients.pop(asyncio.get_running_loop(), None)
+        if client is not None:
+            await client.aclose()
 
 
 class EmbeddedClient:
@@ -183,11 +199,14 @@ class EmbeddedClient:
     def __init__(self, path: str = ""):
         from chdb import session
         self._s = session.Session(path) if path else session.Session()
-        self._lock = asyncio.Lock()
+        self._lock = threading.Lock()  # not asyncio.Lock: callers may run on different event loops
+
+    def _query(self, sql: str, fmt: str, params: Optional[dict]):
+        with self._lock:
+            return self._s.query(sql, fmt, params=params or None)
 
     async def _run(self, sql: str, fmt: str = "CSV", params: Optional[dict] = None) -> str:
-        async with self._lock:
-            res = await asyncio.to_thread(self._s.query, sql, fmt, params=params or None)
+        res = await asyncio.to_thread(self._query, sql, fmt, params)
         return res.bytes().decode() if hasattr(res, "bytes") else str(res)
 
     async def query(self, sql: str, params: Optional[dict] = None) -> list[dict]:

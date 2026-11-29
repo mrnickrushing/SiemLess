@@ -165,3 +165,33 @@ async def test_backfill_copies_once(ch_events, monkeypatch):
             await db.execute(delete(SecurityEvent).where(SecurityEvent.log_source == tag))
             await db.commit()
         await engine.dispose()
+
+
+def test_http_client_works_across_event_loops():
+    """A keep-alive connection belongs to the loop that opened it; the client must not reuse it elsewhere."""
+    import asyncio
+    import http.server
+    import threading
+
+    class KeepAlive(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            body = b'{"n":1}\n'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), KeepAlive)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        client = ch.HTTPClient(f"http://127.0.0.1:{srv.server_address[1]}")
+        for _ in range(3):
+            assert asyncio.run(client.query("SELECT 1")) == [{"n": 1}]
+    finally:
+        srv.shutdown()
