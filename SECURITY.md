@@ -39,7 +39,7 @@ third-party services SiemLess integrates with.
 The design and its trust boundaries are described in
 [docs/threat-model.md](docs/threat-model.md). In short:
 
-- **Authentication**: local passwords stored as SHA-256 + bcrypt (cost 12),
+- **Authentication**: local passwords stored with bcrypt (cost 12),
   TOTP MFA with replay protection and hashed recovery codes, HttpOnly +
   SameSite session cookies, 60-minute JWTs, login rate limiting, OIDC SSO
   with SCIM 2.0 deprovisioning. The app refuses to start with a default

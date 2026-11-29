@@ -178,7 +178,8 @@ async def _ingest_text(db: AsyncSession, text: str, log_source: str, log_type_hi
                         parsed["hostname"] = shipper_host
                     schemas.append(_parser.normalize(parsed))
             except Exception as exc:
-                logger.debug("Error parsing line: %s | %s", line[:80], exc)
+                logger.debug("Error parsing line: %s | %s",
+                             line[:80].replace("\r", "\\r").replace("\n", "\\n"), exc)
                 errors += 1
         # one transaction per 200-line chunk; a failing chunk is retried event by event
         chunk_stored, chunk_errors = await store_events_resilient(db, schemas, log_source=log_source)

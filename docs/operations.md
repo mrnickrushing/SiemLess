@@ -68,7 +68,7 @@ TARGET_URL=postgresql://.../siemless_restore deploy/backup/restore.sh /backups/s
 - **Bootstrap admin**: `ADMIN_USERNAME` / `ADMIN_PASSWORD` (constant-time
   check). Enrol MFA for it under *Settings → My account*.
 - **Local users**: `POST /api/v1/admin/users` with `password` (≥ 12
-  characters). Passwords are stored as SHA-256 pre-hash + bcrypt (cost 12).
+  characters). Passwords are stored with bcrypt (cost 12); at most 72 bytes.
   Without a password a user can only sign in through SSO.
 - **MFA**: TOTP (RFC 6238) with ±30 s drift and replay protection, plus 10
   single-use recovery codes stored hashed. Reset a lost device with

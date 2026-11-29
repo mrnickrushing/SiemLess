@@ -203,6 +203,8 @@ async def test_audit_log_records_changes_and_exports_ndjson(api):
 
 @db_only
 async def test_integration_credentials_are_encrypted_at_rest(api):
+    import json
+
     from sqlalchemy import select
 
     from app.models.integration import IntegrationConfig
@@ -216,7 +218,9 @@ async def test_integration_credentials_are_encrypted_at_rest(api):
         raw = (await db.execute(api["text"]("SELECT config::text FROM integration_configs WHERE name = :n"),
                                 {"n": name})).scalar()
         row = (await db.execute(select(IntegrationConfig).where(IntegrationConfig.name == name))).scalar_one()
-        assert "00SECRET-TOKEN" not in raw and "acme.okta.com" in raw
+        stored = json.loads(raw)
+        assert "00SECRET-TOKEN" not in raw and stored["domain"] == "acme.okta.com"
+        assert secrets_box.is_encrypted(stored["api_token"])
         assert row.config["api_token"] == "00SECRET-TOKEN"
         await db.delete(row)
         await db.commit()

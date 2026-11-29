@@ -32,6 +32,7 @@ from app.models.rbac import OrgUser
 from app.services import totp
 
 MIN_PASSWORD_LENGTH = 12
+MAX_PASSWORD_BYTES = 72  # bcrypt's input limit
 _BCRYPT_ROUNDS = 12
 # A real hash to compare against when the user does not exist, so timing does not reveal it.
 _DUMMY_HASH = bcrypt.hashpw(b"siemless-timing-equaliser", bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode()
@@ -40,9 +41,10 @@ _DUMMY_HASH = bcrypt.hashpw(b"siemless-timing-equaliser", bcrypt.gensalt(rounds=
 def hash_password(password: str) -> str:
     if len(password) < MIN_PASSWORD_LENGTH:
         raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
-    # bcrypt only reads 72 bytes; pre-hash so long passphrases keep all their entropy.
-    digest = hashlib.sha256(password.encode()).hexdigest().encode()
-    return bcrypt.hashpw(digest, bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode()
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        # bcrypt reads at most 72 bytes; refuse rather than silently ignore the rest.
+        raise ValueError(f"password must be at most {MAX_PASSWORD_BYTES} bytes")
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode()
 
 
 # bcrypt is deliberately slow (~250 ms at cost 12): never run it on the event loop, and bound how
@@ -61,9 +63,9 @@ async def hash_password_async(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: Optional[str]) -> bool:
-    digest = hashlib.sha256(password.encode()).hexdigest().encode()
+    candidate = password.encode()[:MAX_PASSWORD_BYTES]  # never longer than any stored password
     try:
-        return bcrypt.checkpw(digest, (password_hash or _DUMMY_HASH).encode()) and password_hash is not None
+        return bcrypt.checkpw(candidate, (password_hash or _DUMMY_HASH).encode()) and password_hash is not None
     except ValueError:
         return False
 

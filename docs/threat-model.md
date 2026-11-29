@@ -43,7 +43,7 @@ risks that are **accepted** or **open**.
 
 | Threat | Mitigation |
 | --- | --- |
-| **Spoofing**: credential stuffing, phishing | SHA-256 pre-hash + bcrypt (cost 12) for local passwords (≥ 12 chars), constant-time bootstrap-admin check, per-user rate limiting and lockout, **TOTP MFA** with replay protection and hashed one-time recovery codes, OIDC SSO |
+| **Spoofing**: credential stuffing, phishing | bcrypt (cost 12, verified off the event loop) for local passwords (12 chars to 72 bytes), constant-time bootstrap-admin check, per-user rate limiting and lockout, **TOTP MFA** with replay protection and hashed one-time recovery codes, OIDC SSO |
 | **Session theft** | HttpOnly + SameSite=Lax cookies, HSTS, CSP, `X-Frame-Options: DENY`, 60-minute JWT lifetime |
 | **Elevation**: a low-privilege user calling admin routes | RBAC is fail-closed (`RBAC_DEFAULT_ROLE=readonly`); token scopes are deny-by-default per route |
 | **Repudiation** | Every state-changing request and every sign-in attempt goes into `audit_log` (actor, scope, token, path, status, IP); NDJSON export for off-box retention |
