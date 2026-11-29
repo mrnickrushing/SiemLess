@@ -1,0 +1,20 @@
+SiemLess
+Copyright 2026 The SiemLess Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes third-party data under their own terms:
+
+* MITRE ATT&CK(R) Enterprise matrix (backend/app/services/attack/enterprise_attack.json)
+  (c) The MITRE Corporation. Reproduced and distributed with the permission of
+  The MITRE Corporation under the ATT&CK Terms of Use:
+  https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+
+* Test log samples from OTRF Security-Datasets (backend/detections/samples),
+  MIT License, Copyright (c) Open Threat Research Forge.
+
+* Stratus Red Team CloudTrail detonation logs (backend/detections/samples/attacks),
+  MIT License, Copyright (c) 2023 Invictus Incident Response.
+
+Third-party software dependencies keep their own licenses; see each package's
+metadata (requirements.txt, package.json, go.mod).

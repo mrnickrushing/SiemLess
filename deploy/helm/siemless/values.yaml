@@ -4,7 +4,7 @@
 # signed with Sigstore cosign (keyless) and carry SBOM + SLSA provenance
 # attestations. The tag defaults to the chart's appVersion. Verify one with:
 #
-#   cosign verify ghcr.io/mrnickrushing/siemless:1.0.0 \
+#   cosign verify ghcr.io/mrnickrushing/siemless:1.1.0 \
 #     --certificate-identity-regexp 'https://github.com/mrnickrushing/SiemLess/' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 #
