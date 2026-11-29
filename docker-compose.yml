@@ -32,7 +32,7 @@ services:
   # Optional event store for long retention and fast queries:
   #   CLICKHOUSE_URL=http://clickhouse:8123 docker compose --profile clickhouse up -d
   clickhouse:
-    image: clickhouse/clickhouse-server:24.8-alpine
+    image: clickhouse/clickhouse-server:24.8
     profiles: ["clickhouse"]
     environment:
       CLICKHOUSE_USER: siemless
@@ -42,7 +42,7 @@ services:
     ulimits:
       nofile: {soft: 262144, hard: 262144}
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
+      test: ["CMD", "clickhouse-client", "--user", "siemless", "--password", "${CLICKHOUSE_PASSWORD:-siemless-dev}", "--query", "SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 20
