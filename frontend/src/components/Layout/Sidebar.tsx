@@ -24,6 +24,7 @@ import {
   Brain,
   Cloud,
   PlugZap,
+  Package,
   Zap,
   Monitor,
   Gauge,
@@ -83,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/onboarding', icon: <PlugZap className="w-5 h-5" />, label: 'Add Data Source' },
       { to: '/connectors', icon: <Cloud className="w-5 h-5" />, label: 'Data Sources' },
+      { to: '/packs', icon: <Package className="w-5 h-5" />, label: 'Content Packs' },
       { to: '/compliance', icon: <ShieldCheck className="w-5 h-5" />, label: 'Compliance Reports' },
       { to: '/settings', icon: <Settings className="w-5 h-5" />, label: 'System Settings' },
     ],

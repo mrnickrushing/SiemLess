@@ -12,7 +12,7 @@ import pytest
 BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parent
 # Directories (relative to backend/) the running app reads from disk.
-RUNTIME_DIRS = ("app", "alembic", "detections", "playbooks", "demo")
+RUNTIME_DIRS = ("app", "alembic", "detections", "playbooks", "packs", "demo")
 
 DOCKERFILES = {
     REPO / "Dockerfile": "backend/",       # all-in-one image (frontend + backend)

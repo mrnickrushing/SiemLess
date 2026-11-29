@@ -48,3 +48,10 @@ def test_suricata_alert_and_dns():
 def test_other_json_is_not_mistaken_for_zeek_or_suricata():
     [p] = P.parse_records({"ts": 1, "message": "app log", "event_type": "login"}, log_source="t")
     assert p.get("log_type") not in ("zeek", "suricata")
+
+
+def test_json_with_an_event_object_does_not_break_tagging():
+    """ECS-style and EDR records carry ``event`` as an object (regression: TypeError unhashable dict)."""
+    rec = {"@timestamp": "2026-01-15T10:00:00Z", "message": "x", "event": {"kind": "alert", "category": ["process"]}}
+    [parsed] = P.parse_records(rec, log_source="t")
+    assert isinstance(P.normalize(parsed).tags, list)

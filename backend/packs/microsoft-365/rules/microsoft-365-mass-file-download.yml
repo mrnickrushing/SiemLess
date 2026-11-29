@@ -1,0 +1,22 @@
+id: microsoft-365-mass-file-download
+name: Microsoft 365 Mass File Download
+description: One user downloads 50 or more distinct SharePoint/OneDrive files within ten minutes, typical of data theft with a sync tool or rclone before leaving or after account takeover.
+severity: high
+category: file
+mitre:
+  tactic: Collection
+  techniques: [T1530]
+condition:
+  operator: AND
+  group_by: user
+  distinct: parsed_fields.ObjectId
+  filters:
+    - {field: log_type, op: equals, value: m365}
+    - {field: parsed_fields.Workload, op: in, value: [SharePoint, OneDrive]}
+    - {field: parsed_fields.Operation, op: in, value: [FileDownloaded, FileSyncDownloadedFull]}
+threshold: 50
+time_window: 600
+alert:
+  title: Mass download from SharePoint/OneDrive by {group}
+  description: "{group} downloaded {count} distinct files in {window} seconds."
+tags: [microsoft-365, sharepoint, exfiltration]

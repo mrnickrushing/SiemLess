@@ -1,0 +1,20 @@
+id: paloalto-ngfw-traffic
+log_type: paloalto
+format: csv
+prefix: '^(?:<\d{1,3}>)?(?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d )?(?P<device>[\w.-]+)? ?(?=1,\d{4}/)'
+columns: [future_use1, receive_time, serial, type, subtype, future_use2, generated_time, src, dst, natsrc, natdst, rule, srcuser, dstuser, app, vsys, from_zone, to_zone, inbound_if, outbound_if, log_action, future_use3, sessionid, repeatcnt, sport, dport, natsport, natdport, flags, proto, action, bytes, bytes_sent, bytes_received, packets, start, elapsed, category]
+match:
+  equals: {type: TRAFFIC}
+fields:
+  timestamp: receive_time
+  source_ip: src
+  destination_ip: dst
+  source_port: sport
+  destination_port: dport
+  user: srcuser
+  hostname: device
+  process: app
+  action: {from: action, map: {allow: allowed, deny: blocked, drop: blocked, reset-both: blocked, reset-client: blocked, reset-server: blocked}, default: unknown}
+  message: "PAN {action} {proto} {src}:{sport} -> {dst}:{dport} {app} rule={rule}"
+timestamp_format: "%Y/%m/%d %H:%M:%S"
+category: {value: network}

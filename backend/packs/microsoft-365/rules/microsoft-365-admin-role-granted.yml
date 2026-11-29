@@ -1,0 +1,21 @@
+id: microsoft-365-admin-role-granted
+name: Microsoft 365 / Entra Privileged Role Granted
+description: A member was added to a privileged directory role (Global, Privileged Role, Security, Exchange or SharePoint Administrator), a common persistence and privilege-escalation step after account takeover.
+severity: high
+category: identity
+mitre:
+  tactic: Persistence
+  techniques: [T1098.003]
+condition:
+  operator: AND
+  group_by: user
+  filters:
+    - {field: log_type, op: equals, value: m365}
+    - {field: parsed_fields.Operation, op: equals, value: "Add member to role."}
+    - {field: raw_log, op: regex, value: '(Global|Privileged Role|Security|Exchange|SharePoint|User) Administrator'}
+threshold: 1
+time_window: 300
+alert:
+  title: Privileged role granted by {group}
+  description: "{group} added a member to a privileged Microsoft 365 / Entra ID role."
+tags: [microsoft-365, entra, privilege-escalation]

@@ -1,0 +1,14 @@
+id: microsoft-365-audit
+log_type: m365
+format: json
+match:
+  all_keys: [Operation, Workload, CreationTime, RecordType]
+fields:
+  timestamp: CreationTime
+  user: UserId
+  source_ip: ClientIP
+  process: Operation
+  hostname: {value: microsoft-365}
+  action: {from: ResultStatus, map: {"True": success, Succeeded: success, Success: success, "False": failed, Failed: failed, PartiallySucceeded: partial}, default: success}
+  message: "{Workload} {Operation} by {UserId} on {ObjectId}"
+category: {from: Workload, map: {AzureActiveDirectory: identity, Exchange: email, SharePoint: file, OneDrive: file, MicrosoftTeams: collaboration}, default: cloud}

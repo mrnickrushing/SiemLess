@@ -1,0 +1,21 @@
+playbook: microsoft-365-bec-forwarding-response
+cases:
+  - name: approved -> case, sessions revoked, account marked compromised, evidence
+    alert: {rule_uid: microsoft-365-mailbox-forwarding, severity: high}
+    events: [{sample: new_inbox_rule_forward.json}]
+    expect:
+      status: completed
+      approvals: [approve]
+      calls:
+        - {action: case.create}
+        - {action: entra.revoke_sessions, params: {user: alice@contoso.example}}
+        - {action: entra.confirm_compromised, params: {user: alice@contoso.example}}
+        - {action: case.attach_evidence, params: {case_id: 00000000-case-test}}
+  - name: rejected -> run stops after the case, nobody's sessions touched
+    alert: {rule_uid: microsoft-365-mailbox-forwarding, severity: high}
+    events: [{sample: new_inbox_rule_forward.json}]
+    approvals: {approve: reject}
+    expect:
+      status: aborted
+      ran: [case]
+      no_calls: [entra.revoke_sessions, entra.confirm_compromised]

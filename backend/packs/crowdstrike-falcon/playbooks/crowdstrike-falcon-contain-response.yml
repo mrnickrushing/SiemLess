@@ -1,0 +1,37 @@
+id: crowdstrike-falcon-contain-response
+name: Unprevented Falcon detection — case, then network-contain the host after approval
+description: >
+  Falcon saw high-severity activity it did not stop. Open a case with the
+  detection, ask an analyst to approve, then network-contain the host through
+  the EDR integration (the sensor keeps talking to the Falcon cloud, so it can
+  be investigated and lifted remotely).
+severity: critical
+owner: endpoint-security
+attack: [T1059]
+trigger:
+  type: detection
+  rules: [crowdstrike-falcon-not-prevented]
+  cooldown_minutes: 120
+steps:
+  - id: case
+    phase: detection_analysis
+    action: case.create
+    params:
+      title: "Unprevented Falcon detection on {{ alert.event.hostname }}"
+      severity: critical
+      tasks:
+        - "Open the detection in Falcon and review the process tree"
+        - "Reset credentials used on {{ alert.event.hostname }} if credential access is involved"
+
+  - id: approve
+    phase: containment
+    action: approval
+    params:
+      title: "Network-contain {{ alert.event.hostname }}?"
+      summary: "{{ alert.event.message }}"
+      timeout_minutes: 15
+
+  - id: contain
+    phase: containment
+    action: edr.isolate_host
+    params: {hostname: "{{ alert.event.hostname }}"}

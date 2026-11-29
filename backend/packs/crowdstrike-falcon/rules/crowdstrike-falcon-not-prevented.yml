@@ -1,0 +1,21 @@
+id: crowdstrike-falcon-not-prevented
+name: CrowdStrike Falcon - High-Severity Detection Not Prevented
+description: A high or critical Falcon detection where the sensor only detected (the prevention policy did not kill or quarantine), so the activity is still running.
+severity: critical
+category: endpoint
+mitre:
+  tactic: Execution
+  techniques: [T1059]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: crowdstrike}
+    - {field: severity, op: in, value: [high, critical]}
+    - {field: action, op: equals, value: detected}
+threshold: 1
+time_window: 600
+alert:
+  title: Unprevented high-severity Falcon detection on {group}
+  description: "Falcon detected but did not prevent high-severity activity on {group}."
+tags: [crowdstrike, edr]

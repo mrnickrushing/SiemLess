@@ -1,0 +1,22 @@
+id: paloalto-ngfw-port-scan
+name: Palo Alto - Port Scan Denied by the Firewall
+description: One source is denied on 20 or more distinct destination ports within two minutes.
+severity: medium
+category: network
+mitre:
+  tactic: Discovery
+  techniques: [T1046]
+condition:
+  operator: AND
+  group_by: source_ip
+  distinct: destination_port
+  filters:
+    - {field: log_type, op: equals, value: paloalto}
+    - {field: parsed_fields.type, op: equals, value: TRAFFIC}
+    - {field: action, op: equals, value: blocked}
+threshold: 20
+time_window: 120
+alert:
+  title: Port scan from {group} (denied by PAN-OS)
+  description: "{group} was denied on {count} distinct ports in {window} seconds."
+tags: [palo-alto, firewall, discovery]

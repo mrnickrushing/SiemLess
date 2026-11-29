@@ -34,6 +34,7 @@ class Playbook(Base):
     # Playbook-as-code provenance and safety mode
     playbook_uid: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, unique=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="custom", server_default="custom")
+    pack_id: Mapped[Optional[str]] = mapped_column(String(60), nullable=True, index=True)  # content pack
     # dry_run: every step is rendered and recorded, external systems are never called.
     # live: actions execute (approval gates still apply). Only admins can switch.
     mode: Mapped[str] = mapped_column(String(10), nullable=False, default="dry_run", server_default="dry_run")

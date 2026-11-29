@@ -117,6 +117,12 @@ class LogParser:
                 if detect(record):
                     parsed = parse_fn(record)
                     break
+            if parsed is None:
+                from app.services.packs.parsers import registry as _packs
+                for pack_parser in _packs.json:
+                    if pack_parser.matches_json(record):
+                        parsed = pack_parser.parse(record)
+                        break
         if parsed is None:
             parsed = parse_json_log(raw_log)
         parsed["raw_log"] = raw_log
@@ -143,6 +149,15 @@ class LogParser:
                 parsed["raw_log"] = raw_log
                 parsed["log_source"] = log_source
                 return parsed
+        if not raw_log.startswith(("{", "[")):
+            from app.services.packs.parsers import registry as _packs
+            for pack_parser in _packs.text:
+                rec = pack_parser.record_from_text(raw_log)
+                if rec is not None:
+                    parsed = pack_parser.parse(rec)
+                    parsed["raw_log"] = raw_log
+                    parsed["log_source"] = log_source
+                    return parsed
         fmt = self.detect_format(raw_log)
 
         if fmt == "json":
@@ -256,7 +271,7 @@ class LogParser:
             tags.append(log_type)
         if action:
             tags.append(action)
-        if event:
+        if isinstance(event, str) and event:  # ECS / EDR records carry an "event" object, not a name
             tags.append(event)
         if parsed.get("severity"):
             tags.append(f"severity:{parsed['severity']}")

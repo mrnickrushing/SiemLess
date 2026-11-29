@@ -1,0 +1,18 @@
+playbook: crowdstrike-falcon-contain-response
+cases:
+  - name: approved -> host contained
+    alert: {rule_uid: crowdstrike-falcon-not-prevented, severity: critical}
+    events: [{sample: detection_mimikatz.json}]
+    expect:
+      status: completed
+      approvals: [approve]
+      calls:
+        - {action: case.create}
+        - {action: edr.isolate_host, params: {hostname: WS-FIN-042}}
+  - name: rejected -> case only, host not contained
+    alert: {rule_uid: crowdstrike-falcon-not-prevented, severity: critical}
+    events: [{sample: detection_mimikatz.json}]
+    approvals: {approve: reject}
+    expect:
+      status: aborted
+      no_calls: [edr.isolate_host]

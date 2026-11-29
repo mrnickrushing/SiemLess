@@ -32,8 +32,10 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Iterable, Optional
 
@@ -138,26 +140,31 @@ def _apply_patch(record: Any, patch: dict) -> Any:
     return record
 
 
-_sample_cache: dict[str, Any] = {}
+_sample_cache: dict[tuple, Any] = {}
+# Content packs run their tests against their own samples directory.
+SAMPLE_ROOT: "ContextVar[Optional[Path]]" = ContextVar("siemless_sample_root", default=None)
 
 
 def load_sample(name: str) -> Any:
-    """Load a sample log from detections/samples (.json/.yml → record, else raw text)."""
+    """Load a sample log from detections/samples (or the active pack's samples):
+    .json/.yml → record, anything else → raw text."""
     from app.services.detection.library import detections_dir
 
-    if name not in _sample_cache:
-        path = (detections_dir() / "samples" / name).resolve()
-        if detections_dir().resolve() not in path.parents:
-            raise ValueError(f"sample path escapes detections dir: {name}")
+    root = (SAMPLE_ROOT.get() or (detections_dir() / "samples")).resolve()
+    key = (str(root), name)
+    if key not in _sample_cache:
+        path = (root / name).resolve()
+        if root not in path.parents:
+            raise ValueError(f"sample path escapes the samples dir: {name}")
         text = path.read_text(encoding="utf-8")
         if path.suffix == ".json":
-            _sample_cache[name] = json.loads(text)
+            _sample_cache[key] = json.loads(text)
         elif path.suffix in (".yml", ".yaml"):
             import yaml
-            _sample_cache[name] = yaml.safe_load(text)
+            _sample_cache[key] = yaml.safe_load(text)
         else:
-            _sample_cache[name] = text.strip()
-    return _sample_cache[name]
+            _sample_cache[key] = text.strip()
+    return _sample_cache[key]
 
 
 def select_record(sample: Any, selector: Any = None) -> Any:

@@ -1,0 +1,10 @@
+rule: microsoft-365-admin-role-granted
+cases:
+  - name: Global Administrator granted fires
+    expect: alert
+    events: [{sample: add_member_to_role.json}]
+  - name: a non-privileged role stays quiet
+    expect: no_alert
+    events:
+      - sample: add_member_to_role.json
+        patch: {ModifiedProperties: [{Name: Role.DisplayName, NewValue: Directory Readers, OldValue: ""}]}

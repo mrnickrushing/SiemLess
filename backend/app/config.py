@@ -158,6 +158,11 @@ class Settings(BaseSettings):
 
     # Retention (days; 0 = disabled)
     EVENT_RETENTION_DAYS: int = 90
+    # Content packs (docs/content-packs.md). Comma-separated base64 Ed25519 public keys that may sign
+    # uploaded packs; built-in packs are trusted. PACKS_AUTO_INSTALL: built-in pack ids to install at start.
+    PACK_TRUSTED_KEYS: str = ""
+    PACKS_ALLOW_UNSIGNED: bool = False
+    PACKS_AUTO_INSTALL: str = ""
     # Bearer token for GET /metrics (Prometheus). Unset = /metrics is open (keep it on a private network).
     METRICS_TOKEN: Optional[str] = None
     # Search / pipe-query requests per user per minute (per worker)

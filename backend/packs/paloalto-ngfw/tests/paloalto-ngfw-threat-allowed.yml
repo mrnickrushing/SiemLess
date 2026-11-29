@@ -1,0 +1,13 @@
+rule: paloalto-ngfw-threat-allowed
+cases:
+  - name: critical path-traversal RCE alerted (not blocked) fires
+    expect: alert
+    events: [{sample: threat.log}]
+  - name: the same threat blocked by the firewall stays quiet
+    expect: no_alert
+    events:
+      - raw: "<14>Jan 15 10:20:00 PA-3220 1,2026/01/15 10:20:00,013201001234,THREAT,vulnerability,2561,2026/01/15 10:19:59,198.51.100.66,10.20.0.15,0.0.0.0,0.0.0.0,inbound-web,,,web-browsing,vsys1,untrust,dmz,ethernet1/1,ethernet1/2,log-forward,,123456,1,45678,443,0,0,0x2000,tcp,reset-both,x,Apache Path Traversal(91758),code-execution,critical,client-to-server"
+  - name: a low-severity alert stays quiet
+    expect: no_alert
+    events:
+      - raw: "<14>Jan 15 10:20:00 PA-3220 1,2026/01/15 10:20:00,013201001234,THREAT,spyware,2561,2026/01/15 10:19:59,10.20.0.15,8.8.8.8,0.0.0.0,0.0.0.0,outbound,,,dns,vsys1,trust,untrust,ethernet1/2,ethernet1/1,log-forward,,123457,1,53000,53,0,0,0x2000,udp,alert,x,Suspicious DNS Query(109000001),dns,low,client-to-server"

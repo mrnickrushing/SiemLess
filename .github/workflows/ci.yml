@@ -40,6 +40,10 @@ jobs:
           python -m app.cli.detections test || true
           exit $status
 
+      - name: Content packs (parsers, rules and playbooks of every built-in pack)
+        if: always()
+        run: python -m app.cli.packs test
+
       - name: Replay real attacks (Stratus Red Team CloudTrail)
         if: always()
         run: |

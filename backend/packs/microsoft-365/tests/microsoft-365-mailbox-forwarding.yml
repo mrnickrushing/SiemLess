@@ -1,0 +1,15 @@
+rule: microsoft-365-mailbox-forwarding
+cases:
+  - name: New-InboxRule forwarding payroll mail outside fires
+    expect: alert
+    events: [{sample: new_inbox_rule_forward.json}]
+  - name: an inbox rule that only moves mail stays quiet
+    expect: no_alert
+    events:
+      - sample: new_inbox_rule_forward.json
+        patch: {Parameters: [{Name: Name, Value: Newsletters}, {Name: MoveToFolder, Value: Newsletters}]}
+  - name: a failed attempt stays quiet
+    expect: no_alert
+    events:
+      - sample: new_inbox_rule_forward.json
+        patch: {ResultStatus: "False"}

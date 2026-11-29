@@ -1,0 +1,13 @@
+rule: microsoft-365-mass-file-download
+cases:
+  - name: 60 distinct files with rclone in 10 minutes fires
+    expect: alert
+    events:
+      - sample: file_downloaded.json
+        repeat: 60
+        patch: {ObjectId: "https://contoso.sharepoint.example/sites/finance/Shared Documents/file-{i}.xlsx"}
+  - name: re-downloading one file 60 times stays quiet
+    expect: no_alert
+    events:
+      - sample: file_downloaded.json
+        repeat: 60

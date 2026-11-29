@@ -19,6 +19,7 @@ from app.config import settings
 from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_searches, search, stats, threat_intel
 from app.routers import watchlists
 from app.routers import scim
+from app.routers import packs as packs_router
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
 from app.routers import ai as ai_router
@@ -88,6 +89,34 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("Playbook library sync: %s", res)
         except Exception as exc:
             logger.warning("Playbook library sync failed: %s", exc)
+
+    # Content packs: install PACKS_AUTO_INSTALL, then keep this process's parser registry in step
+    # with the installed set (installs on another replica arrive within a minute).
+    packs_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.database import AsyncSessionLocal
+        from app.services.packs import installer as _packs
+
+        async with AsyncSessionLocal() as _db:
+            ids = [p.strip() for p in settings.PACKS_AUTO_INSTALL.split(",") if p.strip()]
+            if ids:
+                await _packs.auto_install(_db, ids)
+            logger.info("Content packs loaded: %s", await _packs.sync_registry(_db))
+
+        async def _pack_sync_loop():
+            while True:
+                await _asyncio.sleep(60)
+                try:
+                    async with AsyncSessionLocal() as _db:
+                        await _packs.sync_registry(_db)
+                except Exception as exc:
+                    logger.warning("Content pack registry sync failed: %s", exc)
+
+        packs_task = _asyncio.create_task(_pack_sync_loop())
+    except Exception as exc:
+        logger.warning("Content packs failed to load: %s", exc)
 
     # Expire playbook approvals nobody answered (resumes runs with their on_timeout policy)
     approval_task = None
@@ -193,6 +222,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         demo_task.cancel()
     if partition_task is not None:
         partition_task.cancel()
+    if packs_task is not None:
+        packs_task.cancel()
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()
@@ -343,6 +374,7 @@ app.include_router(auth.router, prefix=_API_PREFIX)
 app.include_router(auth_oidc.router, prefix=_API_PREFIX)
 app.include_router(events.router, prefix=_API_PREFIX)
 app.include_router(scim.router, prefix=_API_PREFIX)
+app.include_router(packs_router.router, prefix=_API_PREFIX)
 
 
 @app.exception_handler(scim._ScimError)

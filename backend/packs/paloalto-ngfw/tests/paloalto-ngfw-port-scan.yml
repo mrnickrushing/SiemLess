@@ -1,0 +1,12 @@
+rule: paloalto-ngfw-port-scan
+cases:
+  - name: 25 denied distinct ports fires
+    expect: alert
+    events:
+      - raw: "<14>Jan 15 10:21:00 PA-3220 1,2026/01/15 10:21:00,013201001234,TRAFFIC,deny,2561,2026/01/15 10:21:00,203.0.113.99,10.20.0.15,0.0.0.0,0.0.0.0,default-deny,,,incomplete,vsys1,untrust,dmz,ethernet1/1,,log-forward,,223344,1,61000,{i},0,0,0x0,tcp,deny,60,60,0,1,2026/01/15 10:21:00,0,any"
+        repeat: 25
+  - name: 25 denied hits on one port stays quiet
+    expect: no_alert
+    events:
+      - sample: traffic_deny.log
+        repeat: 25
