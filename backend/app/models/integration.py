@@ -2,10 +2,11 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, JSON, String, func
+from sqlalchemy import Boolean, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.types import EncryptedJSON
 
 
 class IntegrationConfig(Base):
@@ -18,7 +19,7 @@ class IntegrationConfig(Base):
     integration_type: Mapped[str] = mapped_column(
         String(30), nullable=False
     )  # jira/servicenow/generic
-    config: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    config: Mapped[dict] = mapped_column(EncryptedJSON, nullable=False, default=dict)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

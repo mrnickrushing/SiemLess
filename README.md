@@ -1,46 +1,119 @@
 # SiemLess
 
-A full-featured, self-hosted SIEM (Security Information and Event Management) tool built with Python FastAPI, React, and PostgreSQL.
+[![CI](https://github.com/mrnickrushing/SiemLess/actions/workflows/ci.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/ci.yml)
+[![E2E](https://github.com/mrnickrushing/SiemLess/actions/workflows/e2e.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/e2e.yml)
+[![Security](https://github.com/mrnickrushing/SiemLess/actions/workflows/security.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/security.yml)
+[![Agent guardrails](https://github.com/mrnickrushing/SiemLess/actions/workflows/agent-guardrails.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/agent-guardrails.yml)
+[![Uptime](https://github.com/mrnickrushing/SiemLess/actions/workflows/uptime.yml/badge.svg)](https://github.com/mrnickrushing/SiemLess/actions/workflows/uptime.yml)
 
-## Features
+**A self-hosted SIEM and SOAR, built the way a detection engineering team works:**
+detections and response playbooks as code with tests in CI, Sigma and MITRE
+ATT&CK built in, an AI triage agent that can investigate but never act
+without a human, and the operational basics (SSO, MFA, SCIM, audit, metrics,
+backups, signed releases) that a security team would ask for before trusting
+it.
 
-- **Log Ingestion**: Syslog (UDP/TCP), file upload, HTTP API, batch ingestion, Kubernetes audit webhook
-- **Log Parsing**: SSH, Apache/Nginx, iptables, sudo, Windows events, CEF, syslog RFC3164/5424, JSON,
-  **AWS CloudTrail**, **Okta System Log**, **Microsoft Entra ID sign-ins**, **Kubernetes audit**
-- **Detection-as-code**: every built-in rule is a YAML file with should-fire and should-stay-quiet
-  test logs, run in GitHub Actions on every change ([`backend/detections`](backend/detections/README.md))
-- **Sigma**: import Sigma rules (99.4% of the 3,164 SigmaHQ rules convert) and publish any rule as Sigma
-- **MITRE ATT&CK coverage**: every rule maps to techniques; a coverage matrix shows what is detected,
-  what is a gap, and exports an ATT&CK Navigator layer
-- **Correlation Rules**: nested boolean conditions, thresholds, distinct-value counts, impossible travel,
-  suppressions/allowlists for tuning without editing rule logic
-- **Detection metrics**: alert volume, false-positive rate and time to triage per rule
-- **AI triage agent (MCP)**: an agent can query events, enrich and draft a triage summary with evidence;
-  containment needs human approval and every agent request is audited ([`mcp-server`](mcp-server/README.md))
-- **Cases & timelines**: group related alerts into a case with a reconstructed event timeline and notes
-- **Kubernetes**: Helm chart, plus a kind cluster that streams its own API audit log into SiemLess ([`deploy`](deploy/README.md))
-- **Alerting**: Email, Slack, and webhook notifications
-- **Threat Intelligence**: IP reputation, hash lookups via AbuseIPDB and VirusTotal
-- **Dashboard**: Real-time charts, event timeline, top sources, severity distribution
-- **Search**: Full-text search with structured filter syntax
+**▶ [Live demo](https://siemless-production-d0e920dd.up.railway.app)**: click
+*Explore the demo* (read-only, no sign-up). Scripted attacks (cloud account
+takeover, Kubernetes breakout) replay every few minutes and become alerts,
+cases and playbook runs while you watch.
 
-## Quick Start
+![Security overview](docs/images/demo-dashboard.png)
+
+## In numbers
+
+| | |
+| --- | --- |
+| **Detections** | 54 rules as YAML with should-fire / should-stay-quiet logs: 185 test cases in CI, including real **Stratus Red Team** detonations |
+| **Sigma** | 99.4% of the 3,164 SigmaHQ rules import; any rule exports back to Sigma |
+| **Response** | 15 playbooks over 45 actions (AWS, Okta, Entra ID, Kubernetes, Cloudflare, EDR, Slack, PagerDuty, Jira/ServiceNow), 51 offline test cases, human approval before containment |
+| **Throughput** | **1,453 events/s** with all 54 rules on 4 vCPU (API + PostgreSQL + Redis on one VM), p99 2.1 s, 0 errors ([performance](docs/performance.md)) |
+| **Hunting** | 24 h brute-force pipe query over 2.1 M events: **174 ms** p50 |
+| **Tests** | 867 backend tests (65% coverage, gated in CI), browser E2E journeys, an AI-agent red-team eval suite |
+
+## What it does
+
+**Detect**
+- Detection-as-code: [`backend/detections`](backend/detections/README.md). Thresholds, distinct counts, impossible travel, nested conditions, suppressions
+- [Sigma](https://github.com/SigmaHQ/sigma) import and export; [MITRE ATT&CK](https://attack.mitre.org/) coverage matrix and Navigator layer export
+- Per-rule metrics: alert volume, false-positive rate, time to triage
+- UEBA baselines and risk scoring; threat intel (AbuseIPDB, VirusTotal, feeds); watchlists
+
+**Investigate**
+- Pipe query language for hunting (`filter | stats | where | timechart | sort | head`), pushed down to SQL ([reference](docs/query-language.md))
+- Cases with timelines, evidence and related alerts
+- **AI triage agent** over MCP ([`mcp-server`](mcp-server/README.md)): reads, enriches and drafts. Containment is only *proposed*; a human approves. Every agent request is audited and the guardrails are red-teamed in CI ([evals](docs/agent-evaluation.md))
+- **AI copilot** that teaches the product and answers questions about your data with read-only tools ([docs](docs/ai-copilot.md))
+
+**Respond**
+- SOAR playbooks as code ([docs](docs/playbooks.md)): sandboxed expressions, retries, approvals, dry-run by default, NIST SP 800-61 phases, rollback commands recorded per step
+
+**Collect**
+- Syslog, HTTP batch, shipper endpoint (Vector, Fluent Bit, NXLog, rsyslog), file upload, Kafka, Kubernetes audit webhook, and pull connectors for CloudTrail, Okta and Entra ID ([data sources](docs/data-sources.md))
+- Parsers for SSH, sudo, auditd, web access logs, iptables, CEF, Windows events (XML, EVTX JSON, Winlogbeat, NXLog), CloudTrail, Okta, Entra ID, Kubernetes audit
+- ECS normalisation at ingest; **OCSF 1.3** export for Amazon Security Lake and other OCSF consumers
+- In-app *Add Data Source* wizard: least-privilege ingest token, config with the token filled in, live first-event check
+
+**Operate**
+- Local accounts (bcrypt) with **TOTP MFA**, OIDC SSO, **SCIM 2.0** provisioning, fail-closed RBAC, scoped API tokens
+- Audit log of every change and sign-in, with NDJSON export; credentials encrypted at rest
+- Prometheus `/metrics`, readiness probe, alert rules, tested backup/restore scripts ([runbook](docs/operations.md))
+- Day-partitioned event storage with whole-partition retention
+- Runs on Docker Compose, Kubernetes (Helm), Railway, or as a **Linux/Windows desktop app** ([desktop](desktop/README.md))
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    A[Vector / Fluent Bit / NXLog] -->|HTTPS ingest token| I
+    B[Syslog devices] -->|UDP/TCP| I
+    C[CloudTrail · Okta · Entra ID] -->|pull connectors| I
+    D[Kubernetes API server] -->|audit webhook| I
+  end
+  subgraph SiemLess["SiemLess (FastAPI)"]
+    I[Ingest: parse · enrich · ECS] --> S[(PostgreSQL<br/>day-partitioned events)]
+    I --> E[Correlation engine<br/>54 rules · Sigma]
+    E <-->|windows, counts| R[(Redis)]
+    E --> AL[Alerts · Cases]
+    AL --> P[SOAR playbooks<br/>approval-gated]
+    AL --> T[AI triage]
+    Q[Pipe-query hunting] --> S
+  end
+  P -->|AWS · Okta · Entra · k8s · Slack · Jira| X[External systems]
+  T <-->|MCP, agent-scoped token| M[AI agent]
+  UI[React UI / Desktop app] --> SiemLess
+  O[Prometheus] -->|/metrics| SiemLess
+```
+
+## Quick start
 
 ```bash
-# Clone and start
-git clone https://github.com/mrnickrushing/siemless
-cd siemless
-
-# Optional: configure threat intel keys, email, Slack
-cp .env.example .env
-# edit .env
-
-# Launch all services
+git clone https://github.com/mrnickrushing/SiemLess && cd SiemLess
+cp .env.example .env          # set ADMIN_PASSWORD and SECRET_KEY (openssl rand -hex 32)
 docker compose up -d
-
-# Open the dashboard
-open http://localhost:3000
+open http://localhost:3000    # UI; API at http://localhost:8000/api/docs
 ```
+
+Kubernetes: `helm install siemless deploy/helm/siemless` pulls the signed
+image from GHCR ([deploy/README.md](deploy/README.md)). For a full lab with
+a kind cluster that ships its own audit log into SiemLess, run
+`deploy/kind/up.sh`.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Data sources](docs/data-sources.md) | shippers, endpoints, ECS and OCSF |
+| [Detections](backend/detections/README.md) · [ATT&CK validation](docs/attack-validation.md) | rules as code, tests, Stratus Red Team |
+| [Query language](docs/query-language.md) | hunting with pipes |
+| [Playbooks](docs/playbooks.md) | SOAR, approvals, dry-run |
+| [AI agent](mcp-server/README.md) · [evals](docs/agent-evaluation.md) · [copilot](docs/ai-copilot.md) | guardrails and how they are tested |
+| [Performance](docs/performance.md) | throughput, latency, how to reproduce |
+| [Operations](docs/operations.md) | health, metrics, backups, accounts, upgrades, alert runbooks |
+| [Threat model](docs/threat-model.md) · [Security policy](SECURITY.md) | trust boundaries, reporting a vulnerability |
+| [Demo](docs/demo.md) · [Desktop app](desktop/README.md) | how the public demo works; Linux/Windows app |
+| [Changelog](CHANGELOG.md) | release notes |
 
 ## Log Ingestion
 
@@ -119,27 +192,11 @@ Rebuild it with `backend/scripts/build_attack_catalog.py`.
 * **Detection metrics** (`/api/v1/detections/metrics`) report per rule: alerts, false-positive rate
   (false_positive ÷ closed), mean time to triage and to resolve, and suppressed events.
 
-## AI triage agent (MCP)
-
-[`mcp-server/`](mcp-server/README.md) exposes SiemLess to an AI agent over the Model Context Protocol.
-The agent uses an `agent`-scoped API token, which the API limits to reading, writing triage *drafts*
-and *proposing* containment. A human approves proposals on the **Agent Activity** page, and every agent
-request — allowed or denied — lands in the agent audit log.
-
-Token scopes (`POST /api/v1/admin/tokens` with `"scope"`): `full` (default), `agent`, and `ingest`
-(log shippers: `POST /ingest/*` only).
-
-## Kubernetes
-
-`deploy/helm/siemless` is a Helm chart; `deploy/kind/up.sh` creates a kind cluster whose kube-apiserver
-audit webhook posts to `POST /api/v1/ingest/k8s-audit`, so the cluster SiemLess runs on is also a log
-source. See [`deploy/README.md`](deploy/README.md).
-
 ## API Reference
 
 The API is available at `http://localhost:8000/api/v1`. Interactive docs are available at `http://localhost:8000/api/docs`.
 
-Every endpoint except `/health` and `/api/v1/auth/login` requires authentication: the session cookie
+Every endpoint except `/health`, `/health/ready` and `/api/v1/auth/login` requires authentication: the session cookie
 set by `/auth/login`, a Bearer JWT, or an API token from `/admin/tokens`.
 
 ### Key Endpoints
@@ -148,7 +205,10 @@ set by `/auth/login`, a Bearer JWT, or an API token from `/admin/tokens`.
 |--------|------|-------------|
 | POST | /ingest/event | Ingest single event |
 | POST | /ingest/batch | Ingest batch (up to 1000) |
+| POST | /ingest/lines | Shipper endpoint: newline-delimited raw logs |
 | POST | /ingest/file | Upload log file |
+| GET | /events/export?format=ocsf | Export events as OCSF / ECS / native NDJSON |
+| GET | /search/query?q= | Pipe-query hunting |
 | GET | /events | List/filter events |
 | GET | /alerts | List alerts |
 | PATCH | /alerts/{id} | Update alert status |
@@ -167,6 +227,10 @@ set by `/auth/login`, a Bearer JWT, or an API token from `/admin/tokens`.
 | GET | /attack/navigator-layer | ATT&CK Navigator layer |
 | POST | /cases/from-alert/{id} | Open a case from an alert and its related alerts |
 | GET | /agent/actions | Containment proposals awaiting approval |
+| GET/POST | /playbooks, /playbooks/{id}/simulate | Response playbooks, dry-run simulation |
+| POST | /auth/mfa/setup, /auth/mfa/enable | TOTP enrolment |
+| * | /scim/v2/Users | SCIM 2.0 provisioning (scope `scim`) |
+| GET | /admin/audit, /admin/audit/export | Audit log |
 
 ## Architecture
 
@@ -194,17 +258,23 @@ set by `/auth/login`, a Bearer JWT, or an API token from `/admin/tokens`.
 
 ## Configuration
 
+The essentials. Every setting lives in [`backend/app/config.py`](backend/app/config.py).
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DATABASE_URL` | (required) | PostgreSQL async URL |
 | `REDIS_URL` | `redis://redis:6379` | Redis connection URL |
-| `SECRET_KEY` | (required) | JWT signing secret |
-| `SYSLOG_PORT` | `5514` | UDP/TCP syslog listener port (internal; Railway proxy maps external 514 → 5514) |
-| `THREAT_INTEL_ABUSEIPDB_KEY` | - | AbuseIPDB API key |
-| `THREAT_INTEL_VIRUSTOTAL_KEY` | - | VirusTotal API key |
-| `SLACK_WEBHOOK_URL` | - | Slack incoming webhook |
-| `SMTP_HOST` | - | SMTP server for email alerts |
-| `ALERT_EMAIL` | - | Destination email for alerts |
+| `SECRET_KEY` | (required) | signs sessions; derives the at-rest encryption key. Back it up |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / (required) | bootstrap admin |
+| `CORRELATION_STATE_BACKEND` | `memory` | `redis` for several workers or replicas |
+| `EVENT_RETENTION_DAYS` | `90` | whole day partitions older than this are dropped |
+| `METRICS_TOKEN` | - | bearer token required by `/metrics` |
+| `ANTHROPIC_API_KEY` | - | enables the AI copilot and triage |
+| `AI_AUTO_TRIAGE` | `off` | `high` / `critical`: triage new alerts automatically |
+| `DEMO_MODE` | `false` | public read-only demo with scripted attack replays |
+| `SYSLOG_PORT` | `5514` | UDP/TCP syslog listener |
+| `THREAT_INTEL_ABUSEIPDB_KEY`, `THREAT_INTEL_VIRUSTOTAL_KEY` | - | enrichment |
+| `SLACK_WEBHOOK_URL`, `SMTP_HOST`, `ALERT_EMAIL` | - | notifications |
 
 ## Development
 
@@ -214,9 +284,14 @@ cd backend
 pip install -r requirements.txt -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 
-# Tests (no database needed)
+# Tests: unit tests need nothing; DB-backed tests run when SIEMLESS_TEST_DATABASE_URL
+# points at a migrated PostgreSQL
 python -m pytest
-python -m app.cli.detections test
+python -m app.cli.detections test      # 185 detection cases
+python -m app.cli.playbooks test       # 51 playbook cases
+
+# Browser E2E against a running instance
+cd frontend && E2E_BASE_URL=http://localhost:8000 E2E_ADMIN_PASSWORD=... npx playwright test
 
 # Frontend only
 cd frontend

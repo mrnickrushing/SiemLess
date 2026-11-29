@@ -3,16 +3,19 @@ import hashlib
 import logging
 import secrets
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.deps import get_current_user
 from app.models.rbac import APIToken, OrgUser
-from app.services.rbac import rbac_service
+from app.services.rbac import _ROLE_LEVELS, rbac_service
+
+VALID_ROLES = frozenset(_ROLE_LEVELS)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 logger = logging.getLogger(__name__)
@@ -72,12 +75,24 @@ async def create_user(
     Returns:
         dict: Serialized user object containing `id`, `org_id`, `username`, `email`, `role`, and `created_at` (ISO-8601 string).
     """
+    from app.services.accounts import hash_password_async
+
+    role = payload.get("role", "analyst")
+    if role not in VALID_ROLES:
+        raise HTTPException(status_code=422, detail=f"role must be one of {sorted(VALID_ROLES)}")
+    try:
+        password_hash = await hash_password_async(payload["password"]) if payload.get("password") else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     user = OrgUser(
         id=str(uuid.uuid4()),
         org_id=payload.get("org_id", "default"),
         username=payload["username"],
         email=payload.get("email"),
-        role=payload.get("role", "analyst"),
+        role=role,
+        display_name=payload.get("display_name"),
+        password_hash=password_hash,
+        active=bool(payload.get("active", True)),
     )
     db.add(user)
     await db.commit()
@@ -111,10 +126,25 @@ async def update_user(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    from app.services.accounts import hash_password_async, invalidate_deactivated_cache
+
     if "role" in payload:
+        if payload["role"] not in VALID_ROLES:
+            raise HTTPException(status_code=422, detail=f"role must be one of {sorted(VALID_ROLES)}")
         user.role = payload["role"]
     if "email" in payload:
         user.email = payload["email"]
+    if "display_name" in payload:
+        user.display_name = payload["display_name"]
+    if "password" in payload:
+        try:
+            user.password_hash = await hash_password_async(payload["password"]) if payload["password"] else None
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+    if "active" in payload:
+        user.active = bool(payload["active"])
+        invalidate_deactivated_cache()
+    user.updated_at = datetime.now(timezone.utc)
     await db.commit()
     await db.refresh(user)
     return _user_to_dict(user)
@@ -249,6 +279,11 @@ def _user_to_dict(u: OrgUser) -> dict:
     return {
         "id": u.id,
         "org_id": u.org_id,
+        "display_name": u.display_name,
+        "active": u.active,
+        "local_login": u.password_hash is not None,
+        "mfa_enabled": u.mfa_enabled,
+        "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
         "username": u.username,
         "email": u.email,
         "role": u.role,
@@ -279,3 +314,81 @@ def _token_to_dict(t: APIToken) -> dict:
         "expires_at": t.expires_at.isoformat() if t.expires_at else None,
         "created_at": t.created_at.isoformat(),
     }
+
+
+@router.post("/users/{username}/mfa/reset", summary="Turn off a user's MFA (lost device)")
+async def reset_user_mfa(
+    username: str,
+    db: AsyncSession = Depends(get_db),
+    _req_username: str = Depends(_require_admin),
+) -> dict:
+    from app.services.accounts import disable_mfa
+
+    await disable_mfa(db, username, None, admin_reset=True)
+    return {"username": username, "mfa_enabled": False}
+
+
+# ---------------------------------------------------------------------------
+# Audit log: every state-changing API request (see the middleware in app/main.py)
+# ---------------------------------------------------------------------------
+
+def _audit_query(actor, since, until):
+    from app.models.audit import AuditLog
+
+    q = select(AuditLog)
+    if actor:
+        q = q.where(AuditLog.actor == actor)
+    if since:
+        q = q.where(AuditLog.at >= since)
+    if until:
+        q = q.where(AuditLog.at <= until)
+    return q
+
+
+def _audit_dict(r) -> dict:
+    return {"id": r.id, "at": r.at.isoformat() if r.at else None, "actor": r.actor, "scope": r.scope,
+            "token_id": r.token_id, "method": r.method, "path": r.path, "status": r.status, "ip": r.ip,
+            "user_agent": r.user_agent, "duration_ms": r.duration_ms}
+
+
+@router.get("/audit", summary="Audit log (newest first)")
+async def list_audit(
+    actor: Optional[str] = None,
+    since: Optional[datetime] = None,
+    until: Optional[datetime] = None,
+    limit: int = Query(100, ge=1, le=1000),
+    db: AsyncSession = Depends(get_db),
+    _req_username: str = Depends(_require_admin),
+) -> list:
+    from app.models.audit import AuditLog
+
+    rows = (await db.execute(_audit_query(actor, since, until)
+                             .order_by(AuditLog.at.desc(), AuditLog.id.desc()).limit(limit))).scalars()
+    return [_audit_dict(r) for r in rows]
+
+
+@router.get("/audit/export", summary="Export the audit log as NDJSON (oldest first) for a SIEM or archive")
+async def export_audit(
+    since: Optional[datetime] = None,
+    until: Optional[datetime] = None,
+    db: AsyncSession = Depends(get_db),
+    _req_username: str = Depends(_require_admin),
+):
+    import json as _json
+
+    from fastapi.responses import StreamingResponse
+
+    from app.models.audit import AuditLog
+
+    async def lines():
+        last_id = 0
+        while True:
+            rows = list((await db.execute(_audit_query(None, since, until).where(AuditLog.id > last_id)
+                                          .order_by(AuditLog.id).limit(1000))).scalars())
+            if not rows:
+                return
+            yield "".join(_json.dumps(_audit_dict(r)) + "\n" for r in rows).encode()
+            last_id = rows[-1].id
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Content-Disposition": 'attachment; filename="siemless-audit.ndjson"'})

@@ -217,6 +217,8 @@ class PlaybookEngine:
         run.updated_at = datetime.now(timezone.utc)
         if state.status in ("completed", "failed", "aborted"):
             run.finished_at = datetime.now(timezone.utc)
+            from app.services import metrics
+            metrics.PLAYBOOK_RUNS.labels(status=state.status, mode=run.mode or "unknown").inc()
         db.add(run)
         await db.commit()
         logger.info("Playbook '%s' run %s (%s): %s", _log_safe(run.playbook_name), run.id, run.mode, run.status)

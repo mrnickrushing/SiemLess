@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import math
+import time
 from datetime import datetime
 from typing import AsyncGenerator, Optional
 from uuid import UUID
@@ -168,6 +169,89 @@ async def get_log_types(db: AsyncSession = Depends(get_db)) -> list[str]:
         select(SecurityEvent.log_type).distinct().where(SecurityEvent.log_type.isnot(None)).order_by(SecurityEvent.log_type)
     )
     return [row[0] for row in result.all()]
+
+
+EXPORT_MAX_EVENTS = 100_000
+_EXPORT_PAGE = 1000
+
+
+def _native(ev: SecurityEvent) -> dict:
+    return SecurityEventRead.model_validate(ev).model_dump(mode="json")
+
+
+@router.get(
+    "/export",
+    summary="Export events as NDJSON in OCSF 1.3, ECS or native form",
+    response_class=StreamingResponse,
+)
+async def export_events(
+    format: str = Query("ocsf", pattern="^(ocsf|ecs|native)$"),
+    start_time: Optional[datetime] = Query(None),
+    end_time: Optional[datetime] = Query(None),
+    log_type: Optional[str] = Query(None, max_length=50),
+    severity: Optional[str] = Query(None, max_length=20),
+    limit: int = Query(10_000, ge=1, le=EXPORT_MAX_EVENTS),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """
+    Streams one JSON event per line, newest first, for loading into a data lake (Amazon Security
+    Lake and other OCSF consumers), another SIEM, or offline analysis. Paged by (timestamp, id),
+    so memory stays flat however many events are exported.
+    """
+    from app.services.normalizer import normalize_to_ecs
+    from app.services.ocsf import to_ocsf
+
+    def render(ev: SecurityEvent) -> dict:
+        if format == "ocsf":
+            return to_ocsf(ev)
+        if format == "ecs":
+            return ev.normalized_fields or normalize_to_ecs(
+                {"timestamp": ev.timestamp, "category": ev.category, "action": ev.action,
+                 "source_ip": ev.source_ip, "destination_ip": ev.destination_ip, "user": ev.user,
+                 "hostname": ev.hostname, "process": ev.process, "raw_log": ev.raw_log,
+                 "severity": ev.severity}, ev.parsed_fields or {})
+        return _native(ev)
+
+    async def lines() -> AsyncGenerator[bytes, None]:
+        sent = 0
+        cursor = None
+        while sent < limit:
+            q = select(SecurityEvent)
+            if start_time:
+                q = q.where(SecurityEvent.timestamp >= start_time)
+            if end_time:
+                q = q.where(SecurityEvent.timestamp <= end_time)
+            if log_type:
+                q = q.where(SecurityEvent.log_type == log_type)
+            if severity:
+                q = q.where(SecurityEvent.severity == severity)
+            if cursor is not None:
+                ts, eid = cursor
+                q = q.where((SecurityEvent.timestamp < ts) | ((SecurityEvent.timestamp == ts) & (SecurityEvent.id < eid)))
+            page = (await db.execute(q.order_by(SecurityEvent.timestamp.desc(), SecurityEvent.id.desc())
+                                     .limit(min(_EXPORT_PAGE, limit - sent)))).scalars().all()
+            if not page:
+                break
+            yield b"".join(json.dumps(render(ev), default=str).encode() + b"\n" for ev in page)
+            sent += len(page)
+            cursor = (page[-1].timestamp, page[-1].id)
+
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={
+        "Content-Disposition": f'attachment; filename="siemless-events-{format}-{stamp}.ndjson"'})
+
+
+@router.get(
+    "/{event_id}/ocsf",
+    summary="A single event rendered as OCSF 1.3",
+)
+async def get_event_ocsf(event_id: UUID, db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services.ocsf import to_ocsf
+
+    event = (await db.execute(select(SecurityEvent).where(SecurityEvent.id == event_id))).scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    return to_ocsf(event)
 
 
 @router.get(

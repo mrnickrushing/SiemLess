@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.types import EncryptedText
 
 
 class ThreatFeedConnector(Base):
@@ -20,7 +21,7 @@ class ThreatFeedConnector(Base):
         String(30), nullable=False
     )  # misp/opencti/taxii
     url: Mapped[str] = mapped_column(Text, nullable=False)
-    api_key: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    api_key: Mapped[Optional[str]] = mapped_column(EncryptedText, nullable=True)
     last_pulled_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

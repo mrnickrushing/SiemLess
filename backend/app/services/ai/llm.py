@@ -125,6 +125,9 @@ async def budget_check(db: AsyncSession, principal: str, per_user: bool = True) 
 
 async def record_usage(db: AsyncSession, principal: str, feature: str, model: str, usage: dict) -> float:
     cost = cost_usd(model, usage)
+    from app.services import metrics
+    metrics.AI_TOKENS.labels(feature=feature).inc(
+        int(usage.get("input_tokens", 0) or 0) + int(usage.get("output_tokens", 0) or 0))
     row = (await db.execute(select(AIUsageDaily).where(
         AIUsageDaily.day == _today(), AIUsageDaily.principal == principal, AIUsageDaily.feature == feature,
     ))).scalar_one_or_none()

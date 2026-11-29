@@ -12,12 +12,13 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_searches, search, stats, threat_intel
 from app.routers import watchlists
+from app.routers import scim
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
 from app.routers import ai as ai_router
@@ -97,6 +98,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         approval_task = _asyncio.create_task(_soar_engine.approval_loop())
     except Exception as exc:
         logger.warning("Playbook approval sweep failed to start: %s", exc)
+
+    # Daily event partitions: create ahead, drop past EVENT_RETENTION_DAYS (hourly)
+    partition_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.partitions import maintenance_loop
+        partition_task = _asyncio.create_task(maintenance_loop())
+    except Exception as exc:
+        logger.warning("Event partition maintenance failed to start: %s", exc)
 
     # Public demo: seed scripted scenarios and replay one periodically
     demo_task = None
@@ -180,6 +191,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown
     if demo_task is not None:
         demo_task.cancel()
+    if partition_task is not None:
+        partition_task.cancel()
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()
@@ -250,13 +263,28 @@ app.add_middleware(
 # log does not depend on the agent or the MCP server reporting honestly.
 # ---------------------------------------------------------------------------
 
+_AUDIT_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# High-volume, non-administrative writes that would drown the audit log.
+_AUDIT_SKIP_PREFIXES = ("/api/v1/ingest/", "/api/v1/ai/copilot/chat", "/api/v1/search/query")
+
+
 @app.middleware("http")
 async def agent_audit_middleware(request: Request, call_next):
     import time
 
     started = time.perf_counter()
     response = await call_next(request)
+    elapsed = time.perf_counter() - started
     principal = getattr(request.state, "principal", None)
+
+    route = request.scope.get("route")
+    try:
+        from app.services import metrics
+        metrics.HTTP_REQUESTS.labels(method=request.method, route=getattr(route, "path", "unmatched"),
+                                     status=str(response.status_code)).observe(elapsed)
+    except Exception:  # metrics must never break a request
+        pass
+
     if principal is not None and principal.scope == "agent":
         try:
             from app.database import AsyncSessionLocal
@@ -273,12 +301,35 @@ async def agent_audit_middleware(request: Request, call_next):
                     query=str(request.url.query)[:4000] or None,
                     status_code=response.status_code,
                     allowed=not getattr(request.state, "scope_denied", False),
-                    duration_ms=round((time.perf_counter() - started) * 1000, 1),
+                    duration_ms=round(elapsed * 1000, 1),
                     client_ip=request.client.host if request.client else None,
                 ))
                 await db.commit()
         except Exception as exc:  # never fail the request because auditing failed
             logger.error("Agent audit write failed: %s", exc)
+    elif request.method in _AUDIT_METHODS and not request.url.path.startswith(_AUDIT_SKIP_PREFIXES):
+        # Every state-changing request by a person or token (and every login attempt).
+        actor = principal.username if principal is not None else getattr(request.state, "login_username", None)
+        if actor:
+            try:
+                from app.database import AsyncSessionLocal
+                from app.models.audit import AuditLog
+
+                async with AsyncSessionLocal() as db:
+                    db.add(AuditLog(
+                        actor=str(actor)[:255],
+                        scope=principal.scope if principal is not None else "anonymous",
+                        token_id=principal.token_id if principal is not None else None,
+                        method=request.method,
+                        path=request.url.path[:500],
+                        status=response.status_code,
+                        ip=request.client.host if request.client else None,
+                        user_agent=(request.headers.get("user-agent") or "")[:300] or None,
+                        duration_ms=round(elapsed * 1000, 1),
+                    ))
+                    await db.commit()
+            except Exception as exc:
+                logger.error("Audit write failed: %s", exc)
     return response
 
 
@@ -291,6 +342,14 @@ _API_PREFIX = "/api/v1"
 app.include_router(auth.router, prefix=_API_PREFIX)
 app.include_router(auth_oidc.router, prefix=_API_PREFIX)
 app.include_router(events.router, prefix=_API_PREFIX)
+app.include_router(scim.router, prefix=_API_PREFIX)
+
+
+@app.exception_handler(scim._ScimError)
+async def _scim_error_handler(_request: Request, exc: scim._ScimError):
+    return scim.scim_error_response(exc)
+
+
 app.include_router(alerts.router, prefix=_API_PREFIX)
 app.include_router(rules.router, prefix=_API_PREFIX)
 app.include_router(ingest.router, prefix=_API_PREFIX)
@@ -330,6 +389,50 @@ async def health_check() -> JSONResponse:
             "syslog": {"running": syslog_server.is_running},
         }
     )
+
+@app.get("/health/ready", tags=["health"], summary="Readiness: database and Redis reachable")
+async def readiness_check() -> JSONResponse:
+    """For load balancers and Kubernetes readinessProbe. 503 while a dependency is down."""
+    import asyncio as _asyncio
+
+    from sqlalchemy import text as _text
+
+    checks: dict = {}
+    try:
+        from app.database import AsyncSessionLocal
+        async with AsyncSessionLocal() as _db:
+            await _asyncio.wait_for(_db.execute(_text("SELECT 1")), timeout=3)
+        checks["database"] = "ok"
+    except Exception as exc:
+        checks["database"] = f"error: {type(exc).__name__}"
+    try:
+        import redis.asyncio as _aioredis
+        r = _aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=3)
+        try:
+            await _asyncio.wait_for(r.ping(), timeout=3)
+        finally:
+            await r.aclose()
+        checks["redis"] = "ok"
+    except Exception as exc:
+        checks["redis"] = f"error: {type(exc).__name__}"
+    ok = all(v == "ok" for v in checks.values())
+    return JSONResponse(status_code=200 if ok else 503,
+                        content={"status": "ready" if ok else "not_ready", "checks": checks})
+
+
+@app.get("/metrics", tags=["health"], include_in_schema=False)
+async def prometheus_metrics(request: Request) -> Response:
+    """Prometheus exposition. Requires ``Authorization: Bearer $METRICS_TOKEN`` when it is set."""
+    import hmac as _hmac
+
+    if settings.METRICS_TOKEN:
+        supplied = request.headers.get("authorization", "")
+        if not _hmac.compare_digest(supplied, f"Bearer {settings.METRICS_TOKEN}"):
+            return Response(status_code=401)
+    from app.services import metrics
+    body, content_type = metrics.render()
+    return Response(content=body, media_type=content_type)
+
 
 # ---------------------------------------------------------------------------
 # React SPA static files and catch-all fallback

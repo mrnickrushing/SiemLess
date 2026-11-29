@@ -3,10 +3,11 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, String, UniqueConstraint, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.types import EncryptedText
 
 
 class Organization(Base):
@@ -48,6 +49,19 @@ class OrgUser(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Local sign-in (bcrypt). NULL = SSO-only account.
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    display_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    external_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)  # SCIM externalId
+    # TOTP MFA: seed encrypted at rest, recovery codes stored as SHA-256 hashes.
+    mfa_secret: Mapped[Optional[str]] = mapped_column(EncryptedText, nullable=True)
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    mfa_last_step: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    mfa_recovery_hashes: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # SCIM delete
 
     __table_args__ = (
         UniqueConstraint("org_id", "username", name="uq_org_users_org_username"),

@@ -7,6 +7,8 @@ API token scopes — the server-side guardrail for machine clients.
                or execute containment, change rules, manage users or tokens.
 * ``ingest`` — log shippers (Kubernetes audit webhook, Fluent Bit…): POST
                /ingest/* only.
+* ``scim``   — an identity provider's provisioning connector (Okta, Entra
+               ID): /scim/v2/Users and discovery endpoints only.
 * ``readonly`` — the public demo login (and any viewer token): every GET
                except configuration that may hold credentials, plus a short
                list of side-effect-free POSTs. Nothing is created, changed,
@@ -20,7 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-SCOPES = ("full", "agent", "ingest", "readonly")
+SCOPES = ("full", "agent", "ingest", "readonly", "scim")
 
 _API = "/api/v1"
 
@@ -51,6 +53,12 @@ _AGENT_ALLOW: tuple[tuple[str, re.Pattern], ...] = tuple(
 
 _INGEST_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
     ("POST", re.compile(f"^{_API}/ingest/[\\w-]+$")),
+)
+
+# scim: an identity provider's provisioning connector. Users only.
+_SCIM_ALLOW: tuple[tuple[str, re.Pattern], ...] = tuple(
+    (m, re.compile(f"^{_API}/scim/v2/(Users(/[\\w-]+)?|ServiceProviderConfig|ResourceTypes|Schemas)$"))
+    for m in ("GET", "POST", "PUT", "PATCH", "DELETE")
 )
 
 
@@ -95,7 +103,7 @@ def scope_allows(scope: str, method: str, path: str) -> bool:
         if method == "POST":
             return any(rx.match(path) for rx in _READONLY_ALLOW_POST)
         return False
-    rules = _AGENT_ALLOW if scope == "agent" else _INGEST_ALLOW if scope == "ingest" else ()
+    rules = {"agent": _AGENT_ALLOW, "ingest": _INGEST_ALLOW, "scim": _SCIM_ALLOW}.get(scope, ())
     method = method.upper()
     if method == "HEAD":
         method = "GET"

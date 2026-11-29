@@ -1,0 +1,163 @@
+name: Release
+
+# Tag vX.Y.Z on main to cut a release:
+#   * multi-arch container image -> ghcr.io/<owner>/siemless:{X.Y.Z, X.Y, latest}
+#     with BuildKit SBOM + SLSA provenance attestations, signed keyless with
+#     Sigstore cosign (GitHub OIDC identity; no long-lived keys)
+#   * Linux (AppImage/deb/rpm) and Windows (NSIS) desktop installers
+#   * a GitHub release whose notes are the CHANGELOG.md section for the tag,
+#     with SHA256SUMS for every installer
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)release, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Version matches the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - id: v
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          app=$(grep -Po 'APP_VERSION: str = "\K[^"]+' backend/app/config.py)
+          chart=$(grep -Po '^appVersion: "\K[^"]+' deploy/helm/siemless/Chart.yaml)
+          desktop=$(jq -r .version desktop/package.json)
+          frontend=$(jq -r .version frontend/package.json)
+          echo "tag=$version app=$app chart=$chart desktop=$desktop frontend=$frontend"
+          for v in "$app" "$chart" "$desktop" "$frontend"; do
+            [ "$v" = "$version" ] || { echo "::error::version $v does not match tag $tag"; exit 1; }
+          done
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no [$version] section"; exit 1; }
+
+  image:
+    name: Container image (build, attest, sign)
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write       # keyless cosign signing
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/siemless
+          tags: |
+            type=semver,pattern={{version}},value=v${{ needs.verify.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.verify.outputs.version }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=SiemLess
+            org.opencontainers.image.description=Self-hosted SIEM with detection-as-code, SOAR playbooks and AI triage
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign the image (keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/siemless
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Verify the signature
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/siemless
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "signature verified for ${IMAGE}@${DIGEST}"
+
+  desktop:
+    name: Desktop installers
+    needs: verify
+    uses: ./.github/workflows/desktop.yml
+
+  publish:
+    name: GitHub release
+    needs: [verify, image, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: siemless-desktop-*
+          path: installers
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/siemless
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on {print}' CHANGELOG.md > notes.md
+          cat >> notes.md <<NOTES
+
+          ## Container image
+
+          \`\`\`
+          docker pull ${IMAGE}:${VERSION}
+          # ${IMAGE}@${DIGEST}
+          cosign verify ${IMAGE}:${VERSION} \\
+            --certificate-identity-regexp '^https://github.com/${{ github.repository }}/' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          \`\`\`
+
+          Desktop installers below are unsigned; check them against SHA256SUMS.txt.
+          NOTES
+          cd installers && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: SiemLess ${{ inputs.tag || github.ref_name }}
+          body_path: notes.md
+          files: installers/*

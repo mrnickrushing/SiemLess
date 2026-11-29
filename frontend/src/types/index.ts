@@ -22,6 +22,7 @@ export interface SecurityEvent {
   rule_id: string | null;
   alert_id: string | null;
   ingested_at: string;
+  received_at?: string;
   mitre_tactic: string | null;
   mitre_technique: string | null;
   risk_score?: number;

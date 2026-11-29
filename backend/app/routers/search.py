@@ -52,7 +52,7 @@ _QUERY_TIMEOUT = 5.0  # seconds
 # Uses TTL-based eviction to prevent unbounded memory growth.
 # ---------------------------------------------------------------------------
 _RATE_WINDOW = 60   # seconds
-_RATE_LIMIT = 60    # requests per window
+_RATE_LIMIT = settings.SEARCH_RATE_LIMIT_PER_MINUTE  # requests per window (per user, per worker)
 _rate_attempts: dict[str, list[float]] = defaultdict(list)
 _rate_last_cleanup: float = 0.0
 _RATE_CLEANUP_INTERVAL = 300.0  # evict idle users every 5 minutes

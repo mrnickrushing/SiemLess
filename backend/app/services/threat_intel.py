@@ -2,7 +2,6 @@
 Threat intelligence service: checks IPs, hashes, and domains against
 local DB and optionally external APIs (AbuseIPDB, VirusTotal).
 """
-import hashlib
 import logging
 import re
 from datetime import datetime, timezone
@@ -10,7 +9,7 @@ from typing import Optional
 import uuid
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -142,39 +141,62 @@ class ThreatIntelService:
 
     async def enrich_event(self, db: AsyncSession, event_dict: dict) -> dict:
         """Enrich an event dict by checking IPs and hashes against threat intel."""
-        threat_matches = []
+        await self.enrich_events(db, [event_dict])
+        return event_dict
 
-        source_ip = event_dict.get("source_ip")
-        if source_ip and RE_IPV4.match(str(source_ip)):
-            ip_result = await self.check_ip(db, source_ip)
-            if ip_result.get("found"):
-                threat_matches.append({"type": "ip", "value": source_ip, "detail": ip_result})
-
-        dest_ip = event_dict.get("destination_ip")
-        if dest_ip and RE_IPV4.match(str(dest_ip)):
-            ip_result = await self.check_ip(db, dest_ip)
-            if ip_result.get("found"):
-                threat_matches.append({"type": "ip", "value": dest_ip, "detail": ip_result})
-
+    @staticmethod
+    def _candidates(event_dict: dict) -> list[tuple[str, str, str]]:
+        """(match_type, indicator_type, value) to look up for one event, in match order."""
+        out: list[tuple[str, str, str]] = []
+        for key in ("source_ip", "destination_ip"):
+            ip = event_dict.get(key)
+            if ip and RE_IPV4.match(str(ip)):
+                out.append(("ip", "ip", str(ip)))
         pf = event_dict.get("parsed_fields") or {}
         for field in ("hash", "md5", "sha256", "file_hash"):
             hash_val = pf.get(field)
             if hash_val and isinstance(hash_val, str):
-                hash_result = await self.check_hash(db, hash_val)
-                if hash_result.get("found"):
-                    threat_matches.append({"type": "hash", "value": hash_val, "detail": hash_result})
+                indicator_type = _detect_indicator_type(hash_val)
+                if indicator_type not in ("hash_md5", "hash_sha256", "hash_sha1"):
+                    indicator_type = "hash_md5"
+                out.append(("hash", indicator_type, hash_val))
+        return out
 
-        if threat_matches:
-            if event_dict.get("parsed_fields") is None:
-                event_dict["parsed_fields"] = {}
-            event_dict["parsed_fields"]["threat_matches"] = threat_matches
-            # Add tag for correlation engine
-            tags = event_dict.get("tags") or []
-            if "threat-match" not in tags:
-                tags.append("threat-match")
-            event_dict["tags"] = tags
+    async def enrich_events(self, db: AsyncSession, event_dicts: list[dict]) -> list[dict]:
+        """
+        Batch version of enrich_event: one indicator query for the whole batch,
+        then external lookups (AbuseIPDB / VirusTotal, only when configured)
+        for values the local DB did not know, once per distinct value.
+        """
+        per_event = [self._candidates(e) for e in event_dicts]
+        pairs = [(t, v) for cands in per_event for _, t, v in cands]
+        results = await self._check_db_many(db, pairs)
 
-        return event_dict
+        external_ip = bool(settings.THREAT_INTEL_ABUSEIPDB_KEY)
+        external_hash = bool(settings.THREAT_INTEL_VIRUSTOTAL_KEY)
+        for (indicator_type, value), result in list(results.items()):
+            if result["found"]:
+                continue
+            if indicator_type == "ip" and external_ip:
+                results[(indicator_type, value)] = await self.check_ip(db, value)
+            elif indicator_type.startswith("hash_") and external_hash:
+                results[(indicator_type, value)] = await self.check_hash(db, value)
+
+        for event_dict, cands in zip(event_dicts, per_event):
+            threat_matches = []
+            for match_type, indicator_type, value in cands:
+                result = results.get((indicator_type, value))
+                if result and result.get("found"):
+                    threat_matches.append({"type": match_type, "value": value, "detail": result})
+            if threat_matches:
+                if event_dict.get("parsed_fields") is None:
+                    event_dict["parsed_fields"] = {}
+                event_dict["parsed_fields"]["threat_matches"] = threat_matches
+                tags = event_dict.get("tags") or []
+                if "threat-match" not in tags:
+                    tags.append("threat-match")
+                event_dict["tags"] = tags
+        return event_dicts
 
     async def bulk_import_indicators(self, db: AsyncSession, indicators: list[dict]) -> int:
         """Import a list of indicator dicts; return count of newly inserted."""
@@ -222,38 +244,50 @@ class ThreatIntelService:
     # -----------------------------------------------------------------------
 
     async def _check_db(self, db: AsyncSession, indicator_type: str, value: str) -> dict:
+        results = await self._check_db_many(db, [(indicator_type, value)])
+        return results[(indicator_type, value)]
+
+    async def _check_db_many(
+        self, db: AsyncSession, pairs: list[tuple[str, str]]
+    ) -> dict[tuple[str, str], dict]:
+        """Look up many (indicator_type, value) pairs with one query."""
         now = datetime.now(timezone.utc)
-        result = await db.execute(
-            select(ThreatIndicator).where(
-                ThreatIndicator.indicator_type == indicator_type,
-                ThreatIndicator.value == value,
+        unique = list(dict.fromkeys(pairs))
+        found: dict[tuple[str, str], ThreatIndicator] = {}
+        if unique:
+            rows = await db.execute(
+                select(ThreatIndicator).where(
+                    tuple_(ThreatIndicator.indicator_type, ThreatIndicator.value).in_(unique)
+                )
             )
-        )
-        indicator = result.scalar_one_or_none()
+            for indicator in rows.scalars():
+                found[(indicator.indicator_type, indicator.value)] = indicator
 
-        if indicator is None:
-            return {"found": False, "indicator_type": indicator_type, "value": value}
-
-        # Check expiry
-        if indicator.expiry and indicator.expiry < now:
-            return {"found": False, "indicator_type": indicator_type, "value": value, "expired": True}
-
-        # Update last_seen
-        indicator.last_seen = now
-        db.add(indicator)
-
-        return {
-            "found": True,
-            "indicator_type": indicator_type,
-            "value": value,
-            "confidence": indicator.confidence,
-            "severity": indicator.severity,
-            "source": indicator.source,
-            "tags": indicator.tags,
-            "description": indicator.description,
-            "first_seen": indicator.first_seen.isoformat() if indicator.first_seen else None,
-            "last_seen": now.isoformat(),
-        }
+        out: dict[tuple[str, str], dict] = {}
+        for indicator_type, value in unique:
+            indicator = found.get((indicator_type, value))
+            if indicator is None:
+                out[(indicator_type, value)] = {"found": False, "indicator_type": indicator_type, "value": value}
+                continue
+            if indicator.expiry and indicator.expiry < now:
+                out[(indicator_type, value)] = {
+                    "found": False, "indicator_type": indicator_type, "value": value, "expired": True}
+                continue
+            indicator.last_seen = now
+            db.add(indicator)
+            out[(indicator_type, value)] = {
+                "found": True,
+                "indicator_type": indicator_type,
+                "value": value,
+                "confidence": indicator.confidence,
+                "severity": indicator.severity,
+                "source": indicator.source,
+                "tags": indicator.tags,
+                "description": indicator.description,
+                "first_seen": indicator.first_seen.isoformat() if indicator.first_seen else None,
+                "last_seen": now.isoformat(),
+            }
+        return out
 
     async def _persist_indicator(
         self, db: AsyncSession, indicator_type: str, value: str, data: dict

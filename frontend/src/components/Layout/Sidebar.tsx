@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Brain,
   Cloud,
+  PlugZap,
   Zap,
   Monitor,
   Gauge,
@@ -80,6 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Collect & Manage',
     items: [
+      { to: '/onboarding', icon: <PlugZap className="w-5 h-5" />, label: 'Add Data Source' },
       { to: '/connectors', icon: <Cloud className="w-5 h-5" />, label: 'Data Sources' },
       { to: '/compliance', icon: <ShieldCheck className="w-5 h-5" />, label: 'Compliance Reports' },
       { to: '/settings', icon: <Settings className="w-5 h-5" />, label: 'System Settings' },

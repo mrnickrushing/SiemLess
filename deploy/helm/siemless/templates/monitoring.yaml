@@ -1,0 +1,32 @@
+{{- if .Values.metrics.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "siemless.fullname" . }}
+  labels:
+    {{- include "siemless.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "siemless.selectorLabels" (dict "ctx" . "component" "backend") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      {{- if .Values.metrics.tokenSecretName }}
+      bearerTokenSecret:
+        name: {{ .Values.metrics.tokenSecretName }}
+        key: {{ .Values.metrics.tokenSecretKey }}
+      {{- end }}
+{{- end }}
+{{- if .Values.metrics.prometheusRule.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "siemless.fullname" . }}
+  labels:
+    {{- include "siemless.labels" . | nindent 4 }}
+spec:
+{{ .Files.Get "files/siemless-rules.yaml" | indent 2 }}
+{{- end }}

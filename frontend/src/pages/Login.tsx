@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Eye, EyeOff, LogIn, PlayCircle } from 'lucide-react';
-import { login, getSSOProviders, initiateSSOLogin, type SSOProvider } from '../api/auth';
+import { login, getSSOProviders, initiateSSOLogin, MfaRequiredError, type SSOProvider } from '../api/auth';
 import { checkBackendHealth } from '../api/stats';
 import { demoLogin, getDemoStatus, type DemoStatus } from '../api/demo';
 import type { SessionScope } from '../context/AuthContext';
@@ -24,6 +24,8 @@ export default function Login({ onSuccess }: Props) {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [needOtp, setNeedOtp] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
@@ -56,10 +58,14 @@ export default function Login({ onSuccess }: Props) {
     setError('');
     setLoading(true);
     try {
-      const user = await login(username, password);
+      const user = await login(username, password, needOtp ? otp : undefined);
       onSuccess?.(user, 'full');
       navigate('/');
     } catch (err: unknown) {
+      if (err instanceof MfaRequiredError) {
+        setNeedOtp(true);
+        setOtp('');
+      }
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setLoading(false);
@@ -125,8 +131,9 @@ export default function Login({ onSuccess }: Props) {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-gray-400 text-sm mb-1.5">Username</label>
+              <label htmlFor="username" className="block text-gray-400 text-sm mb-1.5">Username</label>
               <input
+                id="username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -137,9 +144,10 @@ export default function Login({ onSuccess }: Props) {
             </div>
 
             <div>
-              <label className="block text-gray-400 text-sm mb-1.5">Password</label>
+              <label htmlFor="password" className="block text-gray-400 text-sm mb-1.5">Password</label>
               <div className="relative">
                 <input
+                  id="password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -150,12 +158,30 @@ export default function Login({ onSuccess }: Props) {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
+
+            {needOtp && (
+              <div>
+                <label htmlFor="otp" className="block text-gray-400 text-sm mb-1.5">Authentication code</label>
+                <input
+                  id="otp"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  required
+                  autoFocus
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  placeholder="123456 or a recovery code"
+                  className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm font-mono tracking-widest focus:outline-none focus:border-[#2dd4aa] transition-colors"
+                />
+              </div>
+            )}
 
             <button
               type="submit"

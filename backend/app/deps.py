@@ -119,6 +119,13 @@ async def get_current_user(
             )
 
     if principal is not None:
+        from app.services.accounts import is_deactivated
+        if await is_deactivated(principal.username):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account is deactivated",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         request.state.principal = principal
         if not scope_allows(principal.scope, request.method, request.url.path):
             request.state.scope_denied = True
