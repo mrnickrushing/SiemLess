@@ -97,6 +97,22 @@ The UI hides controls that would change something and refuses other writes
 client-side with a clear message, but the server is the enforcement point
 (`tests/test_demo/test_readonly.py`).
 
+## Keeping the demo healthy
+
+- **Self-resetting.** Nothing a visitor does persists: the demo login is a
+  read-only token. Scenario data older than `DEMO_RETENTION_HOURS` is pruned
+  and a scenario replays every `DEMO_REPLAY_INTERVAL_MINUTES`, so the demo is
+  never empty and never grows without bound.
+- **Synthetic monitoring.** [`.github/workflows/uptime.yml`](../.github/workflows/uptime.yml)
+  runs every 15 minutes. It checks `/health` on both deployments, then logs in
+  to the demo and asserts the detection library (≥ 50 rules), the playbook
+  library (≥ 10) and recent alerts are actually there. A failure fails the run
+  (GitHub emails the owner) and opens one `uptime` issue, which the next
+  passing run closes.
+- **Image contents are tested.** `backend/tests/test_packaging.py` fails CI if
+  either Dockerfile stops copying a directory the app loads at runtime
+  (`detections/`, `playbooks/`, `demo/`, ...).
+
 ## Settings
 
 | Variable | Default | |
