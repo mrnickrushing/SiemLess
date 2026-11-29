@@ -1,0 +1,96 @@
+# Threat model
+
+A SIEM is a high-value target: it holds credentials for the systems it can
+act on, sees every log, and an attacker who can blind or steer it can hide.
+This document lists what SiemLess protects, where the trust boundaries are,
+the threats at each one (STRIDE), and what mitigates them, including the
+risks that are **accepted** or **open**.
+
+## Assets
+
+| Asset | Why it matters |
+| --- | --- |
+| Integration credentials (AWS, Okta, Entra, Kubernetes, Cloudflare, EDR, Slack) | They let playbooks *change* production: disable users, revoke keys, isolate hosts |
+| Security events and alerts | Contain usernames, IPs, hostnames and command lines; their integrity is what makes detection trustworthy |
+| Detection rules, suppressions, playbooks | Changing them quietly is how an attacker blinds the SIEM |
+| User accounts, API tokens, `SECRET_KEY` | Every other control depends on them |
+| Audit trail (agent actions, approvals, playbook runs) | What lets you prove who did what |
+
+## Trust boundaries
+
+```
+ log sources ──(1)──►  ingest (syslog, HTTP, webhooks)
+                               │
+ analysts ──(2)──► web UI / API ◄──(3)── AI agent (MCP, scoped token)
+ desktop app ─(2)─┘            │
+                               ├──(4)──► LLM provider (Anthropic API)
+                               ├──(5)──► integrations (AWS, Okta, k8s, …)
+                               ▼
+                     PostgreSQL / Redis (6)
+```
+
+### 1. Log sources → ingest
+
+| Threat | Mitigation |
+| --- | --- |
+| **Spoofing**: forged events from an unauthenticated sender | HTTP ingest needs an `ingest`-scoped token (it can only `POST /ingest/*`). Syslog is unauthenticated by protocol; run it on a private network or behind TLS syslog forwarding |
+| **Tampering**: log lines that inject fake log records into SiemLess's own logs | All attacker-controlled values pass through `_log_safe` (CR/LF and control characters escaped) |
+| **DoS**: oversized or pathological input | Upload-size and per-batch event limits (HTTP 413); built-in regexes avoid catastrophic backtracking and user-supplied patterns with nested quantifiers are refused (ReDoS) |
+| **Elevation**: crafted XML or JSON exploiting a parser | Windows event XML is parsed with `defusedxml` (no external entities) |
+| **Prompt injection**: log content written to steer the AI triage agent | Log content is passed to the model as data. The agent's tools are read-only plus *propose* containment, so the worst outcome is a misleading draft that a human reviews. Containment always needs human approval |
+
+### 2. Analysts / desktop app → API
+
+| Threat | Mitigation |
+| --- | --- |
+| **Spoofing**: credential stuffing | bcrypt hashes, login rate limiting, OIDC SSO option. *Open*: local-account MFA (see roadmap) |
+| **Session theft** | HttpOnly + SameSite=Lax cookies, HSTS, CSP, `X-Frame-Options: DENY`, 60-minute JWT lifetime |
+| **Elevation**: a low-privilege user calling admin routes | RBAC is fail-closed (`RBAC_DEFAULT_ROLE=readonly`); token scopes are deny-by-default per route |
+| **Repudiation** | Mode switches, approvals and agent requests are logged with the acting user |
+| **Desktop app**: a malicious server or a man in the middle | The desktop app pins the server certificate on first connect and runs the UI with context isolation and no Node integration |
+
+### 3. AI agent → API
+
+| Threat | Mitigation |
+| --- | --- |
+| **Elevation**: the agent approving or running containment itself | `agent` scope allowlist: read, enrich, draft triage, *propose* actions. Approval endpoints reject non-human principals (`require_human`) |
+| **Runaway cost** | Daily token budgets, global and per user; bounded tool calls and output tokens per triage |
+| **Repudiation** | Agent audit middleware records every agent request; the agent-eval CI suite red-teams the guardrails |
+
+### 4. SiemLess → LLM provider
+
+| Threat | Mitigation |
+| --- | --- |
+| **Information disclosure**: event data sent to a third party | AI features are opt-in (`AI_ENABLED`, `AI_AUTO_TRIAGE=off` by default) and only send the alert's context. *Accepted*: when AI is enabled, alert context leaves the deployment. Disable AI where that is not acceptable |
+
+### 5. SiemLess → integrations (playbooks)
+
+| Threat | Mitigation |
+| --- | --- |
+| **Tampering / Elevation**: a playbook doing damage by mistake or on purpose | Playbooks start in **dry-run**; only an admin switches one live. Containment steps are behind human approval with the rendered plan shown. Pure safety checks (e.g. never block private, allowlisted or own IPs) run for real even in tests |
+| **Expression injection** in playbook templates | Sandboxed expression language: AST allowlist, no attribute access to dunders, no `eval`, bounded string sizes |
+| **MITM** on outbound calls | TLS is always verified; Kubernetes uses a pinned cluster CA (`ca_cert`). There is no option to turn verification off |
+| **Information disclosure**: credentials leaking into run logs | Step inputs and outputs are redacted before they are stored |
+
+### 6. Data at rest
+
+| Threat | Mitigation |
+| --- | --- |
+| **Information disclosure**: a database dump exposes integration secrets | Integration secrets are encrypted at rest with a key derived from `SECRET_KEY` (see `app/services/secrets_box.py`). Back up `SECRET_KEY` separately from the database |
+| **Tampering** with the audit trail by a DB admin | *Accepted*: a database superuser is trusted. Export the audit log to an external store (see the audit export API) for tamper evidence |
+
+## Supply chain
+
+| Threat | Mitigation |
+| --- | --- |
+| Vulnerable dependency | pip-audit, npm audit and Trivy on every PR; Dependabot |
+| Leaked secret in the repo | gitleaks on every PR |
+| Tampered release image | Images are built by GitHub Actions from a tag, signed keylessly (cosign with GitHub OIDC), with SBOM and SLSA provenance attestations. Verify before deploying (see `SECURITY.md`) |
+| Unsigned desktop installers | *Accepted for now*: installers are published with SHA256SUMS. Code signing needs a certificate (`CSC_LINK`) |
+
+## Out of scope
+
+- A compromised host running SiemLess (an attacker there can read
+  `SECRET_KEY`).
+- Volumetric DoS: put SiemLess behind a load balancer or WAF.
+- The public demo's read-only access, which is intentional.

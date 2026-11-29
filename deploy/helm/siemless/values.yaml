@@ -1,16 +1,22 @@
 # Default values for the SiemLess chart.
 #
-# The image is built from the repository-root Dockerfile, which bundles the
-# React frontend into the FastAPI backend (UI and API are both served on 8000):
+# Released images are published to GHCR by .github/workflows/release.yml,
+# signed with Sigstore cosign (keyless) and carry SBOM + SLSA provenance
+# attestations. The tag defaults to the chart's appVersion. Verify one with:
+#
+#   cosign verify ghcr.io/mrnickrushing/siemless:1.0.0 \
+#     --certificate-identity-regexp 'https://github.com/mrnickrushing/SiemLess/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+#
+# To run a local build instead (UI and API are both served on 8000):
 #
 #   docker build -t siemless:dev .
 #
-# For kind, load it with `kind load docker-image siemless:dev` and set
-# image.pullPolicy=Never (deploy/kind/up.sh does all of this).
+# For kind, deploy/kind/up.sh builds, loads and overrides the image for you.
 
 image:
-  repository: siemless
-  tag: dev
+  repository: ghcr.io/mrnickrushing/siemless
+  tag: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

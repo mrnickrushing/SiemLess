@@ -8,9 +8,11 @@ on:
   pull_request:
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
+  # release.yml builds the installers for a v* release through this workflow
+  workflow_call:
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: true
 
 permissions:
