@@ -13,7 +13,7 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models.event import SecurityEvent
 from app.schemas.event import BatchIngest, RawLogIngest, SecurityEventCreate, SecurityEventRead
-from app.services.event_store import store_event
+from app.services.event_store import store_event, store_events, store_events_resilient
 from app.services.log_parser import LogParser
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
@@ -65,18 +65,9 @@ async def ingest_batch(
             detail="Maximum batch size is 1000 events",
         )
 
-    stored = 0
-    errors = 0
-    for event_data in batch.events:
-        try:
-            # store_event commits internally per event
-            await _store_event(db, event_data)
-            stored += 1
-        except Exception as exc:
-            logger.warning("Failed to store batch event: %s", exc)
-            errors += 1
-
-    return {"stored": stored, "errors": errors, "total": len(batch.events)}
+    # One transaction per chunk; a failing chunk is retried event by event.
+    stored, errors = await store_events_resilient(db, batch.events)
+    return {"stored": len(stored), "errors": errors, "total": len(batch.events)}
 
 
 @router.post(
@@ -97,16 +88,17 @@ async def ingest_raw(
     records = _parser.parse_records(payload.raw_log, log_source=payload.log_source)
     if len(records) > 1000:
         raise HTTPException(status_code=400, detail="Maximum 1000 records per request")
-    event = None
+    if not records:
+        raise HTTPException(status_code=400, detail="No records found in payload")
+    schemas = []
     for parsed in records:
         if payload.hint and parsed.get("log_type") in (None, "generic"):
             parsed["log_type"] = payload.hint
-        event_schema = _parser.normalize(parsed)
-        # store_event commits internally; do not commit again here
-        event = await _store_event(db, event_schema, log_source=payload.log_source)
-    if event is None:
-        raise HTTPException(status_code=400, detail="No records found in payload")
-    # Multi-record payloads (CloudTrail log files, EventLists) return the last event
+        schemas.append(_parser.normalize(parsed))
+    # store_events commits; multi-record payloads (CloudTrail log files,
+    # EventLists) are one transaction and return the last event
+    events = await store_events(db, schemas, log_source=payload.log_source)
+    event = events[-1]
     await db.refresh(event)
     return event
 
@@ -161,17 +153,11 @@ async def ingest_file(
     from app.services.parsers.auditd import is_auditd_text
     is_audit_log = doc is None and is_auditd_text(text[:4096])
     if doc is not None or is_audit_log:
-        stored = errors = 0
         records = _parser.parse_records(doc if doc is not None else text, log_source=log_source)
-        for parsed in records:
-            try:
-                await _store_event(db, _parser.normalize(parsed), log_source=log_source)
-                stored += 1
-            except Exception as exc:
-                logger.debug("Error storing record: %s", exc)
-                errors += 1
+        stored, errors = await store_events_resilient(
+            db, [_parser.normalize(p) for p in records], log_source=log_source)
         return {"filename": file.filename, "total_records": len(records),
-                "stored": stored, "errors": errors}
+                "stored": len(stored), "errors": errors}
 
     lines = text.splitlines()
     stored = 0
@@ -179,8 +165,8 @@ async def ingest_file(
     batch_size = 200
 
     for i in range(0, len(lines), batch_size):
-        chunk = lines[i : i + batch_size]
-        for line in chunk:
+        schemas = []
+        for line in lines[i : i + batch_size]:
             line = line.strip()
             if not line:
                 continue
@@ -188,13 +174,14 @@ async def ingest_file(
                 for parsed in _parser.parse_records(line, log_source=log_source):
                     if log_type_hint and parsed.get("log_type") in (None, "generic"):
                         parsed["log_type"] = log_type_hint
-                    event_schema = _parser.normalize(parsed)
-                    # store_event handles its own commit internally
-                    await _store_event(db, event_schema, log_source=log_source)
-                    stored += 1
+                    schemas.append(_parser.normalize(parsed))
             except Exception as exc:
                 logger.debug("Error parsing line: %s | %s", line[:80], exc)
                 errors += 1
+        # one transaction per 200-line chunk; a failing chunk is retried event by event
+        chunk_stored, chunk_errors = await store_events_resilient(db, schemas, log_source=log_source)
+        stored += len(chunk_stored)
+        errors += chunk_errors
 
     return {
         "filename": file.filename,
@@ -225,12 +212,6 @@ async def ingest_k8s_audit(
     records = _parser.parse_records(payload, log_source="k8s_audit_webhook")
     if len(records) > 5000:
         raise HTTPException(status_code=413, detail="Too many audit events in one batch")
-    stored = errors = 0
-    for parsed in records:
-        try:
-            await _store_event(db, _parser.normalize(parsed), log_source="k8s_audit_webhook")
-            stored += 1
-        except Exception as exc:
-            logger.warning("Failed to store k8s audit event: %s", exc)
-            errors += 1
-    return {"stored": stored, "errors": errors, "total": len(records)}
+    stored, errors = await store_events_resilient(
+        db, [_parser.normalize(p) for p in records], log_source="k8s_audit_webhook")
+    return {"stored": len(stored), "errors": errors, "total": len(records)}

@@ -1,16 +1,18 @@
 """
 Correlation engine: evaluates events against rules and creates Alerts.
-Uses an in-memory sliding-window counter for threshold-based rules.
 
-IMPORTANT — Single-process assumption:
-  WindowCounter state is held in a plain Python dict in this process.
-  asyncio.Lock provides safe concurrency within a single event loop, but
-  this does NOT work across multiple worker processes (e.g. gunicorn with
-  workers > 1, or multiple uvicorn instances behind a load balancer).
-  In a multi-process deployment the counters would be per-process and
-  thresholds would never be reached correctly. For multi-process support,
-  migrate _counters to a shared Redis backend (e.g. a sorted-set per
-  window_key with ZADD + ZCOUNT + EXPIRE).
+Window / detector state lives in a pluggable backend
+(app/services/detection/state_backends.py):
+
+* CORRELATION_STATE_BACKEND=memory (default): in-process state. Correct for
+  ONE API process only — with several workers or replicas each process sees
+  only its share of the events and thresholds are under-counted.
+* CORRELATION_STATE_BACKEND=redis: shared state in Redis, updated with atomic
+  Lua scripts, so any number of workers/replicas count the same windows and a
+  rule fires exactly once per window. Use this for workers > 1 or replicas > 1.
+
+Rules themselves are reloaded from the database by every process at most
+every 60 seconds, so rule edits reach all workers within a minute.
 """
 import asyncio
 import logging
@@ -25,13 +27,14 @@ from app.models.alert import Alert
 from app.models.event import SecurityEvent
 from app.models.rule import CorrelationRule, RuleSuppression
 from app.services.detection.evaluator import (
-    DetectionState,
+    required_log_types,
     WindowCounter,  # noqa: F401  (re-exported for backwards compatibility)
     get_field,
     matches_condition,
     render_template,
     suppression_matches,
 )
+from app.services.detection.state_backends import make_backend
 from app.services.risk_aggregation import risk_aggregation_service
 
 logger = logging.getLogger(__name__)
@@ -44,15 +47,59 @@ class CorrelationEngine:
         self._rules: list[CorrelationRule] = []
         self._suppressions: list[RuleSuppression] = []
         self._rules_loaded_at: datetime | None = None
-        # Sliding windows + stateful detector memory, shared with the test harness.
-        # NOTE: assumes single-process deployment (asyncio.Lock provides safe concurrency).
-        self._state = DetectionState()
-        self._lock = asyncio.Lock()
+        # Rule index: log_type -> [(position, rule)], plus rules that apply to any log_type
+        self._by_log_type: dict[str, list[tuple[int, CorrelationRule]]] = {}
+        self._any_log_type: list[tuple[int, CorrelationRule]] = []
+        # Sliding windows + stateful detector memory (memory or redis backend)
+        self._backend = make_backend()
         self._cleanup_task: asyncio.Task | None = None
 
     @property
+    def backend(self):
+        return self._backend
+
+    def use_backend(self, backend) -> None:
+        """Swap the state backend (tests, or settings changed at runtime)."""
+        self._backend = backend
+
+    @property
+    def _state(self):
+        """The in-process DetectionState when using the memory backend."""
+        return getattr(self._backend, "state", None)
+
+    @property
     def _counters(self) -> dict:
-        return self._state.counters
+        return self._backend.counters
+
+    @property
+    def rules(self) -> list[CorrelationRule]:
+        return list(self._rules)
+
+    def _index_rules(self) -> None:
+        by_type: dict[str, list[tuple[int, CorrelationRule]]] = {}
+        any_type: list[tuple[int, CorrelationRule]] = []
+        for pos, rule in enumerate(self._rules):
+            types = required_log_types(rule.condition)
+            if types is None:
+                any_type.append((pos, rule))
+            else:
+                for t in types:
+                    by_type.setdefault(t, []).append((pos, rule))
+        self._by_log_type, self._any_log_type = by_type, any_type
+
+    def candidate_rules(self, event: Any) -> list[CorrelationRule]:
+        """
+        Rules that could match ``event``, in load order. Rules whose condition
+        pins log_type to values the event doesn't have are skipped without
+        evaluating them; everything else is still fully evaluated.
+        """
+        log_type = getattr(event, "log_type", None)
+        indexed = self._by_log_type.get(str(log_type).lower(), []) if log_type is not None else []
+        if not indexed:
+            return [r for _, r in self._any_log_type]
+        if not self._any_log_type:
+            return [r for _, r in indexed]
+        return [r for _, r in sorted(indexed + self._any_log_type, key=lambda pr: pr[0])]
 
     # -----------------------------------------------------------------------
     # Rule loading
@@ -61,6 +108,7 @@ class CorrelationEngine:
     async def load_rules(self, db: AsyncSession) -> None:
         result = await db.execute(select(CorrelationRule).where(CorrelationRule.enabled == True))  # noqa: E712
         self._rules = list(result.scalars().all())
+        self._index_rules()
         try:
             now = datetime.now(timezone.utc)
             sup_result = await db.execute(
@@ -79,6 +127,15 @@ class CorrelationEngine:
             len(self._rules), len(self._suppressions),
         )
 
+    def invalidate(self) -> None:
+        """
+        Force a rule reload on the next event. Call after rolling back a
+        session that may have loaded or touched the cached rules: rollback
+        expires those ORM objects, and reading an expired attribute later
+        would attempt a lazy load outside the async context.
+        """
+        self._rules_loaded_at = None
+
     async def reload_rules_if_stale(self, db: AsyncSession, max_age_seconds: int = 60) -> None:
         if self._rules_loaded_at is None:
             await self.load_rules(db)
@@ -95,7 +152,7 @@ class CorrelationEngine:
         await self.reload_rules_if_stale(db)
         generated: list[Alert] = []
 
-        for rule in self._rules:
+        for rule in self.candidate_rules(event):
             try:
                 alert = await self._evaluate_rule(db, rule, event)
                 if alert:
@@ -134,10 +191,10 @@ class CorrelationEngine:
 
         now = event.timestamp.timestamp() if event.timestamp else datetime.now(timezone.utc).timestamp()
 
-        # Counter update, threshold check and reset happen atomically under one
-        # lock acquisition so concurrent coroutines cannot double-fire.
-        async with self._lock:
-            trigger = self._state.observe(rule, event, now, str(event.id))
+        # Counter update, threshold check and reset are one atomic step in the
+        # backend (asyncio lock in memory, a Lua script in Redis), so neither
+        # concurrent coroutines nor concurrent processes can double-fire.
+        trigger = await self._backend.observe(rule, event, now, str(event.id))
 
         if trigger is None:
             return None
@@ -281,8 +338,7 @@ class CorrelationEngine:
 
     async def _purge_old_counters(self) -> None:
         now = datetime.now(timezone.utc).timestamp()
-        async with self._lock:
-            purged = self._state.purge(now)
+        purged = await self._backend.purge(now)
         if purged:
             logger.debug("Purged %d idle detection state entries", purged)
 

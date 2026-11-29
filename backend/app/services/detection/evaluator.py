@@ -333,6 +333,77 @@ def _first_float(event: Any, path: str) -> Optional[float]:
     return None
 
 
+def travel_point(rule: Any, corr: dict, event: Any, ts: float, event_id: str) -> Optional[tuple[str, "_LastSeen"]]:
+    """(group value, location sample) for an impossible-travel event, or None if unusable."""
+    lat = _first_float(event, corr.get("lat_field", "parsed_fields.geo_lat"))
+    lon = _first_float(event, corr.get("lon_field", "parsed_fields.geo_lon"))
+    if lat is None or lon is None:
+        return None
+    condition = rule.condition or {}
+    group_value = DetectionState.group_value(event, {"group_by": condition.get("group_by", "user")})
+    if group_value == "__all__":
+        return None
+    place_val = get_field(event, corr.get("place_field", "country"))
+    place = str(place_val[0] if isinstance(place_val, list) and place_val else place_val or f"{lat:.2f},{lon:.2f}")
+    return group_value, _LastSeen(ts, lat, lon, event_id, place)
+
+
+def travel_trigger(prev: Optional["_LastSeen"], cur: "_LastSeen", corr: dict, window: int,
+                   group_value: str) -> Optional[Trigger]:
+    """Fire when the previous and current sign-in imply an impossible speed."""
+    if prev is None:
+        return None
+    dt = abs(cur.ts - prev.ts)
+    if dt > window:
+        return None
+    distance = haversine_km(prev.lat, prev.lon, cur.lat, cur.lon)
+    if distance < float(corr.get("min_distance_km", 500)):
+        return None
+    hours = dt / 3600.0
+    speed = math.inf if hours == 0 else distance / hours
+    if speed <= float(corr.get("max_speed_kmh", 900)):
+        return None
+    return Trigger(
+        count=2,
+        event_ids=[prev.event_id, cur.event_id],
+        group_value=group_value,
+        extra={
+            "distance_km": round(distance),
+            "speed_kmh": "inf" if math.isinf(speed) else round(speed),
+            "minutes": round(dt / 60, 1),
+            "from_place": prev.place,
+            "to_place": cur.place,
+        },
+    )
+
+
+def required_log_types(condition: Optional[dict]) -> Optional[frozenset[str]]:
+    """
+    The set of log_type values an event MUST have to match ``condition``, or
+    None when the condition does not pin log_type (then every event is a
+    candidate). Only a non-negated top-level AND with plain equals/in leaves
+    on ``log_type`` counts, so the answer is always a safe over-approximation:
+    a rule outside the returned set can never match. Used by the correlation
+    engine to skip irrelevant rules per event.
+    """
+    if not condition:
+        return None
+    if "field" in condition and "filters" not in condition:
+        leaves = [condition]
+    else:
+        if condition.get("negate") or str(condition.get("operator", "AND")).upper() != "AND":
+            return None
+        leaves = [f for f in condition.get("filters") or [] if not is_group(f)]
+    allowed: Optional[set[str]] = None
+    for leaf in leaves:
+        if (leaf.get("field") != "log_type" or leaf.get("negate") or leaf.get("all")
+                or leaf.get("value_field") or leaf.get("op", "equals") not in ("equals", "in")):
+            continue
+        values = {str(v).lower() for v in _as_list(leaf.get("value")) if v is not None}
+        allowed = values if allowed is None else allowed & values
+    return frozenset(allowed) if allowed is not None else None
+
+
 class DetectionState:
     """
     Holds sliding-window and stateful-detector memory for any number of rules.
@@ -390,46 +461,14 @@ class DetectionState:
         return None
 
     def _observe_travel(self, rule, corr, event, ts, event_id) -> Optional[Trigger]:
-        lat = _first_float(event, corr.get("lat_field", "parsed_fields.geo_lat"))
-        lon = _first_float(event, corr.get("lon_field", "parsed_fields.geo_lon"))
-        if lat is None or lon is None:
+        point = travel_point(rule, corr, event, ts, event_id)
+        if point is None:
             return None
-        condition = rule.condition or {}
-        group_value = self.group_value(event, {"group_by": condition.get("group_by", "user")})
-        if group_value == "__all__":
-            return None
-        place_field = corr.get("place_field", "country")
-        place_val = get_field(event, place_field)
-        place = str(place_val[0] if isinstance(place_val, list) and place_val else place_val or f"{lat:.2f},{lon:.2f}")
-
+        group_value, current = point
         key = (str(rule.id), group_value)
         prev = self.last_seen.get(key)
-        self.last_seen[key] = _LastSeen(ts, lat, lon, event_id, place)
-        if prev is None:
-            return None
-        window = int(rule.time_window or 86400)
-        dt = abs(ts - prev.ts)
-        if dt > window:
-            return None
-        distance = haversine_km(prev.lat, prev.lon, lat, lon)
-        if distance < float(corr.get("min_distance_km", 500)):
-            return None
-        hours = dt / 3600.0
-        speed = math.inf if hours == 0 else distance / hours
-        if speed <= float(corr.get("max_speed_kmh", 900)):
-            return None
-        return Trigger(
-            count=2,
-            event_ids=[prev.event_id, event_id],
-            group_value=group_value,
-            extra={
-                "distance_km": round(distance),
-                "speed_kmh": "inf" if math.isinf(speed) else round(speed),
-                "minutes": round(dt / 60, 1),
-                "from_place": prev.place,
-                "to_place": place,
-            },
-        )
+        self.last_seen[key] = current
+        return travel_trigger(prev, current, corr, int(rule.time_window or 86400), group_value)
 
     def purge(self, now: float, max_travel_age: int = 7 * 86400) -> int:
         stale = [k for k, c in self.counters.items() if c.count(now) == 0]

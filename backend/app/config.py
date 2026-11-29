@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     # Correlation engine
     CORRELATION_ENABLED: bool = True
     CORRELATION_WINDOW_CLEANUP_INTERVAL: int = 60
+    # Where sliding-window state lives: "memory" (one API process only) or
+    # "redis" (required for uvicorn --workers > 1 or several replicas).
+    CORRELATION_STATE_BACKEND: str = "memory"
+    CORRELATION_REDIS_URL: Optional[str] = None  # defaults to REDIS_URL
 
     # Detection-as-code library (backend/detections). On startup new built-in
     # rules are inserted; set DETECTIONS_SYNC_OVERWRITE=true to also reset
@@ -154,6 +158,9 @@ class Settings(BaseSettings):
 
     # Retention (days; 0 = disabled)
     EVENT_RETENTION_DAYS: int = 90
+    # security_events is partitioned by day (migration 0023); keep this many
+    # future days created ahead. Expired days are dropped whole.
+    EVENT_PARTITION_PREMAKE_DAYS: int = 7
     RETENTION_CHECK_INTERVAL: int = 86400  # seconds between purge runs (1 day)
 
     # UEBA

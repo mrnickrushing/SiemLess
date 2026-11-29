@@ -66,7 +66,7 @@ class KafkaConsumerService:
         from confluent_kafka import Consumer
         from app.config import settings
         from app.database import AsyncSessionLocal
-        from app.services.event_store import store_event
+        from app.services.event_store import store_events_resilient
 
         loop = asyncio.get_event_loop()
 
@@ -87,28 +87,32 @@ class KafkaConsumerService:
 
         try:
             while self._running:
-                msg = await loop.run_in_executor(None, consumer.poll, 1.0)
-                if msg is None:
+                # Up to 500 messages or 1s, whichever comes first, stored as one
+                # batch (one transaction); offsets are committed only after the
+                # batch is in the database (at-least-once delivery).
+                msgs = await loop.run_in_executor(None, lambda: consumer.consume(500, 1.0))
+                if not msgs:
                     continue
-                if msg.error():
-                    logger.error("Kafka consumer error: %s", msg.error())
-                    continue
-
+                batch = []
+                for msg in msgs:
+                    if msg.error():
+                        logger.error("Kafka consumer error: %s", msg.error())
+                        continue
+                    try:
+                        raw = msg.value()
+                        batch.append(json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw))
+                    except Exception as exc:
+                        logger.error("Undecodable Kafka message skipped: %s", exc)
                 try:
-                    raw = msg.value()
-                    if isinstance(raw, bytes):
-                        data = json.loads(raw.decode("utf-8"))
-                    else:
-                        data = json.loads(raw)
-
-                    async with AsyncSessionLocal() as db:
-                        await store_event(db, data)
-                        await db.commit()
-
-                    await loop.run_in_executor(None, consumer.commit)
-                    logger.debug("Kafka: ingested event from %s", settings.KAFKA_TOPIC)
+                    if batch:
+                        async with AsyncSessionLocal() as db:
+                            _, errors = await store_events_resilient(db, batch, log_source="kafka")
+                        if errors:
+                            logger.warning("Kafka: %d of %d events failed to store", errors, len(batch))
+                    await loop.run_in_executor(None, lambda: consumer.commit(asynchronous=False))
+                    logger.debug("Kafka: ingested %d events from %s", len(batch), settings.KAFKA_TOPIC)
                 except Exception as exc:
-                    logger.error("Failed to process Kafka message: %s", exc)
+                    logger.error("Failed to process Kafka batch: %s", exc)
         finally:
             consumer.close()
             logger.info("Kafka consumer stopped")

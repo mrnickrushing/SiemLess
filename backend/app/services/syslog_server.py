@@ -5,18 +5,10 @@ and stores them as SecurityEvents.
 """
 import asyncio
 import logging
-import uuid
-from datetime import datetime, timezone
 from typing import Optional
-
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import AsyncSessionLocal
-from sqlalchemy import select
-
-from app.models.event import SecurityEvent
-from app.models.rule import CorrelationRule
 from app.services.log_parser import LogParser
 
 logger = logging.getLogger(__name__)
@@ -50,73 +42,59 @@ class SyslogUDPProtocol(asyncio.DatagramProtocol):
         logger.info("Syslog UDP connection closed: %s", exc)
 
 
+SYSLOG_BATCH = 200
+
+
+def _to_schema(raw_log: str, source_ip: str):
+    parsed = _log_parser.parse(raw_log, log_source="syslog")
+    if not parsed.get("source_ip"):
+        parsed["source_ip"] = source_ip
+    schema = _log_parser.normalize(parsed)
+    schema.log_source = "syslog"
+    schema.raw_log = raw_log
+    return schema
+
+
+async def _store_batch(items: list[tuple[str, str]]) -> None:
+    """Parse and store a batch of syslog messages through the shared ingest path
+    (threat-intel and watchlist enrichment, asset discovery, correlation)."""
+    from app.services.event_store import store_events_resilient
+
+    schemas = []
+    for raw_log, source_ip in items:
+        try:
+            schemas.append(_to_schema(raw_log, source_ip))
+        except Exception as exc:
+            logger.error("Failed to parse syslog message from %s: %s", source_ip, exc)
+    if not schemas:
+        return
+    async with AsyncSessionLocal() as db:
+        _, errors = await store_events_resilient(db, schemas, log_source="syslog")
+    if errors:
+        logger.warning("Syslog: %d of %d events failed to store", errors, len(schemas))
+
+
 async def _store_event(raw_log: str, source_ip: str) -> None:
     """Parse and store a single syslog message."""
-    try:
-        parsed = _log_parser.parse(raw_log, log_source="syslog")
-        if not parsed.get("source_ip"):
-            parsed["source_ip"] = source_ip
-
-        event_schema = _log_parser.normalize(parsed)
-
-        async with AsyncSessionLocal() as db:
-            now = datetime.now(timezone.utc)
-            event = SecurityEvent(
-                id=uuid.uuid4(),
-                timestamp=event_schema.timestamp or now,
-                received_at=now,
-                source_ip=event_schema.source_ip,
-                destination_ip=event_schema.destination_ip,
-                source_port=event_schema.source_port,
-                destination_port=event_schema.destination_port,
-                hostname=event_schema.hostname,
-                log_source="syslog",
-                log_type=event_schema.log_type,
-                severity=event_schema.severity,
-                category=event_schema.category,
-                message=event_schema.message,
-                raw_log=raw_log,
-                parsed_fields=event_schema.parsed_fields,
-                tags=event_schema.tags,
-                user=event_schema.user,
-                process=event_schema.process,
-                action=event_schema.action,
-            )
-            db.add(event)
-            await db.commit()
-            logger.debug("Stored syslog event %s from %s", event.id, source_ip)
-
-            try:
-                from app.services.correlation import correlation_engine
-                from app.services.alerting import alert_service
-                alerts = await correlation_engine.evaluate_event(db, event)
-                for alert in alerts:
-                    rule_result = await db.execute(
-                        select(CorrelationRule).where(CorrelationRule.id == alert.rule_id)
-                    )
-                    rule = rule_result.scalar_one_or_none()
-                    await alert_service.send_alert(alert, rule)
-                # Commit alerts created by correlation engine — evaluate_event uses
-                # db.flush() internally so the alert IDs are assigned, but the session
-                # is not committed until here. Without this, syslog-triggered alerts
-                # are flushed but never persisted to the DB.
-                if alerts:
-                    await db.commit()
-            except Exception as exc:
-                logger.warning("Correlation/alerting error for syslog event: %s", exc)
-
-    except Exception as exc:
-        logger.error("Failed to store syslog event from %s: %s", source_ip, exc)
+    await _store_batch([(raw_log, source_ip)])
 
 
 async def _process_queue(queue: asyncio.Queue) -> None:
-    """Consumer task: reads from queue and stores events."""
+    """Consumer task: drains up to SYSLOG_BATCH queued messages at a time."""
     logger.info("Syslog message processor started")
     while True:
         try:
-            raw_log, source_ip = await queue.get()
-            await _store_event(raw_log, source_ip)
-            queue.task_done()
+            items = [await queue.get()]
+            while len(items) < SYSLOG_BATCH:
+                try:
+                    items.append(queue.get_nowait())
+                except asyncio.QueueEmpty:
+                    break
+            try:
+                await _store_batch(items)
+            finally:
+                for _ in items:
+                    queue.task_done()
         except asyncio.CancelledError:
             break
         except Exception as exc:

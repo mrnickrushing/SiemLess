@@ -98,6 +98,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("Playbook approval sweep failed to start: %s", exc)
 
+    # Daily event partitions: create ahead, drop past EVENT_RETENTION_DAYS (hourly)
+    partition_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.partitions import maintenance_loop
+        partition_task = _asyncio.create_task(maintenance_loop())
+    except Exception as exc:
+        logger.warning("Event partition maintenance failed to start: %s", exc)
+
     # Public demo: seed scripted scenarios and replay one periodically
     demo_task = None
     if settings.DEMO_MODE:
@@ -180,6 +190,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown
     if demo_task is not None:
         demo_task.cancel()
+    if partition_task is not None:
+        partition_task.cancel()
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()

@@ -15,37 +15,81 @@ logger = logging.getLogger(__name__)
 
 
 class AssetDiscoveryService:
+    # Seconds between last_seen writes for the same asset (see upsert_many)
+    LAST_SEEN_RESOLUTION = 60
 
     async def upsert_from_event(self, db: AsyncSession, event: SecurityEvent) -> None:
         """Auto-populate or update an asset record from an ingested event."""
-        if not event.hostname:
+        await self.upsert_many(db, [event])
+
+    async def upsert_many(self, db: AsyncSession, events: list) -> None:
+        """
+        Create or refresh the asset rows for every hostname in ``events``.
+
+        Runs inside a SAVEPOINT so a failure here never poisons the caller's
+        transaction (previously a duplicate-hostname race between two
+        concurrent requests aborted the whole event insert with a 500).
+        New hostnames are inserted with ON CONFLICT DO NOTHING on PostgreSQL,
+        and existing rows are locked in hostname order so concurrent batches
+        merge their IP lists instead of overwriting each other.
+        """
+        hosts: dict[str, list[str]] = {}
+        for event in events:
+            if not event.hostname:
+                continue
+            ips = hosts.setdefault(event.hostname, [])
+            if event.source_ip and event.source_ip not in ips:
+                ips.append(event.source_ip)
+        if not hosts:
             return
 
+        now = datetime.now(timezone.utc)
+        is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
         try:
-            result = await db.execute(
-                select(Asset).where(Asset.hostname == event.hostname)
-            )
-            asset = result.scalar_one_or_none()
-            now = datetime.now(timezone.utc)
-
-            if asset:
-                asset.last_seen = now
-                if event.source_ip:
-                    ips = list(asset.ip_addresses or [])
-                    if event.source_ip not in ips:
-                        ips.append(event.source_ip)
-                        asset.ip_addresses = ips
-            else:
-                asset = Asset(
-                    id=str(uuid.uuid4()),
-                    hostname=event.hostname,
-                    ip_addresses=[event.source_ip] if event.source_ip else [],
-                    first_seen=now,
-                    last_seen=now,
+            async with db.begin_nested():
+                current = {
+                    a.hostname: a for a in (await db.execute(
+                        select(Asset).where(Asset.hostname.in_(sorted(hosts)))
+                    )).scalars()
+                }
+                # Only rows that actually change are written (and therefore
+                # row-locked until commit): last_seen at most once per
+                # LAST_SEEN_RESOLUTION, or when a new IP shows up. In steady
+                # state concurrent batches don't contend on asset rows at all.
+                stale = sorted(
+                    h for h, a in current.items()
+                    if a.last_seen is None
+                    or (now - a.last_seen).total_seconds() >= self.LAST_SEEN_RESOLUTION
+                    or any(ip not in (a.ip_addresses or []) for ip in hosts[h])
                 )
-                db.add(asset)
+                existing = dict(current)
+                if stale:
+                    query = select(Asset).where(Asset.hostname.in_(stale)).order_by(Asset.hostname)
+                    if is_pg:
+                        query = query.with_for_update().execution_options(populate_existing=True)
+                    for asset in (await db.execute(query)).scalars():
+                        asset.last_seen = now
+                        merged = list(asset.ip_addresses or [])
+                        added = [ip for ip in hosts[asset.hostname] if ip not in merged]
+                        if added:
+                            asset.ip_addresses = merged + added
 
-            await db.flush()
+                missing = [h for h in sorted(hosts) if h not in existing]
+                if missing:
+                    rows = [{
+                        "id": str(uuid.uuid4()), "hostname": h, "ip_addresses": hosts[h],
+                        "first_seen": now, "last_seen": now, "asset_type": "unknown",
+                        "criticality": "medium", "cve_count": 0,
+                    } for h in missing]
+                    if is_pg:
+                        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+                        await db.execute(
+                            pg_insert(Asset).values(rows).on_conflict_do_nothing(index_elements=["hostname"])
+                        )
+                    else:
+                        db.add_all(Asset(**r) for r in rows)
+                await db.flush()
         except Exception as exc:
             logger.debug("Asset discovery upsert failed: %s", exc)
 
