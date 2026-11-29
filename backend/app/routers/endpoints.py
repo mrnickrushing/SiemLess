@@ -95,11 +95,13 @@ class EnrollIn(BaseModel):
 async def enroll(body: EnrollIn, db: AsyncSession = Depends(get_db), principal=Depends(get_principal)) -> dict:
     if principal.scope not in ("enroll", "full"):
         raise HTTPException(status_code=403, detail="enrolment needs an enroll-scoped token")
-    ep = Endpoint(id=str(uuid.uuid4()), hostname=body.hostname, os=body.os, os_version=body.os_version,
+    from app.models.tenant_mixin import write_tenant
+    tenant = write_tenant()  # the enrolling token's tenant; the agent stays in it
+    ep = Endpoint(id=str(uuid.uuid4()), tenant_id=tenant, hostname=body.hostname, os=body.os, os_version=body.os_version,
                   arch=body.arch, agent_version=body.agent_version, ip_addresses=body.ip_addresses[:32],
                   capabilities=body.capabilities, atomic_enabled=body.atomic_opt_in, last_seen=_now())
     raw = "sle_" + secrets.token_urlsafe(32)
-    token = APIToken(id=str(uuid.uuid4()), username=f"endpoint:{ep.id}", scope="endpoint",
+    token = APIToken(id=str(uuid.uuid4()), username=f"endpoint:{ep.id}", scope="endpoint", tenant_id=tenant,
                      token_hash=hashlib.sha256(raw.encode()).hexdigest(),
                      description=f"endpoint agent on {body.hostname}"[:500])
     ep.token_id = token.id

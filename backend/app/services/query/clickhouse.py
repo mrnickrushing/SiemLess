@@ -179,6 +179,14 @@ def _agg(c: Compiler, a: Agg, col: str) -> str:
 
 
 def _where(c: Compiler, conditions: list) -> str:
+    from app.models.event import SecurityEvent
+    from app.services import tenancy
+
+    conditions = list(conditions)
+    tenant = tenancy.current()
+    if tenant not in (None, tenancy.ALL):
+        # ClickHouse has no row-level security: the tenant filter is always added here.
+        conditions.append(SecurityEvent.tenant_id == tenant)
     return " AND ".join(f"({c.expr(cond)})" for cond in conditions) or "true"
 
 

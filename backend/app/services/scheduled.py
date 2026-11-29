@@ -92,6 +92,20 @@ async def _raise_alert(db: AsyncSession, search: ScheduledSearch, result: dict) 
 
 
 async def run_one(db: AsyncSession, search: ScheduledSearch, now: Optional[datetime] = None) -> dict:
+    """Run a scheduled search as its own tenant: it only sees, and alerts in, that tenant."""
+    from app.services import tenancy
+
+    if not settings.MULTI_TENANT:
+        return await _run_one(db, search, now)
+    await db.commit()  # the next transaction starts under the search's tenant
+    with tenancy.scope(search.tenant_id):
+        try:
+            return await _run_one(db, search, now)
+        finally:
+            await db.commit()
+
+
+async def _run_one(db: AsyncSession, search: ScheduledSearch, now: Optional[datetime] = None) -> dict:
     from app.services.query.runner import execute
 
     now = now or datetime.now(timezone.utc)

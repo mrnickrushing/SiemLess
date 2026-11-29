@@ -7,9 +7,10 @@ from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
-class Dashboard(Base):
+class Dashboard(TenantMixin, Base):
     __tablename__ = "dashboards"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -22,7 +23,7 @@ class Dashboard(Base):
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class ScheduledSearch(Base):
+class ScheduledSearch(TenantMixin, Base):
     __tablename__ = "scheduled_searches"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))

@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
 class Playbook(Base):
@@ -46,7 +47,7 @@ class Playbook(Base):
         return f"<Playbook name={self.name!r} enabled={self.enabled} mode={self.mode}>"
 
 
-class PlaybookRun(Base):
+class PlaybookRun(TenantMixin, Base):
     __tablename__ = "playbook_runs"
 
     id: Mapped[str] = mapped_column(
@@ -80,7 +81,7 @@ class PlaybookRun(Base):
         return f"<PlaybookRun id={self.id} status={self.status}>"
 
 
-class PlaybookApproval(Base):
+class PlaybookApproval(TenantMixin, Base):
     """A paused playbook run waiting for a human decision."""
 
     __tablename__ = "playbook_approvals"

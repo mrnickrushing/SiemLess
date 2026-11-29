@@ -8,9 +8,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
-class Case(Base):
+class Case(TenantMixin, Base):
     __tablename__ = "cases"
 
     id: Mapped[str] = mapped_column(
@@ -43,7 +44,7 @@ class Case(Base):
         return f"<Case id={self.id} title={self.title!r} status={self.status}>"
 
 
-class CaseEvent(Base):
+class CaseEvent(TenantMixin, Base):
     __tablename__ = "case_events"
 
     id: Mapped[str] = mapped_column(
@@ -59,7 +60,7 @@ class CaseEvent(Base):
     added_by: Mapped[str] = mapped_column(String(255), nullable=False, default="admin")
 
 
-class CaseAlert(Base):
+class CaseAlert(TenantMixin, Base):
     __tablename__ = "case_alerts"
 
     id: Mapped[str] = mapped_column(
@@ -74,7 +75,7 @@ class CaseAlert(Base):
     )
 
 
-class CaseComment(Base):
+class CaseComment(TenantMixin, Base):
     __tablename__ = "case_comments"
 
     id: Mapped[str] = mapped_column(
@@ -90,7 +91,7 @@ class CaseComment(Base):
     )
 
 
-class CaseArtifact(Base):
+class CaseArtifact(TenantMixin, Base):
     __tablename__ = "case_artifacts"
 
     id: Mapped[str] = mapped_column(

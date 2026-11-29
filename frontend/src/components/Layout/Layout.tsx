@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { Menu, Shield, Sun, Moon } from 'lucide-react';
 import Sidebar from './Sidebar';
 import DemoBanner from './DemoBanner';
+import TenantBar from './TenantBar';
 import KeyboardShortcutsModal from '../shared/KeyboardShortcutsModal';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useTheme } from '../../context/ThemeContext';
@@ -72,6 +73,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </div>
 
         <DemoBanner />
+        <TenantBar />
         <div className="flex-1 p-4 lg:p-6">
           {children}
         </div>

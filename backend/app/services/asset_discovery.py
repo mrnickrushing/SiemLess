@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.asset import Asset, AssetSoftware, AssetVulnerability
 from app.models.event import SecurityEvent
 
+from app.models.tenant_mixin import write_tenant  # noqa: E402
+
 logger = logging.getLogger(__name__)
 
 
@@ -79,13 +81,13 @@ class AssetDiscoveryService:
                     rows = [{
                         "id": str(uuid.uuid4()), "hostname": h, "ip_addresses": hosts[h],
                         "first_seen": now, "last_seen": now, "asset_type": "unknown",
-                        "criticality": "medium", "cve_count": 0,
+                        "criticality": "medium", "cve_count": 0, "tenant_id": write_tenant(),
                     } for h in missing]
                     if is_pg:
                         from sqlalchemy.dialects.postgresql import insert as pg_insert
 
                         await db.execute(
-                            pg_insert(Asset).values(rows).on_conflict_do_nothing(index_elements=["hostname"])
+                            pg_insert(Asset).values(rows).on_conflict_do_nothing(index_elements=["tenant_id", "hostname"])
                         )
                     else:
                         db.add_all(Asset(**r) for r in rows)

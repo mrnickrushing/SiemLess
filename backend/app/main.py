@@ -454,6 +454,8 @@ app.include_router(network_scanner.router, prefix=_API_PREFIX)
 app.include_router(admin.router, prefix=_API_PREFIX)
 app.include_router(integrations.router, prefix=_API_PREFIX)
 app.include_router(threat_feeds.router, prefix=_API_PREFIX)
+from app.routers import tenants as _tenants  # noqa: E402
+app.include_router(_tenants.router, prefix=_API_PREFIX)
 app.include_router(detections.router, prefix=_API_PREFIX)
 app.include_router(detections.attack_router, prefix=_API_PREFIX)
 app.include_router(agent.router, prefix=_API_PREFIX)

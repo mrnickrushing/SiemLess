@@ -141,6 +141,13 @@ async def resource_types() -> JSONResponse:
         "endpoint": "/Users", "schema": USER_SCHEMA}]})
 
 
+def _org_scope(q):
+    """A customer's SCIM client only provisions its own organization."""
+    from app.services import tenancy
+    t = tenancy.current()
+    return q if t in (None, tenancy.ALL) else q.where(OrgUser.org_id == t)
+
+
 @router.get("/Users")
 async def list_users(
     request: Request,
@@ -149,7 +156,7 @@ async def list_users(
     count: int = Query(100, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> JSONResponse:
-    q = select(OrgUser).where(OrgUser.deleted_at.is_(None))
+    q = _org_scope(select(OrgUser).where(OrgUser.deleted_at.is_(None)))
     if filter:
         m = _FILTER.match(filter)
         if not m:
@@ -167,7 +174,8 @@ async def list_users(
 
 
 async def _get(db: AsyncSession, uid: str) -> OrgUser:
-    u = (await db.execute(select(OrgUser).where(OrgUser.id == uid, OrgUser.deleted_at.is_(None)))).scalar_one_or_none()
+    u = (await db.execute(_org_scope(select(OrgUser).where(OrgUser.id == uid, OrgUser.deleted_at.is_(None))))
+         ).scalar_one_or_none()
     if u is None:
         raise _ScimError(404, f"User {uid} not found")
     return u
@@ -185,14 +193,16 @@ async def create_user(request: Request, db: AsyncSession = Depends(get_db)) -> J
         raise _ScimError(400, "userName is required", "invalidValue")
     exists = (await db.execute(select(OrgUser).where(func.lower(OrgUser.username) == str(data["userName"]).lower())
                                .limit(1))).scalars().first()
-    if exists is not None and exists.deleted_at is None:
+    from app.models.tenant_mixin import write_tenant
+    org = write_tenant()
+    if exists is not None and (exists.deleted_at is None or exists.org_id != org):
         raise _ScimError(409, f"User {data['userName']} already exists", "uniqueness")
     if exists is not None:                       # re-provisioned after a delete: revive the row
         u = exists
         u.deleted_at = None
         u.role = settings.RBAC_DEFAULT_ROLE
     else:
-        u = OrgUser(id=str(uuid.uuid4()), org_id="default", username="", role=settings.RBAC_DEFAULT_ROLE,
+        u = OrgUser(id=str(uuid.uuid4()), org_id=org, username="", role=settings.RBAC_DEFAULT_ROLE,
                     active=True)
         db.add(u)
     _apply(u, data, replace=True)

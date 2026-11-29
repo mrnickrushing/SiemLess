@@ -36,7 +36,7 @@ TS_FMT = "%Y-%m-%d %H:%M:%S.%f"
 JSON_COLUMNS = ("parsed_fields", "tags", "normalized_fields")
 COLUMNS = ("id", "timestamp", "received_at", "source_ip", "destination_ip", "source_port", "destination_port",
            "hostname", "log_source", "log_type", "severity", "category", "message", "raw_log", "parsed_fields",
-           "tags", "country", "user", "process", "action", "risk_score", "normalized_fields")
+           "tags", "country", "user", "process", "action", "risk_score", "normalized_fields", "tenant_id")
 
 
 class ClickHouseError(RuntimeError):
@@ -77,13 +77,14 @@ def ddl(db: str, ttl_days: int) -> list[str]:
     action Nullable(String),
     risk_score Nullable(Float64),
     normalized_fields Nullable(String),
+    tenant_id LowCardinality(String) DEFAULT 'default',
     INDEX ix_source_ip source_ip TYPE bloom_filter GRANULARITY 4,
     INDEX ix_destination_ip destination_ip TYPE bloom_filter GRANULARITY 4,
     INDEX ix_user user TYPE bloom_filter GRANULARITY 4,
     INDEX ix_hostname hostname TYPE bloom_filter GRANULARITY 4
 ) ENGINE = MergeTree
 PARTITION BY toYYYYMMDD(timestamp)
-ORDER BY (log_type, timestamp){ttl}""",
+ORDER BY (tenant_id, log_type, timestamp){ttl}""",
     ]
 
 
@@ -118,6 +119,7 @@ def event_row(ev: Any) -> dict:
         row[col] = v
     for col in ("log_source", "log_type", "severity", "category"):
         row[col] = row[col] or ""
+    row["tenant_id"] = row["tenant_id"] or "default"
     return row
 
 

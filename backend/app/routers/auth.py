@@ -177,6 +177,9 @@ async def me(request: Request, username: str = Depends(get_current_user)) -> dic
         "username": username,
         "scope": principal.scope if principal else "full",
         "demo": settings.DEMO_MODE,
+        "multi_tenant": settings.MULTI_TENANT,
+        "tenant": getattr(request.state, "tenant", None),
+        "provider": getattr(request.state, "provider", True),
     }
 
 
