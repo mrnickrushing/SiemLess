@@ -1,0 +1,30 @@
+# Fluent Bit -> SiemLess (Linux, containers)
+#   SIEMLESS_HOST=siemless.example.com SIEMLESS_INGEST_TOKEN=<ingest token> fluent-bit -c fluent-bit.yaml
+service:
+  flush: 2
+  storage.path: /var/lib/fluent-bit/buffer   # filesystem buffering across restarts
+
+pipeline:
+  inputs:
+    - name: tail
+      path: /var/log/auth.log,/var/log/secure,/var/log/syslog,/var/log/audit/audit.log
+      tag: host.*
+      storage.type: filesystem
+    - name: tail                          # container logs on a Kubernetes node
+      path: /var/log/containers/*.log
+      parser: cri
+      tag: kube.*
+      storage.type: filesystem
+
+  outputs:
+    - name: http
+      match: "*"
+      host: ${SIEMLESS_HOST}
+      port: 443
+      tls: on
+      tls.verify: on
+      uri: /api/v1/ingest/lines?log_source=fluent-bit
+      format: json_lines                   # {"log": "<line>", "date": ...}; SiemLess unwraps it
+      json_date_key: false
+      header: Authorization Bearer ${SIEMLESS_INGEST_TOKEN}
+      retry_limit: 10

@@ -3,10 +3,11 @@ Ingest router: accepts events via JSON, batch, raw log string, or file upload.
 
 All endpoints require authentication via get_current_user.
 """
+import json
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -103,6 +104,90 @@ async def ingest_raw(
     return event
 
 
+# Keys a log shipper adds around the original line (Vector, Fluent Bit, Docker, journald, Filebeat).
+_ENVELOPE_KEYS = {
+    "message", "log", "host", "hostname", "timestamp", "@timestamp", "date", "time", "source_type",
+    "file", "path", "stream", "source", "kubernetes", "container_id", "container_name", "tag",
+    "agent", "ecs", "input", "log.file.path", "fields", "pid", "appname", "facility", "severity",
+}
+
+
+def _unwrap_shipper_envelope(line: str) -> tuple[str, Optional[str]]:
+    """``{"message": "<original line>", "host": "web01", ...}`` -> ("<original line>", "web01").
+
+    Only unwraps when every key is a known shipper envelope key, so a real JSON log record
+    (CloudTrail, Okta, a JSON app log with its own fields) is never mistaken for an envelope.
+    """
+    if not line.startswith("{"):
+        return line, None
+    try:
+        obj = json.loads(line)
+    except ValueError:
+        return line, None
+    if not isinstance(obj, dict):
+        return line, None
+    inner = obj.get("message", obj.get("log"))
+    if not isinstance(inner, str) or not inner.strip() or not set(obj) <= _ENVELOPE_KEYS:
+        return line, None
+    host = obj.get("host") or obj.get("hostname")
+    if isinstance(host, dict):
+        host = host.get("name") or host.get("hostname")
+    return inner.strip(), host if isinstance(host, str) else None
+
+
+async def _ingest_text(db: AsyncSession, text: str, log_source: str, log_type_hint: Optional[str]) -> dict:
+    """Parse and store a blob of log text: a JSON document (CloudTrail file, k8s EventList, array),
+    an auditd log (multi-line events), or one record per line (syslog, JSON lines, CEF...)."""
+    stripped = text.lstrip()
+    # A CloudTrail log file, Kubernetes EventList or JSON array is one document,
+    # not one record per line.
+    doc = None
+    if stripped.startswith(("{", "[")) and "\n" in stripped.strip():
+        import json as _json
+        try:
+            doc = _json.loads(stripped)
+        except ValueError:
+            doc = None
+    # auditd writes one event as several lines sharing msg=audit(ts:serial);
+    # group the whole file instead of storing each record line separately.
+    from app.services.parsers.auditd import is_auditd_text
+    is_audit_log = doc is None and is_auditd_text(text[:4096])
+    if doc is not None or is_audit_log:
+        records = _parser.parse_records(doc if doc is not None else text, log_source=log_source)
+        stored, errors = await store_events_resilient(
+            db, [_parser.normalize(p) for p in records], log_source=log_source)
+        return {"total_records": len(records), "stored": len(stored), "errors": errors}
+
+    lines = text.splitlines()
+    stored = 0
+    errors = 0
+    batch_size = 200
+
+    for i in range(0, len(lines), batch_size):
+        schemas = []
+        for line in lines[i : i + batch_size]:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                line, shipper_host = _unwrap_shipper_envelope(line)
+                for parsed in _parser.parse_records(line, log_source=log_source):
+                    if log_type_hint and parsed.get("log_type") in (None, "generic"):
+                        parsed["log_type"] = log_type_hint
+                    if shipper_host and not parsed.get("hostname"):
+                        parsed["hostname"] = shipper_host
+                    schemas.append(_parser.normalize(parsed))
+            except Exception as exc:
+                logger.debug("Error parsing line: %s | %s", line[:80], exc)
+                errors += 1
+        # one transaction per 200-line chunk; a failing chunk is retried event by event
+        chunk_stored, chunk_errors = await store_events_resilient(db, schemas, log_source=log_source)
+        stored += len(chunk_stored)
+        errors += chunk_errors
+
+    return {"total_lines": len(lines), "stored": stored, "errors": errors}
+
+
 @router.post(
     "/file",
     status_code=status.HTTP_202_ACCEPTED,
@@ -138,57 +223,40 @@ async def ingest_file(
         )
 
     text = content.decode("utf-8", errors="replace")
-    stripped = text.lstrip()
-    # A CloudTrail log file, Kubernetes EventList or JSON array is one document,
-    # not one record per line.
-    doc = None
-    if stripped.startswith(("{", "[")) and "\n" in stripped.strip():
-        import json as _json
-        try:
-            doc = _json.loads(stripped)
-        except ValueError:
-            doc = None
-    # auditd writes one event as several lines sharing msg=audit(ts:serial);
-    # group the whole file instead of storing each record line separately.
-    from app.services.parsers.auditd import is_auditd_text
-    is_audit_log = doc is None and is_auditd_text(text[:4096])
-    if doc is not None or is_audit_log:
-        records = _parser.parse_records(doc if doc is not None else text, log_source=log_source)
-        stored, errors = await store_events_resilient(
-            db, [_parser.normalize(p) for p in records], log_source=log_source)
-        return {"filename": file.filename, "total_records": len(records),
-                "stored": len(stored), "errors": errors}
+    return {"filename": file.filename, **(await _ingest_text(db, text, log_source, log_type_hint))}
 
-    lines = text.splitlines()
-    stored = 0
-    errors = 0
-    batch_size = 200
 
-    for i in range(0, len(lines), batch_size):
-        schemas = []
-        for line in lines[i : i + batch_size]:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                for parsed in _parser.parse_records(line, log_source=log_source):
-                    if log_type_hint and parsed.get("log_type") in (None, "generic"):
-                        parsed["log_type"] = log_type_hint
-                    schemas.append(_parser.normalize(parsed))
-            except Exception as exc:
-                logger.debug("Error parsing line: %s | %s", line[:80], exc)
-                errors += 1
-        # one transaction per 200-line chunk; a failing chunk is retried event by event
-        chunk_stored, chunk_errors = await store_events_resilient(db, schemas, log_source=log_source)
-        stored += len(chunk_stored)
-        errors += chunk_errors
+MAX_LINES_BODY = 10 * 1024 * 1024  # 10 MB per request
 
-    return {
-        "filename": file.filename,
-        "total_lines": len(lines),
-        "stored": stored,
-        "errors": errors,
-    }
+
+@router.post(
+    "/lines",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Newline-delimited logs from a shipper (Vector, Fluent Bit, Logstash, rsyslog omhttp)",
+)
+async def ingest_lines(
+    request: Request,
+    log_source: str = Query(default="shipper", max_length=100),
+    log_type_hint: Optional[str] = Query(default=None, max_length=50),
+    db: AsyncSession = Depends(get_db),
+    _username: str = Depends(get_current_user),
+) -> dict:
+    """
+    The body is raw log text: one record per line (syslog, JSON lines/NDJSON, CEF, Windows
+    event JSON...), or one JSON document (a CloudTrail file, a JSON array). Every line is
+    parsed with the same auto-detection as file upload. Use an ``ingest``-scoped API token.
+    """
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_LINES_BODY:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                                detail="Body exceeds 10 MB; send smaller batches")
+        chunks.append(chunk)
+    text = b"".join(chunks).decode("utf-8", errors="replace")
+    if not text.strip():
+        return {"total_lines": 0, "stored": 0, "errors": 0}
+    return await _ingest_text(db, text, log_source, log_type_hint)
 
 
 @router.post(

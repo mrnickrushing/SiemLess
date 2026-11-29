@@ -1,0 +1,30 @@
+# Fluent Bit on Windows -> SiemLess: Security, System and Sysmon event logs.
+#   fluent-bit.exe -c fluent-bit-windows.yaml   (set SIEMLESS_HOST / SIEMLESS_INGEST_TOKEN)
+# Records arrive as Windows event JSON (EventID, Channel, Computer, Message) and are
+# recognised by the windows_events parser. Fluent Bit sends EventData as positional
+# StringInserts; for named fields (TargetUserName, IpAddress, NewProcessName) that the
+# logon/process detections key on, ship with NXLog's to_json() instead (nxlog.conf here).
+service:
+  flush: 2
+  storage.path: C:\ProgramData\fluent-bit\buffer
+
+pipeline:
+  inputs:
+    - name: winevtlog
+      channels: Security,System,Microsoft-Windows-Sysmon/Operational
+      interval_sec: 1
+      read_existing_events: false
+      storage.type: filesystem
+
+  outputs:
+    - name: http
+      match: "*"
+      host: ${SIEMLESS_HOST}
+      port: 443
+      tls: on
+      tls.verify: on
+      uri: /api/v1/ingest/lines?log_source=winevtlog&log_type_hint=windows_event
+      format: json_lines
+      json_date_key: false
+      header: Authorization Bearer ${SIEMLESS_INGEST_TOKEN}
+      retry_limit: 10

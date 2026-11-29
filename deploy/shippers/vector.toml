@@ -1,0 +1,36 @@
+# Vector -> SiemLess (Linux hosts and Kubernetes nodes)
+#   SIEMLESS_URL=https://siemless.example.com  SIEMLESS_INGEST_TOKEN=<ingest-scoped token>  vector -c vector.toml
+# Vector batches lines and POSTs them as newline-delimited text to /api/v1/ingest/lines,
+# which auto-detects each format (syslog, auth.log, nginx, auditd, JSON, CEF...).
+
+[sources.auth]
+type = "file"
+include = ["/var/log/auth.log", "/var/log/secure"]
+
+[sources.syslog]
+type = "file"
+include = ["/var/log/syslog", "/var/log/messages"]
+
+[sources.web]
+type = "file"
+include = ["/var/log/nginx/access.log", "/var/log/apache2/access.log"]
+
+[sources.audit]
+type = "file"
+include = ["/var/log/audit/audit.log"]
+
+[sinks.siemless]
+type = "http"
+inputs = ["auth", "syslog", "web", "audit"]
+uri = "${SIEMLESS_URL}/api/v1/ingest/lines?log_source=vector"
+method = "post"
+auth.strategy = "bearer"
+auth.token = "${SIEMLESS_INGEST_TOKEN}"
+encoding.codec = "json"          # {"message": "<line>", "host": ..., "file": ...}; SiemLess unwraps it
+framing.method = "newline_delimited"
+compression = "none"
+batch.max_bytes = 4_000_000      # under the 10 MB request limit
+batch.timeout_secs = 2
+request.retry_attempts = 10
+buffer.type = "disk"             # survive SiemLess restarts without losing logs
+buffer.max_size = 1_073_741_824

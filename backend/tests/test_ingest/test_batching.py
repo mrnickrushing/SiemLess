@@ -232,3 +232,30 @@ async def test_concurrent_batches_firing_the_same_rules_count_every_trigger(env)
     assert total == len(env["sent"])
     # every trigger either created an alert (hit 1) or deduplicated into one (+1)
     assert hits == len(env["sent"])
+
+
+async def test_shipper_lines_are_unwrapped_parsed_and_stored(env):
+    """/ingest/lines core: Vector/Fluent Bit envelopes, bare syslog and NDJSON records in one body."""
+    import json as _json
+
+    from sqlalchemy import select
+
+    from app.models.event import SecurityEvent
+    from app.routers.ingest import _ingest_text
+
+    ssh = "Jan 15 10:00:00 web01 sshd[123]: Failed password for root from 203.0.113.9 port 22 ssh2"
+    body = "\n".join([
+        _json.dumps({"message": ssh, "host": "web01", "source_type": "file"}),        # Vector
+        _json.dumps({"log": ssh.replace("web01", "web02"), "date": 1.7e9}),          # Fluent Bit
+        ssh.replace("web01", "web03"),                                              # bare line
+        "",
+    ])
+    async with env["sessions"]() as db:
+        result = await _ingest_text(db, body, "vector", None)
+    assert result["stored"] == 3 and result["errors"] == 0
+    async with env["sessions"]() as db:
+        rows = (await db.execute(select(SecurityEvent.hostname, SecurityEvent.log_type, SecurityEvent.source_ip)
+                                 .where(SecurityEvent.log_source == "vector"))).all()
+    assert sorted(r.hostname for r in rows) == ["web01", "web02", "web03"]
+    assert {r.source_ip for r in rows} == {"203.0.113.9"}
+    assert all(r.log_type != "generic" for r in rows)
