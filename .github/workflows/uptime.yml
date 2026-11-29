@@ -1,0 +1,99 @@
+name: uptime
+
+# Synthetic check of the two public deployments every 15 minutes. Beyond
+# liveness it logs into the public demo and asserts the content a visitor sees
+# is really there (detections, playbooks, recent alerts), so a broken image
+# or an empty library fails loudly instead of quietly. GitHub emails the repo
+# owner when a scheduled run fails; the run also opens (or comments on) one
+# tracking issue and closes it on recovery.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DEMO_URL: https://siemless-production-d0e920dd.up.railway.app
+      MAIN_URL: https://siemless-production.up.railway.app
+    steps:
+      - name: Probe
+        id: probe
+        shell: bash
+        run: |
+          set -uo pipefail
+          fail=0
+          report=""
+          check() {  # name, command...
+            local name="$1"; shift
+            if out=$("$@" 2>&1); then
+              report+="- ✅ ${name}: ${out}"$'\n'
+            else
+              report+="- ❌ ${name}: ${out}"$'\n'
+              fail=1
+            fi
+          }
+          health() {
+            local body
+            body=$(curl -fsS --max-time 20 --retry 2 --retry-delay 5 "$1/health") || { echo "unreachable"; return 1; }
+            echo "$body" | jq -e '.status == "ok"' >/dev/null || { echo "bad body: $body"; return 1; }
+            echo "ok ($(echo "$body" | jq -r .version))"
+          }
+          demo_content() {
+            local jar; jar=$(mktemp)
+            curl -fsS --max-time 20 -c "$jar" -X POST "$DEMO_URL/api/v1/auth/demo-login" >/dev/null \
+              || { echo "demo login failed"; return 1; }
+            local rules playbooks alerts
+            rules=$(curl -fsS --max-time 20 -b "$jar" "$DEMO_URL/api/v1/rules?limit=1" | jq -r .total)
+            playbooks=$(curl -fsS --max-time 20 -b "$jar" "$DEMO_URL/api/v1/playbooks" | jq 'length')
+            alerts=$(curl -fsS --max-time 20 -b "$jar" "$DEMO_URL/api/v1/alerts?limit=1" | jq -r '.total // (.items|length) // 0')
+            echo "rules=$rules playbooks=$playbooks alerts=$alerts"
+            [[ "$rules" =~ ^[0-9]+$ && "$rules" -ge 50 ]] || return 1
+            [[ "$playbooks" =~ ^[0-9]+$ && "$playbooks" -ge 10 ]] || return 1
+            [[ "$alerts" =~ ^[0-9]+$ && "$alerts" -ge 1 ]] || return 1
+          }
+          check "demo /health" health "$DEMO_URL"
+          check "main /health" health "$MAIN_URL"
+          check "demo content" demo_content
+          echo "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "report<<EOF"; echo "$report"; echo "EOF"
+            echo "failed=$fail"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Track outage in an issue
+        if: github.event_name == 'schedule'
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        env:
+          REPORT: ${{ steps.probe.outputs.report }}
+          FAILED: ${{ steps.probe.outputs.failed }}
+        with:
+          script: |
+            const title = 'Uptime: public deployment check failing';
+            const { owner, repo } = context.repo;
+            const open = (await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'uptime' })).data
+              .filter(i => i.title === title);
+            const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            if (process.env.FAILED === '1') {
+              const body = `${process.env.REPORT}\n[Run](${run})`;
+              if (open.length) await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body });
+              else await github.rest.issues.create({ owner, repo, title, body, labels: ['uptime'] });
+            } else if (open.length) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body: `Recovered. [Run](${run})` });
+              await github.rest.issues.update({ owner, repo, issue_number: open[0].number, state: 'closed' });
+            }
+
+      - name: Fail the run on an outage
+        if: steps.probe.outputs.failed == '1'
+        run: exit 1

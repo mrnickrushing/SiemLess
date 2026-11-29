@@ -18,6 +18,7 @@ COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini .
 COPY detections/ ./detections/
+COPY playbooks/ ./playbooks/
 COPY demo/ ./demo/
 
 # Startup script: run Alembic migrations then start the server.
