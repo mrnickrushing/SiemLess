@@ -2,3 +2,5 @@
 # copied from the redacted Stratus Red Team dataset into a playbook test fixture.
 b0cc853743ff26847d3bf7aed22a7505c69da4a3:backend/playbooks/tests/aws-access-key-created-response.yml:aws-access-token:15
 backend/playbooks/tests/aws-access-key-created-response.yml:aws-access-token:15
+# RFC 6238 public test-vector seed (base32 of "12345678901234567890"), not a secret
+a75960a1bdf877cc84cfd0aa3b559c1c594b50d4:backend/tests/test_accounts_db.py:generic-api-key:16

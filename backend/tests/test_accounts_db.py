@@ -2,6 +2,7 @@
 
 Unit tests run everywhere; the API tests need SIEMLESS_TEST_DATABASE_URL (a migrated DB).
 """
+import base64
 import os
 import uuid
 
@@ -12,8 +13,8 @@ from app.services import secrets_box, totp
 DB_URL = os.environ.get("SIEMLESS_TEST_DATABASE_URL")
 db_only = pytest.mark.skipif(not DB_URL, reason="SIEMLESS_TEST_DATABASE_URL not set")
 
-# RFC 6238 appendix B, SHA-1 seed "12345678901234567890"
-RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+# RFC 6238 appendix B: the published SHA-1 test seed is the ASCII string "12345678901234567890".
+RFC_SECRET = base64.b32encode(b"12345678901234567890").decode()
 
 
 def test_totp_matches_rfc6238_vectors_and_refuses_replay():
