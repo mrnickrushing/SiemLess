@@ -3,10 +3,11 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, func
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.types import EncryptedJSON
 
 
 class CloudConnector(Base):
@@ -19,7 +20,7 @@ class CloudConnector(Base):
     connector_type: Mapped[str] = mapped_column(
         String(30), nullable=False
     )  # aws_cloudtrail/azure_activity/gcp_logging
-    config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    config: Mapped[Optional[dict]] = mapped_column(EncryptedJSON, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_polled_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True

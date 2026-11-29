@@ -171,8 +171,11 @@ def _build_event(event_dict: dict, log_source: str, now: datetime) -> SecurityEv
 
 
 async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[SecurityEvent]:
+    import time as _time
+
     from app.config import settings as _settings
 
+    _started = _time.perf_counter()
     now = datetime.now(timezone.utc)
     dicts = [_to_dict(item) for item in items]
     dicts = await threat_intel_service.enrich_events(db, dicts)
@@ -232,6 +235,8 @@ async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[S
         _spawn(_safe_send_alert(alert, rule))
         _spawn(_run_playbooks(str(alert.id)))
 
+    from app.services import metrics
+    metrics.observe_batch(events, _started)
     return events
 
 
@@ -284,6 +289,9 @@ async def store_events_resilient(
                 await db.rollback()
                 correlation_engine.invalidate()
                 errors += 1
+    if errors:
+        from app.services import metrics
+        metrics.INGEST_ERRORS.inc(errors)
     return stored, errors
 
 

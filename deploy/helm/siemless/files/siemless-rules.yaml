@@ -1,0 +1,61 @@
+# Prometheus alerting rules for SiemLess itself ("who watches the watcher").
+# Load with Prometheus `rule_files:`, or enable the Helm chart's PrometheusRule
+# (metrics.prometheusRule.enabled=true), which embeds these same rules.
+groups:
+  - name: siemless
+    rules:
+      - alert: SiemLessDown
+        expr: up{job=~".*siemless.*"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: SiemLess is not answering /metrics
+          runbook: docs/operations.md#siemless-is-down
+
+      - alert: SiemLessIngestStalled
+        # No event stored for 15 minutes (tune to your quietest source).
+        expr: time() - max(siemless_last_event_received_timestamp_seconds) > 900
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: No events ingested for 15 minutes; log sources or the pipeline are broken
+          runbook: docs/operations.md#ingest-stalled
+
+      - alert: SiemLessIngestErrors
+        expr: sum(rate(siemless_ingest_errors_total[5m])) / clamp_min(sum(rate(siemless_events_ingested_total[5m])), 1) > 0.01
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 1% of incoming events fail to store
+          runbook: docs/operations.md#ingest-errors
+
+      - alert: SiemLessIngestSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(siemless_ingest_batch_seconds_bucket[5m]))) > 5
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: p95 batch store+correlate time above 5 s; database or CPU saturated
+          runbook: docs/operations.md#ingest-slow
+
+      - alert: SiemLessCorrelationErrors
+        expr: sum(rate(siemless_correlation_errors_total[10m])) > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Detection rules are failing to evaluate (alerts may be missed)
+          runbook: docs/operations.md#correlation-errors
+
+      - alert: SiemLessApiErrors
+        expr: sum(rate(siemless_http_request_duration_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(siemless_http_request_duration_seconds_count[5m])), 1) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 5% of API requests return 5xx
+          runbook: docs/operations.md#api-errors
+
+      - alert: SiemLessPlaybookFailures
+        expr: sum(increase(siemless_playbook_runs_total{status="failed"}[1h])) > 3
+        labels: {severity: warning}
+        annotations:
+          summary: Several response playbook runs failed in the last hour
+          runbook: docs/operations.md#playbook-failures

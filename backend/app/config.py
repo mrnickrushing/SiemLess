@@ -158,6 +158,8 @@ class Settings(BaseSettings):
 
     # Retention (days; 0 = disabled)
     EVENT_RETENTION_DAYS: int = 90
+    # Bearer token for GET /metrics (Prometheus). Unset = /metrics is open (keep it on a private network).
+    METRICS_TOKEN: Optional[str] = None
     # Search / pipe-query requests per user per minute (per worker)
     SEARCH_RATE_LIMIT_PER_MINUTE: int = 60
     # security_events is partitioned by day (migration 0023); keep this many

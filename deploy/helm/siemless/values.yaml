@@ -233,3 +233,15 @@ redis:
 
 externalRedis:
   url: ""
+
+# Prometheus Operator integration (needs the monitoring.coreos.com CRDs).
+# /metrics is protected by METRICS_TOKEN when set; put the same token in a
+# Secret and name it here so the ServiceMonitor sends it.
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+  prometheusRule:
+    enabled: false
+  tokenSecretName: ""
+  tokenSecretKey: metrics-token

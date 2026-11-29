@@ -39,9 +39,39 @@ export interface SSOConfigCreate {
  * @param password - The user's password
  * @returns The authenticated user's username
  */
-export async function login(username: string, password: string): Promise<string> {
-  const { data } = await client.post('/auth/login', { username, password });
-  return data.username;
+export class MfaRequiredError extends Error {
+  constructor(message = 'Enter the 6-digit code from your authenticator app') {
+    super(message);
+    this.name = 'MfaRequiredError';
+  }
+}
+
+/** Sign in. Throws MfaRequiredError when the account has MFA and no (or a wrong) code was given. */
+export async function login(username: string, password: string, otp?: string): Promise<string> {
+  const res = await client.post('/auth/login', { username, password, ...(otp ? { otp } : {}) }, {
+    validateStatus: (s) => s === 200 || s === 401 || s === 429,
+  });
+  if (res.status === 200) return res.data.username;
+  if (res.headers['x-mfa-required']) {
+    throw new MfaRequiredError(otp ? 'That code did not work. Try the current code, or a recovery code.' : undefined);
+  }
+  throw new Error(res.data?.detail || (res.status === 429 ? 'Too many attempts; try again later' : 'Invalid credentials'));
+}
+
+export async function getMfaStatus(): Promise<{ enabled: boolean; recovery_codes_left: number }> {
+  return (await client.get('/auth/mfa')).data;
+}
+
+export async function startMfaSetup(): Promise<{ secret: string; otpauth_uri: string }> {
+  return (await client.post('/auth/mfa/setup')).data;
+}
+
+export async function enableMfa(code: string): Promise<{ recovery_codes: string[] }> {
+  return (await client.post('/auth/mfa/enable', { code })).data;
+}
+
+export async function disableMfa(code: string): Promise<void> {
+  await client.post('/auth/mfa/disable', { code });
 }
 
 export async function logout(): Promise<void> {

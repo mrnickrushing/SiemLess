@@ -43,10 +43,11 @@ risks that are **accepted** or **open**.
 
 | Threat | Mitigation |
 | --- | --- |
-| **Spoofing**: credential stuffing | bcrypt hashes, login rate limiting, OIDC SSO option. *Open*: local-account MFA (see roadmap) |
+| **Spoofing**: credential stuffing, phishing | SHA-256 pre-hash + bcrypt (cost 12) for local passwords (≥ 12 chars), constant-time bootstrap-admin check, per-user rate limiting and lockout, **TOTP MFA** with replay protection and hashed one-time recovery codes, OIDC SSO |
 | **Session theft** | HttpOnly + SameSite=Lax cookies, HSTS, CSP, `X-Frame-Options: DENY`, 60-minute JWT lifetime |
 | **Elevation**: a low-privilege user calling admin routes | RBAC is fail-closed (`RBAC_DEFAULT_ROLE=readonly`); token scopes are deny-by-default per route |
-| **Repudiation** | Mode switches, approvals and agent requests are logged with the acting user |
+| **Repudiation** | Every state-changing request and every sign-in attempt goes into `audit_log` (actor, scope, token, path, status, IP); NDJSON export for off-box retention |
+| **Stale access** after someone leaves | SCIM 2.0 deprovisioning from the IdP; a deactivated or deleted user is refused on every session and token within 30 s |
 | **Desktop app**: a malicious server or a man in the middle | The desktop app pins the server certificate on first connect and runs the UI with context isolation and no Node integration |
 
 ### 3. AI agent → API
@@ -56,6 +57,18 @@ risks that are **accepted** or **open**.
 | **Elevation**: the agent approving or running containment itself | `agent` scope allowlist: read, enrich, draft triage, *propose* actions. Approval endpoints reject non-human principals (`require_human`) |
 | **Runaway cost** | Daily token budgets, global and per user; bounded tool calls and output tokens per triage |
 | **Repudiation** | Agent audit middleware records every agent request; the agent-eval CI suite red-teams the guardrails |
+
+### 3b. Identity provider → SCIM
+
+| Threat | Mitigation |
+| --- | --- |
+| **Elevation**: a leaked SCIM token creating an admin | The `scim` scope reaches only `/scim/v2/*`. It can set a role, so treat it like an admin credential: store it only in the IdP and rotate it if it leaks. Role changes and provisioning are written to the audit log |
+
+### 3c. Monitoring → `/metrics`
+
+| Threat | Mitigation |
+| --- | --- |
+| **Information disclosure**: event volumes and route latencies | No event content is exposed. Set `METRICS_TOKEN` to require a bearer token, or keep `/metrics` on a private network |
 
 ### 4. SiemLess → LLM provider
 

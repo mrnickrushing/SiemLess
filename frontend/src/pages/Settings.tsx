@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { disableMfa, enableMfa, getMfaStatus, startMfaSetup } from '../api/auth';
 import {
   Settings as SettingsIcon,
   Shield,
@@ -94,6 +95,74 @@ const ValueDisplay: React.FC<{ row: SettingRow }> = ({ row }) => {
     </span>
   );
 };
+
+// ─── My account security (TOTP MFA) ──────────────────────────────────────────
+
+function MfaSection() {
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ['mfa-status'], queryFn: getMfaStatus, retry: false });
+  const [setup, setSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState<string[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<void>) => {
+    setMsg(null);
+    try { await fn(); } catch (e) { setMsg(e instanceof Error ? e.message : 'Request failed'); }
+  };
+
+  return (
+    <div className="cyber-card p-5 space-y-3">
+      <h2 className="text-sm font-semibold text-cyber-text uppercase tracking-wider">My account: two-factor authentication</h2>
+      {status.isError && <p className="text-xs text-cyber-muted">Available for analyst and admin sessions.</p>}
+      {status.data?.enabled && !recovery && (
+        <div className="space-y-2">
+          <p className="text-sm text-cyber-success">MFA is on. {status.data.recovery_codes_left} recovery codes left.</p>
+          <div className="flex gap-2">
+            <input className="cyber-input text-sm font-mono w-48" placeholder="current code" value={code}
+                   onChange={(e) => setCode(e.target.value)} aria-label="Current MFA code" />
+            <button type="button" className="cyber-btn-danger text-sm"
+                    onClick={() => run(async () => { await disableMfa(code); setCode(''); qc.invalidateQueries({ queryKey: ['mfa-status'] }); })}>
+              Turn off
+            </button>
+          </div>
+        </div>
+      )}
+      {status.data && !status.data.enabled && !setup && (
+        <button type="button" className="cyber-btn-primary text-sm"
+                onClick={() => run(async () => setSetup(await startMfaSetup()))}>
+          Set up an authenticator app
+        </button>
+      )}
+      {setup && !recovery && (
+        <div className="space-y-2 text-sm">
+          <p className="text-cyber-muted">
+            Add this key to Google Authenticator, 1Password, Authy or Microsoft Authenticator
+            (or open the link on the device), then enter the 6-digit code it shows.
+          </p>
+          <code className="block font-mono text-cyber-text break-all bg-cyber-bg border border-cyber-border rounded p-2">{setup.secret}</code>
+          <a href={setup.otpauth_uri} className="text-xs text-cyber-accent underline break-all">{setup.otpauth_uri}</a>
+          <div className="flex gap-2">
+            <input className="cyber-input text-sm font-mono w-40" placeholder="123456" value={code} inputMode="numeric"
+                   onChange={(e) => setCode(e.target.value)} aria-label="Code from authenticator" />
+            <button type="button" className="cyber-btn-primary text-sm"
+                    onClick={() => run(async () => { const r = await enableMfa(code); setRecovery(r.recovery_codes); setCode(''); qc.invalidateQueries({ queryKey: ['mfa-status'] }); })}>
+              Turn on
+            </button>
+          </div>
+        </div>
+      )}
+      {recovery && (
+        <div className="space-y-2">
+          <p className="text-sm text-cyber-success">MFA is on. Save these recovery codes now; each works once and they are not shown again.</p>
+          <pre className="font-mono text-sm text-cyber-text bg-cyber-bg border border-cyber-border rounded p-3 grid grid-cols-2 gap-1">{recovery.join('\n')}</pre>
+          <button type="button" className="cyber-btn-secondary text-sm" onClick={() => { setRecovery(null); setSetup(null); }}>Done</button>
+        </div>
+      )}
+      {msg && <p className="text-xs text-cyber-warning">{msg}</p>}
+    </div>
+  );
+}
 
 // ─── SSO Configuration section ────────────────────────────────────────────
 
@@ -985,6 +1054,7 @@ const Settings: React.FC = () => {
             Management
           </h2>
         </div>
+        <MfaSection />
         <SSOSection />
         <UsersSection />
         <APITokensSection />

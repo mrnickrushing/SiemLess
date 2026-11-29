@@ -39,12 +39,17 @@ third-party services SiemLess integrates with.
 The design and its trust boundaries are described in
 [docs/threat-model.md](docs/threat-model.md). In short:
 
-- **Authentication**: bcrypt password hashes, HttpOnly + SameSite session
-  cookies, short-lived JWTs, login rate limiting, optional OIDC SSO. The app
-  refuses to start with a default `SECRET_KEY` or no admin password unless
-  `DEBUG=true`.
+- **Authentication**: local passwords stored as SHA-256 + bcrypt (cost 12),
+  TOTP MFA with replay protection and hashed recovery codes, HttpOnly +
+  SameSite session cookies, 60-minute JWTs, login rate limiting, OIDC SSO
+  with SCIM 2.0 deprovisioning. The app refuses to start with a default
+  `SECRET_KEY` or no admin password unless `DEBUG=true`.
+- **Secrets at rest**: integration credentials, API keys, the OIDC client
+  secret and MFA seeds are encrypted (Fernet, key derived from `SECRET_KEY`).
+- **Audit**: every state-changing request and every sign-in attempt is
+  logged and exportable as NDJSON.
 - **Authorization**: RBAC is fail-closed (unknown roles get read-only); API
-  tokens carry a scope (`full`, `agent`, `ingest`, `readonly`) enforced on every
+  tokens carry a scope (`full`, `agent`, `ingest`, `scim`, `readonly`) enforced on every
   route, so a new endpoint is denied to scoped tokens until it is allowed
   on purpose.
 - **AI and automation guardrails**: the AI agent can only *propose*

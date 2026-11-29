@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.types import EncryptedText
 
 
 class SSOConfig(Base):
@@ -18,7 +19,7 @@ class SSOConfig(Base):
     )
     provider_name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     client_id: Mapped[str] = mapped_column(String(500), nullable=False)
-    client_secret: Mapped[str] = mapped_column(String(500), nullable=False)
+    client_secret: Mapped[str] = mapped_column(EncryptedText, nullable=False)
     authorization_endpoint: Mapped[str] = mapped_column(Text, nullable=False)
     token_endpoint: Mapped[str] = mapped_column(Text, nullable=False)
     userinfo_endpoint: Mapped[str] = mapped_column(Text, nullable=False)

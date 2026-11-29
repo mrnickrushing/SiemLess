@@ -227,6 +227,8 @@ class CorrelationEngine:
                     generated.append(alert)
             except Exception as exc:
                 logger.error("Error evaluating rule %s: %s", rule.name, exc)
+                from app.services import metrics
+                metrics.CORRELATION_ERRORS.inc()
 
         return generated
 
@@ -368,6 +370,8 @@ class CorrelationEngine:
                                 risk_aggregation_service.compute_alert_risk_score(existing_alert))
 
             await self._record_trigger(db, rule)
+            from app.services import metrics
+            metrics.ALERTS_CREATED.labels(severity=rule.severity or "unknown", kind="dedup").inc()
             logger.info(
                 "Deduped alert '%s' (hit_count=%d) from rule '%s'",
                 existing_alert.title, existing_alert.hit_count, rule.name,
@@ -397,6 +401,8 @@ class CorrelationEngine:
 
         await db.flush()
         logger.info("Created alert '%s' from rule '%s'", title, rule.name)
+        from app.services import metrics
+        metrics.ALERTS_CREATED.labels(severity=rule.severity or "unknown", kind="new").inc()
 
         return alert
 
