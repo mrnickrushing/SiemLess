@@ -22,15 +22,9 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="SIEMLESS_TEST_DATABASE_URL n
 T0 = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
 
-@pytest_asyncio.fixture
-async def db():
-    from sqlalchemy import delete
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-
+def make_events(tag):
     from app.models.event import SecurityEvent
 
-    engine = create_async_engine(DB_URL)
-    tag = f"pytest-{uuid.uuid4().hex[:8]}"
     rows = []
     for i in range(9):
         rows.append(dict(log_type="okta", action="failed", source_ip="192.0.2.99", user=f"victim{i}@example.com",
@@ -46,9 +40,21 @@ async def db():
                          parsed_fields={"eventName": api, "bytes": str(100 * (i + 1))}))
     rows.append(dict(log_type="firewall", action="deny", source_ip="198.51.100.7", destination_port=22,
                      timestamp=T0 + timedelta(hours=3), message="password=hunter2 blocked"))
+    return [SecurityEvent(id=uuid.uuid4(), log_source=tag, severity="low", category="test",
+                          received_at=r["timestamp"], **r) for r in rows]
+
+
+@pytest_asyncio.fixture
+async def db():
+    from sqlalchemy import delete
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from app.models.event import SecurityEvent
+
+    engine = create_async_engine(DB_URL)
+    tag = f"pytest-{uuid.uuid4().hex[:8]}"
     async with AsyncSession(engine) as session:
-        for r in rows:
-            session.add(SecurityEvent(id=uuid.uuid4(), log_source=tag, severity="low", category="test", **r))
+        session.add_all(make_events(tag))
         await session.commit()
     async with AsyncSession(engine) as session:
         yield session, tag

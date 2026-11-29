@@ -11,6 +11,7 @@ from typing import Any, Optional
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.event import SecurityEvent
 from app.services.query import engine, sql
 from app.services.query.parser import (
@@ -82,19 +83,60 @@ async def execute(
     end_time: Optional[datetime] = None,
     max_rows: int = MAX_OUTPUT_ROWS,
     pushdown: bool = True,
+    backend: Optional[str] = None,
 ) -> dict:
-    """``pushdown=False`` evaluates every stage in Python (used to test SQL parity)."""
+    """
+    ``pushdown=False`` evaluates every stage in Python (used to test SQL parity).
+    ``backend`` is ``postgres`` or ``clickhouse`` (default: QUERY_BACKEND).
+    """
     started = time.perf_counter()
     parsed = parse_query(query.strip())
     max_rows = max(1, min(max_rows, MAX_OUTPUT_ROWS))
-    result = await asyncio.wait_for(_execute(db, parsed, start_time, end_time, max_rows, pushdown),
-                                    timeout=OVERALL_TIMEOUT_S)
+    name = (backend or settings.QUERY_BACKEND or "postgres").lower()
+    if name == "clickhouse":
+        from app.services import clickhouse as ch
+        from app.services.query.clickhouse import ClickHouseBackend
+        if not ch.enabled():
+            raise QueryError("the ClickHouse backend is not configured (CLICKHOUSE_URL)", 0, "")
+        store: Any = ClickHouseBackend()
+    elif name == "postgres":
+        store = _Postgres(db)
+    else:
+        raise QueryError(f"unknown query backend {name!r} (postgres or clickhouse)", 0, "")
+    try:
+        result = await asyncio.wait_for(_execute(store, parsed, start_time, end_time, max_rows, pushdown),
+                                        timeout=OVERALL_TIMEOUT_S)
+    except Exception as exc:
+        if store.name == "clickhouse" and type(exc).__name__ in ("Unsupported", "ClickHouseError"):
+            raise QueryError(f"ClickHouse: {exc}", 0, "") from exc
+        raise
+    result["stats"]["backend"] = store.name
     result["stats"]["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
     result["query"] = query
     return result
 
 
-async def _execute(db: AsyncSession, parsed: ParsedQuery, start_time, end_time, max_rows: int,
+class _Postgres:
+    name = "postgres"
+
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def prepare(self) -> None:
+        if self.db.bind is not None and self.db.bind.dialect.name == "postgresql":
+            # SET does not take bind parameters; the value is our own constant
+            await self.db.execute(text(f"SET LOCAL statement_timeout = {int(STATEMENT_TIMEOUT_MS)}"))
+
+    async def agg(self, p, conditions: list, group_cap: int):
+        q, by, aggs = sql.build_agg_query(p, conditions, group_cap)
+        return (await self.db.execute(q)).mappings().all(), by, aggs
+
+    async def events(self, p, conditions: list, select_fields: list[str], limit: int):
+        q = sql.build_events_query(p, conditions, select_fields, limit)
+        return (await self.db.execute(q)).mappings().all()
+
+
+async def _execute(store, parsed: ParsedQuery, start_time, end_time, max_rows: int,
                    pushdown: bool = True) -> dict:
     from app.routers.search import _build_search_clause
 
@@ -112,9 +154,8 @@ async def _execute(db: AsyncSession, parsed: ParsedQuery, start_time, end_time, 
             raise QueryError(f"filter: {exc}", 0, parsed.filter_text[:40])
         conditions.append(clause)
 
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        # SET does not take bind parameters; the value is our own constant
-        await db.execute(text(f"SET LOCAL statement_timeout = {int(STATEMENT_TIMEOUT_MS)}"))
+    if hasattr(store, "prepare"):
+        await store.prepare()
 
     stages = parsed.stages
     p = sql.plan(stages) if pushdown else sql.SqlPlan(kind="events")
@@ -123,8 +164,7 @@ async def _execute(db: AsyncSession, parsed: ParsedQuery, start_time, end_time, 
     chart = None
 
     if p.kind == "agg":
-        q, by, aggs = sql.build_agg_query(p, conditions, engine.MAX_GROUPS)
-        rows_raw = (await db.execute(q)).mappings().all()
+        rows_raw, by, aggs = await store.agg(p, conditions, engine.MAX_GROUPS)
         scanned = int(rows_raw[0]["_matched"]) if rows_raw and rows_raw[0]["_matched"] is not None else 0
         stage = p.agg_stage
         if isinstance(stage, Timechart):
@@ -196,8 +236,7 @@ async def _execute(db: AsyncSession, parsed: ParsedQuery, start_time, end_time, 
             # fetch, or later stages (stats, where, dedup) see too many rows.
             limit = ROW_CAP + 1 if p.limit is None else min(p.limit, ROW_CAP + 1)
             compiled = "hybrid"
-        q = sql.build_events_query(p, conditions, select_fields, limit)
-        rows_raw = (await db.execute(q)).mappings().all()
+        rows_raw = await store.events(p, conditions, select_fields, limit)
         scanned = int(rows_raw[0]["_matched"]) if rows_raw else 0
         rows = [{k: v for k, v in r.items() if k != "_matched"} for r in rows_raw]
         if compiled == "hybrid" and len(rows) > ROW_CAP:

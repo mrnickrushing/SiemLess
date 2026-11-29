@@ -464,6 +464,7 @@ class PipeQueryRequest(BaseModel):
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
     max_rows: int = Field(1000, ge=1, le=1000)
+    backend: Optional[str] = Field(None, pattern="^(postgres|clickhouse)$")
 
 
 def _timeout_error(message: str) -> HTTPException:
@@ -487,7 +488,7 @@ async def _run_pipe_query(db: AsyncSession, username: str, body: PipeQueryReques
     _check_rate_limit(username)
     logger.info("HUNT user=%s query=%s", _log_safe(username, 255), _log_safe(body.q, 2000))
     try:
-        return await execute(db, body.q, body.start_time, body.end_time, body.max_rows)
+        return await execute(db, body.q, body.start_time, body.end_time, body.max_rows, backend=body.backend)
     except QueryError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.as_dict())
     except asyncio.TimeoutError:
@@ -512,6 +513,8 @@ async def pipe_query_get(
     start_time: Optional[datetime] = Query(None),
     end_time: Optional[datetime] = Query(None),
     max_rows: int = Query(1000, ge=1, le=1000),
+    backend: Optional[str] = Query(None, pattern="^(postgres|clickhouse)$",
+                                   description="postgres or clickhouse (default QUERY_BACKEND)"),
     db: AsyncSession = Depends(get_db),
     username: str = Depends(get_current_user),
 ) -> dict:
@@ -521,7 +524,7 @@ async def pipe_query_get(
     is HTTP 400 with `{error, position, token}` pointing into the query string.
     See docs/query-language.md.
     """
-    body = PipeQueryRequest(q=q, start_time=start_time, end_time=end_time, max_rows=max_rows)
+    body = PipeQueryRequest(q=q, start_time=start_time, end_time=end_time, max_rows=max_rows, backend=backend)
     return await _run_pipe_query(db, username, body)
 
 
@@ -532,3 +535,15 @@ async def pipe_query_post(
     username: str = Depends(get_current_user),
 ) -> dict:
     return await _run_pipe_query(db, username, body)
+
+
+@router.get("/backends", summary="Query backends available for pipe queries")
+async def query_backends(_username: str = Depends(get_current_user)) -> dict:
+    from app.services import clickhouse as ch
+
+    out = {"default": settings.QUERY_BACKEND, "backends": ["postgres"]}
+    if ch.enabled():
+        out["backends"].append("clickhouse")
+        out["clickhouse"] = {"database": ch.database(), "ttl_days": settings.CLICKHOUSE_TTL_DAYS,
+                             "sink": ch.sink.status()}
+    return out

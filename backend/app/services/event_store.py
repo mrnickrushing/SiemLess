@@ -204,6 +204,13 @@ async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[S
 
     await db.commit()
 
+    if _settings.CLICKHOUSE_URL:
+        try:
+            from app.services.clickhouse import sink as _ch_sink
+            _ch_sink.enqueue(events)
+        except Exception as exc:
+            logger.warning("ClickHouse enqueue failed: %s", exc)
+
     # Rule hit counters are applied in their own short transaction (see flush_rule_stats).
     from app.services.correlation import flush_rule_stats, pop_rule_stats
     stats = pop_rule_stats(db)

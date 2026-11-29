@@ -27,6 +27,7 @@ LAST_EVENT_TS = Gauge("siemless_last_event_received_timestamp_seconds",
 ALERTS_CREATED = Counter("siemless_alerts_total", "Alerts created or re-fired (dedup)", ["severity", "kind"])
 CORRELATION_ERRORS = Counter("siemless_correlation_errors_total", "Rule evaluation errors")
 PLAYBOOK_RUNS = Counter("siemless_playbook_runs_total", "Playbook runs finished", ["status", "mode"])
+CLICKHOUSE_ROWS = Counter("siemless_clickhouse_rows_total", "Event rows sent to ClickHouse", ["result"])
 AI_TOKENS = Counter("siemless_ai_tokens_total", "LLM tokens used", ["feature"])
 HTTP_REQUESTS = Histogram(
     "siemless_http_request_duration_seconds", "API request latency", ["method", "route", "status"],

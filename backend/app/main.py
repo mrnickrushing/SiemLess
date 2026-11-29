@@ -156,6 +156,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("Playbook approval sweep failed to start: %s", exc)
 
+    # ClickHouse event store: batch the dual-written events
+    clickhouse_task = None
+    if settings.CLICKHOUSE_URL:
+        try:
+            import asyncio as _asyncio
+
+            from app.services.clickhouse import sink_loop
+            clickhouse_task = _asyncio.create_task(sink_loop())
+        except Exception as exc:
+            logger.warning("ClickHouse sink failed to start: %s", exc)
+
     # Daily event partitions: create ahead, drop past EVENT_RETENTION_DAYS (hourly)
     partition_task = None
     try:
@@ -250,6 +261,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         demo_task.cancel()
     if partition_task is not None:
         partition_task.cancel()
+    if clickhouse_task is not None:
+        clickhouse_task.cancel()
+        try:
+            from app.services.clickhouse import sink as _ch_sink
+            await _asyncio.wait_for(_ch_sink.flush(), timeout=10)
+        except Exception as exc:
+            logger.warning("ClickHouse final flush failed: %s", exc)
     if packs_task is not None:
         packs_task.cancel()
     if purple_task is not None:

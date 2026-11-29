@@ -10,7 +10,7 @@ import { SeverityBadge } from '../components/shared/SeverityBadge';
 import { TableSkeleton } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
 import Pagination from '../components/shared/Pagination';
-import { FILTER_FIELDS, huntErrorDetail, isPipeQuery, pivotQuery, runHunt } from '../api/hunt';
+import { FILTER_FIELDS, getQueryBackends, huntErrorDetail, isPipeQuery, pivotQuery, runHunt } from '../api/hunt';
 import HuntResults, { HuntErrorView } from '../components/search/HuntResults';
 import HuntHelp from '../components/search/HuntHelp';
 
@@ -136,9 +136,11 @@ const Search: React.FC = () => {
     enabled: !!submittedQuery.trim() && !pipeMode,
   });
 
+  const [backend, setBackend] = useState('');
+  const { data: backends } = useQuery({ queryKey: ['query-backends'], queryFn: getQueryBackends, staleTime: 300000 });
   const hunt = useQuery({
-    queryKey: ['hunt', submittedQuery],
-    queryFn: () => runHunt(submittedQuery),
+    queryKey: ['hunt', submittedQuery, backend],
+    queryFn: () => runHunt(submittedQuery, 1000, backend),
     enabled: !!submittedQuery.trim() && pipeMode,
     retry: false,
   });
@@ -254,6 +256,19 @@ const Search: React.FC = () => {
             )}
           </div>
 
+          {pipeMode && backends && backends.backends.length > 1 && (
+            <select
+              value={backend || backends.default}
+              onChange={(e) => setBackend(e.target.value)}
+              aria-label="Query backend"
+              title="Where the pipe query runs: PostgreSQL (recent events) or ClickHouse (full history)"
+              className="cyber-input text-sm"
+            >
+              {backends.backends.map((b) => (
+                <option key={b} value={b}>{b === 'clickhouse' ? 'ClickHouse' : 'PostgreSQL'}</option>
+              ))}
+            </select>
+          )}
           <button
             onClick={() => handleSearch()}
             disabled={!query.trim()}
