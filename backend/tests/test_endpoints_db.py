@@ -140,3 +140,57 @@ async def test_purple_run_detected_and_missed(api):
         assert (await db.get(PurpleRun, run2["id"])).status == "missed"
     cov = (await api["admin"].get("/purple/coverage")).json()
     assert cov["T1018"]["status"] == "detected" and cov["T1053.003"]["status"] == "missed"
+
+
+async def _run_atomic(api, ep_id, agent, test_id):
+    run = (await api["admin"].post("/purple/runs", json={"endpoint_id": ep_id, "test_id": test_id})).json()
+    [cmd] = (await api["anon"].get("/endpoints/self/commands", headers=agent)).json()
+    await api["anon"].post(f"/endpoints/self/commands/{cmd['id']}/result", headers=agent, json={"ok": True, "output": "ok"})
+    return run["id"]
+
+
+@db_only
+async def test_purple_evidence_is_this_run_and_this_tenant_only(api):
+    from sqlalchemy import select
+
+    from app.models.alert import Alert
+    from app.models.event import SecurityEvent
+    from app.models.purple import PurpleRun
+    from app.models.rule import CorrelationRule
+    from app.services import purple
+    from app.services.detection.library import load_library
+
+    ep_id, agent = await _enroll(api, atomic=True)
+    host = f"lab-{api['tag']}"
+    first = await _run_atomic(api, ep_id, agent, "T1018-arp-cache")
+    async with api["Session"]() as db:
+        rule = (await db.execute(select(CorrelationRule).where(
+            CorrelationRule.rule_uid == "lnx-arp-cache-discovery"))).scalar_one_or_none()
+        if rule is None:
+            spec = next(s for s in load_library() if s.id == "lnx-arp-cache-discovery")
+            rule = CorrelationRule(id=uuid.uuid4(), **spec.to_rule_kwargs())
+            db.add(rule)
+            await db.flush()
+        ev = SecurityEvent(id=uuid.uuid4(), timestamp=datetime.now(timezone.utc), log_source="t", log_type="auditd",
+                           severity="low", category="process", hostname=host, message="ip neigh show")
+        # Another customer's host with the same name, alerting on the same rule, after the second run.
+        other = SecurityEvent(id=uuid.uuid4(), timestamp=datetime.now(timezone.utc) + timedelta(seconds=5),
+                              log_source="t", log_type="auditd", severity="low", category="process",
+                              hostname=host, message="ip neigh show", tenant_id="someone-else")
+        db.add_all([ev, other])
+        db.add(Alert(id=uuid.uuid4(), title="arp", severity="low", status="open", rule_id=rule.id,
+                     event_ids=[str(ev.id)], hit_count=1))
+        await db.commit()
+        await purple.evaluate(db)
+        assert (await db.get(PurpleRun, first)).status == "detected"
+    # The same test again a moment later, with no new telemetry of its own.
+    second = await _run_atomic(api, ep_id, agent, "T1018-arp-cache")
+    async with api["Session"]() as db:
+        db.add(Alert(id=uuid.uuid4(), title="arp other tenant", severity="low", status="open", rule_id=rule.id,
+                     event_ids=[str(other.id)], hit_count=1, tenant_id="someone-else"))
+        await db.commit()
+        await purple.evaluate(db, now=datetime.now(timezone.utc) + timedelta(minutes=10))
+        r = await db.get(PurpleRun, second)
+        await db.refresh(r)
+        # Neither the first run's alert nor another tenant's alert counts for this run.
+        assert r.status == "missed", r.alert_ids

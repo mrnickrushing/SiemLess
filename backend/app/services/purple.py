@@ -15,7 +15,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.endpoint import Endpoint, EndpointCommand
@@ -70,7 +70,9 @@ async def record_atomic_result(db: AsyncSession, cmd: EndpointCommand) -> None:
     ok = bool((cmd.result or {}).get("ok"))
     run.status = "executed" if ok else "failed"
     run.executed_at = cmd.finished_at or datetime.now(timezone.utc)
-    run.details = {"agent_output": ((cmd.result or {}).get("output") or "")[-4000:]}
+    started = cmd.sent_at or run.executed_at
+    run.details = {"agent_output": ((cmd.result or {}).get("output") or "")[-4000:],
+                   "started_at": started.isoformat()}
     if not ok:
         run.resolved_at = run.executed_at
     await db.commit()
@@ -88,22 +90,46 @@ async def evaluate(db: AsyncSession, now: datetime | None = None) -> int:
     runs = (await db.execute(select(PurpleRun).where(PurpleRun.status == "executed"))).scalars().all()
     changed = 0
     for run in runs:
-        since = run.executed_at - timedelta(minutes=1)
+        window = timedelta(minutes=CATALOG.get(run.test_id, {}).get("window_minutes", 5))
+        # Evidence is this execution only: from when the agent picked the test up (less a little
+        # clock skew) to the end of the window, and never earlier than the previous run of the
+        # same test on the same host, so an old run's alert cannot count for a new one.
+        try:
+            started = datetime.fromisoformat((run.details or {})["started_at"])
+        except (KeyError, TypeError, ValueError):
+            started = run.executed_at
+        since = started - timedelta(seconds=30)
+        earlier = (await db.execute(select(PurpleRun.executed_at, PurpleRun.details).where(
+            PurpleRun.hostname == run.hostname, PurpleRun.test_id == run.test_id,
+            PurpleRun.tenant_id == run.tenant_id, PurpleRun.id != run.id,
+            PurpleRun.executed_at < run.executed_at).order_by(PurpleRun.executed_at.desc()).limit(20))).all()
+        if earlier and earlier[0].executed_at >= since:
+            since = earlier[0].executed_at + timedelta(microseconds=1)
+        # Events an earlier run of this test was already credited with never count again.
+        credited = {e for r in earlier for e in ((r.details or {}).get("evidence_event_ids") or [])}
+        # Runs are evaluated by a background job that sees every tenant, so both evidence
+        # queries are pinned to the run's tenant: another customer's "dc01" never counts.
         events = (await db.execute(select(SecurityEvent.id).where(
-            SecurityEvent.hostname == run.hostname, SecurityEvent.timestamp >= since - timedelta(minutes=5))
+            SecurityEvent.tenant_id == run.tenant_id, SecurityEvent.hostname == run.hostname,
+            SecurityEvent.timestamp >= since, SecurityEvent.timestamp <= run.executed_at + window)
             .limit(5000))).scalars().all()
-        event_ids = {str(e) for e in events}
+        event_ids = {str(e) for e in events} - credited
         hit: list[str] = []
+        evidence: set[str] = set()
         if event_ids:
             alerts = (await db.execute(select(Alert.id, Alert.event_ids).join(
                 CorrelationRule, CorrelationRule.id == Alert.rule_id).where(
+                Alert.tenant_id == run.tenant_id,
                 CorrelationRule.rule_uid.in_(run.expected_rules)).order_by(Alert.created_at.desc()).limit(200))).all()
-            hit = [str(a.id) for a in alerts if event_ids & {str(x) for x in (a.event_ids or [])}]
-        window = timedelta(minutes=CATALOG.get(run.test_id, {}).get("window_minutes", 5))
+            for a in alerts:
+                cited = event_ids & {str(x) for x in (a.event_ids or [])}
+                if cited:
+                    hit.append(str(a.id))
+                    evidence |= cited
         if hit:
             run.status, run.resolved_at, run.alert_ids = "detected", now, hit[:20]
-            run.details = {**(run.details or {}), "time_to_detect_seconds":
-                           round((now - run.executed_at).total_seconds(), 1)}
+            run.details = {**(run.details or {}), "evidence_event_ids": sorted(evidence)[:50],
+                           "time_to_detect_seconds": round((now - run.executed_at).total_seconds(), 1)}
             changed += 1
         elif now - run.executed_at > window:
             run.status, run.resolved_at = "missed", now

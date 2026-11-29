@@ -17,6 +17,9 @@ type State struct {
 	Offsets    map[string]int64  `json:"offsets"`
 	FIM        map[string]string `json:"fim"`
 	Isolated   bool              `json:"isolated"`
+	// ServerIPs are the server addresses resolved when the host was isolated.
+	// DNS is blocked while isolated, so the agent dials these directly.
+	ServerIPs []string `json:"server_ips,omitempty"`
 }
 
 func Load(path string) (*State, error) {

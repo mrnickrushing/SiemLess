@@ -21,19 +21,34 @@ type Step struct {
 // ServerEndpoints resolves the configured SiemLess URL to the IPs and port to keep reachable.
 // The agent resolves its own server; the isolate command carries no addresses.
 func ServerEndpoints(server string) ([]string, string, error) {
-	u, err := url.Parse(server)
+	host, port, err := ServerPort(server)
 	if err != nil {
 		return nil, "", err
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return []string{ip.String()}, port, nil
+	}
+	ips, err := net.LookupHost(host)
+	if err != nil || len(ips) == 0 {
+		return nil, "", fmt.Errorf("cannot resolve %s: %v", host, err)
+	}
+	return ips, port, nil
+}
+
+// ServerPort is the server's host and port from its URL, without any DNS lookup.
+func ServerPort(server string) (string, string, error) {
+	u, err := url.Parse(server)
+	if err != nil {
+		return "", "", err
 	}
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"https": "443", "http": "80"}[u.Scheme]
 	}
-	ips, err := net.LookupHost(u.Hostname())
-	if err != nil || len(ips) == 0 {
-		return nil, "", fmt.Errorf("cannot resolve %s: %v", u.Hostname(), err)
+	if u.Hostname() == "" || port == "" {
+		return "", "", fmt.Errorf("server URL %q has no host or port", server)
 	}
-	return ips, port, nil
+	return u.Hostname(), port, nil
 }
 
 const nftTable = "siemless_isolation"

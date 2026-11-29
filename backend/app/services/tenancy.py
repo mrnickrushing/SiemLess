@@ -107,9 +107,16 @@ async def resolve(username: str, requested: Optional[str],
         org = token_tenant
     else:
         org = await _org_of(username)
+        if org is None and username.startswith("agent:"):
+            org = await _org_of(username.split(":", 1)[1])  # an AI agent acts for the user it was issued to
         if org is None:
-            # Accounts are created in the provider org unless an admin puts them elsewhere.
-            org = provider
+            bootstrap = username == settings.ADMIN_USERNAME or (
+                settings.DEMO_MODE and username == settings.DEMO_USERNAME)  # read-only demo viewer
+            if not bootstrap:
+                # Fail closed: a deleted account, or a pre-multi-tenancy token for an identity
+                # with no organization, must never fall through to provider access.
+                raise TenantError("this identity belongs to no organization; ask an admin to reissue it")
+            org = provider  # the bootstrap admin (and demo viewer) is provider staff
     if org == provider:
         if requested and requested != ALL:
             if not await tenant_exists(requested):

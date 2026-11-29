@@ -234,7 +234,13 @@ class TriageService:
     async def _agent_loop(self, db, client, run: AITriageRun) -> dict:
         model = run.model
         token = await llm.ensure_triage_token(db)
-        api = llm.InternalAPI(token, tool_header=True, session_id=f"ai-triage:{run.id}")
+        from app.models.alert import Alert
+        try:
+            tenant = (await db.execute(select(Alert.tenant_id).where(
+                Alert.id == uuid.UUID(str(run.alert_id))))).scalar_one_or_none()
+        except ValueError:
+            tenant = None
+        api = llm.InternalAPI(token, tool_header=True, session_id=f"ai-triage:{run.id}", tenant=tenant)
         ctx = ToolContext(api=api, scope="agent")
         tools = tool_map(TRIAGE_TOOLS)
         tool_defs = [t.definition() for t in TRIAGE_TOOLS]

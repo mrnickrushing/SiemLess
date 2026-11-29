@@ -35,3 +35,17 @@ func TestWindowsPlanAndUnsupported(t *testing.T) {
 		t.Fatal("unsupported OS must error")
 	}
 }
+
+func TestServerPortNeedsNoDNS(t *testing.T) {
+	host, port, err := ServerPort("https://siemless.invalid")
+	if err != nil || host != "siemless.invalid" || port != "443" {
+		t.Fatalf("got %q %q %v", host, port, err)
+	}
+	if _, _, err := ServerPort("not a url"); err == nil {
+		t.Fatal("want an error for a URL without host")
+	}
+	ips, port, err := ServerEndpoints("http://10.1.2.3:8000")
+	if err != nil || len(ips) != 1 || ips[0] != "10.1.2.3" || port != "8000" {
+		t.Fatalf("literal IP: %v %q %v", ips, port, err)
+	}
+}

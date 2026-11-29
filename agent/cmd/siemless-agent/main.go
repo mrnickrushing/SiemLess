@@ -90,6 +90,9 @@ func main() {
 		}
 	}
 	api.Token = st.Token
+	if st.Isolated {
+		api.Pin(st.ServerIPs) // restarted while isolated: DNS is blocked
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -245,7 +248,16 @@ func (a *agent) handleCommands(ctx context.Context) {
 func (a *agent) execute(ctx context.Context, c client.Command) client.Result {
 	switch c.Kind {
 	case "isolate", "unisolate":
-		ips, port, err := isolate.ServerEndpoints(a.cfg.Server)
+		var ips []string
+		var port string
+		var err error
+		if c.Kind == "isolate" {
+			ips, port, err = isolate.ServerEndpoints(a.cfg.Server)
+		} else {
+			// Releasing must not depend on DNS, which isolation blocks.
+			_, port, err = isolate.ServerPort(a.cfg.Server)
+			ips = a.st.ServerIPs
+		}
 		if err != nil {
 			return client.Result{OK: false, Output: err.Error()}
 		}
@@ -262,6 +274,13 @@ func (a *agent) execute(ctx context.Context, c client.Command) client.Result {
 			return client.Result{OK: false, Output: out + err.Error()}
 		}
 		a.st.Isolated = c.Kind == "isolate"
+		if a.st.Isolated {
+			a.st.ServerIPs = ips
+			a.api.Pin(ips) // DNS is now blocked: keep reaching the server by address
+		} else {
+			a.st.ServerIPs = nil
+			a.api.Pin(nil)
+		}
 		return client.Result{OK: true, Output: out, Details: map[string]any{"allowed": ips, "port": port}}
 	case "inventory":
 		a.lastInv = time.Time{}

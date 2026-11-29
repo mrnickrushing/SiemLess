@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,5 +46,36 @@ func TestEnrollShipAndCommands(t *testing.T) {
 	err = c.Heartbeat(Heartbeat{})
 	if he, ok := err.(*HTTPError); !ok || he.Status != 401 || !strings.Contains(he.Body, "nope") {
 		t.Fatalf("401 not surfaced: %v", err)
+	}
+}
+
+// While isolated, DNS is blocked: a pinned client must reach the server by address
+// while still sending (and TLS-verifying) the configured hostname.
+func TestPinnedClientSkipsDNS(t *testing.T) {
+	var host string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host = r.Host
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	c, err := New("http://siemless.invalid:"+port, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Token = "t"
+	if _, err := c.Commands(); err == nil {
+		t.Fatal("unpinned client should fail to resolve siemless.invalid")
+	}
+	c.Pin([]string{"127.0.0.1"})
+	if _, err := c.Commands(); err != nil {
+		t.Fatalf("pinned client: %v", err)
+	}
+	if host != "siemless.invalid:"+port {
+		t.Fatalf("Host header %q, want the configured name", host)
+	}
+	c.Pin(nil)
+	if _, err := c.Commands(); err == nil {
+		t.Fatal("unpinning should resolve normally again")
 	}
 }

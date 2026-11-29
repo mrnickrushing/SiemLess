@@ -157,8 +157,13 @@ async def update_user(
         if _tenant():
             raise HTTPException(status_code=403, detail="only the provider can move users between tenants")
         user.org_id = await _check_org(db, payload["org_id"])
+        from sqlalchemy import update as _update
         from app.services import tenancy
+        # Tokens follow the user into the new organization.
+        await db.execute(_update(APIToken).where(APIToken.username.in_([user.username, f"agent:{user.username}"]))
+                         .values(tenant_id=user.org_id))
         tenancy.forget(user.username)
+        tenancy.forget(f"agent:{user.username}")
 
     if "role" in payload:
         if payload["role"] not in VALID_ROLES:
@@ -198,6 +203,11 @@ async def delete_user(
     user = result.scalars().first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    from sqlalchemy import delete as _delete
+    from app.services import tenancy
+    # A deleted account's tokens go with it (agent tokens issued for it too).
+    await db.execute(_delete(APIToken).where(APIToken.username.in_([user.username, f"agent:{user.username}"])))
+    tenancy.forget(user.username)
     await db.delete(user)
     await db.commit()
 
@@ -240,6 +250,14 @@ async def create_token(
             raise HTTPException(status_code=404, detail="User not found")
     elif payload.get("tenant_id"):
         tenant = await _check_org(db, payload["tenant_id"])
+    if tenant is None:
+        from app.config import settings
+        if settings.MULTI_TENANT:
+            # Every token minted under multi-tenancy records its tenant, so deleting or moving
+            # the user later can never widen what the token reaches.
+            owner = username.split(":", 1)[1] if username.startswith("agent:") else username
+            tenant = (await db.execute(select(OrgUser.org_id).where(OrgUser.username == owner))).scalars().first() \
+                or settings.PROVIDER_TENANT
     if scope == "agent" and not username.startswith("agent:"):
         # Agent identities are always distinguishable from humans in audit
         # logs and are refused by require_human() even if mis-scoped later.

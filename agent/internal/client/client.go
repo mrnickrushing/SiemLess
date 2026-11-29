@@ -5,15 +5,18 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,6 +24,43 @@ type Client struct {
 	Base  string
 	Token string
 	HTTP  *http.Client
+	// Pinned, when set, replaces DNS for the server: connections go to these IPs
+	// (TLS still verifies the server's hostname). Used while the host is isolated.
+	pinned []string
+	mu     sync.RWMutex
+}
+
+// Pin makes the client dial these IPs instead of resolving the server name (nil = resolve normally).
+func (c *Client) Pin(ips []string) {
+	c.mu.Lock()
+	c.pinned = append([]string(nil), ips...)
+	c.mu.Unlock()
+	if c.HTTP != nil {
+		c.HTTP.CloseIdleConnections() // the next request dials under the new rule
+	}
+}
+
+func (c *Client) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	c.mu.RLock()
+	ips := c.pinned
+	c.mu.RUnlock()
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	if len(ips) == 0 {
+		return d.DialContext(ctx, network, addr)
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	var last error
+	for _, ip := range ips {
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip, port))
+		if err == nil {
+			return conn, nil
+		}
+		last = err
+	}
+	return nil, last
 }
 
 func New(base, caFile string) (*Client, error) {
@@ -37,7 +77,10 @@ func New(base, caFile string) (*Client, error) {
 		}
 		tr.TLSClientConfig.RootCAs = pool
 	}
-	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Transport: tr, Timeout: 60 * time.Second}}, nil
+	c := &Client{Base: strings.TrimRight(base, "/")}
+	tr.DialContext = c.dial
+	c.HTTP = &http.Client{Transport: tr, Timeout: 60 * time.Second}
+	return c, nil
 }
 
 func (c *Client) do(method, path, token, ctype string, body io.Reader, out any) error {

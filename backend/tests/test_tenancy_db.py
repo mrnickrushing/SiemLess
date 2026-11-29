@@ -219,3 +219,30 @@ async def test_database_enforces_isolation_even_without_the_api(mt):
                     await db.commit()
                 await db.rollback()
             assert (await db.execute(text("SELECT current_user"))).scalar() == "siemless_tenant"
+
+
+@db_only
+async def test_deleted_or_orgless_identities_never_become_provider(mt):
+    from app.services import tenancy
+
+    async with mt.client(f"adm-{mt.tag}") as c:
+        assert (await c.post("/admin/users", json={"username": f"tmp-{mt.tag}", "role": "analyst"})).status_code == 201
+        tok = (await c.post("/admin/tokens", json={"username": f"tmp-{mt.tag}", "scope": "readonly"})).json()["raw_token"]
+    async with mt.client(f"tmp-{mt.tag}") as c:
+        me = await c.get("/auth/me")
+        assert me.status_code == 200 and me.json()["tenant"] == mt.acme, me.text
+    async with mt.client(f"adm-{mt.tag}") as c:
+        assert (await c.delete(f"/admin/users/tmp-{mt.tag}")).status_code == 204
+    tenancy.forget()
+    async with mt.client(f"tmp-{mt.tag}") as c:          # the deleted user's still-valid session JWT
+        r = await c.get("/alerts")
+        assert r.status_code in (401, 403), r.text
+    async with mt.client(token=tok) as c:                 # and their token went with them
+        assert (await c.get("/alerts")).status_code == 401
+    async with mt.client(f"nobody-{mt.tag}") as c:        # an identity in no organization
+        assert (await c.get("/alerts")).status_code == 403
+    async with mt.client() as c:                          # provider-minted token records its tenant
+        r = await c.post("/admin/tokens", json={"username": f"svc-{mt.tag}", "scope": "readonly"})
+        assert r.status_code == 201
+    async with mt.client(token=r.json()["raw_token"]) as c:
+        assert (await c.get("/auth/me")).json()["tenant"] == "*"

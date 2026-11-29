@@ -10,8 +10,10 @@ One SiemLess install can serve many customers. Each customer is a tenant
 | --- | --- |
 | Provider staff (users of the `PROVIDER_TENANT` org, `default`, and the bootstrap admin) | every tenant. With `X-Tenant: <id>`, or the tenant picker in the UI, they act inside one tenant, and what they create lands there. |
 | Customer users (any other org) | their own tenant only. Asking for another one with `X-Tenant` is a 403. |
-| API tokens | the tenant they were minted in. A token a customer admin creates stays in that customer's tenant, whatever username it names. |
+| API tokens | the tenant they were minted in. A token a customer admin creates stays in that customer's tenant, whatever username it names. Deleting a user revokes their tokens; moving a user moves their tokens with them. |
+| Identities with no organization | refused (403). Only the bootstrap admin and, with `DEMO_MODE`, the read-only demo viewer count as provider staff without an organization row. Tokens issued before multi-tenancy for such identities must be reissued. |
 | Endpoint agents | the tenant of the token that enrolled them. |
+| AI triage and copilot | the alert's tenant (triage) or the asking user's tenant (copilot tools). |
 | Background jobs | no tenant. Work started by a request inherits its tenant: ingest, correlation, playbooks and UEBA. Scheduled searches run as the tenant that owns them. Retro-hunt alerts land in the tenant whose events matched. |
 
 ### Data that belongs to a tenant

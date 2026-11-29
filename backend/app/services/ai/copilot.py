@@ -217,7 +217,8 @@ async def run_copilot(username: str, message: str, context: Optional[dict] = Non
         messages: list[dict] = history + [{"role": "user", "content": user_content}]
         tools = tool_map(COPILOT_TOOLS)
         tool_defs = [t.definition(eager=True) for t in COPILOT_TOOLS]
-        api = llm.InternalAPI(llm.readonly_bearer(username))
+        from app.services import tenancy
+        api = llm.InternalAPI(llm.readonly_bearer(username), tenant=tenancy.current())
         tctx = ToolContext(api=api, scope="readonly", route=context.get("route"))
         model = settings.AI_COPILOT_MODEL
         usage: dict = {}
