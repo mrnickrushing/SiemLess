@@ -131,8 +131,9 @@ export default function Login({ onSuccess }: Props) {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-gray-400 text-sm mb-1.5">Username</label>
+              <label htmlFor="username" className="block text-gray-400 text-sm mb-1.5">Username</label>
               <input
+                id="username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -143,9 +144,10 @@ export default function Login({ onSuccess }: Props) {
             </div>
 
             <div>
-              <label className="block text-gray-400 text-sm mb-1.5">Password</label>
+              <label htmlFor="password" className="block text-gray-400 text-sm mb-1.5">Password</label>
               <div className="relative">
                 <input
+                  id="password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -156,6 +158,7 @@ export default function Login({ onSuccess }: Props) {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}

@@ -37,3 +37,10 @@ uploads/
 .idea/
 *.swp
 backend/dev.db
+
+# Built UI copied into the backend for local/E2E runs; Playwright output
+backend/static/
+frontend/test-results/
+frontend/playwright-report/
+.coverage
+coverage.xml
