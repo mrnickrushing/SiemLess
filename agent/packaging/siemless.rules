@@ -1,0 +1,8 @@
+# /etc/audit/rules.d/siemless.rules: what SiemLess's auditd detections expect.
+# Load with: augenrules --load
+-a always,exit -F arch=b64 -S execve -k exec
+-a always,exit -F arch=b32 -S execve -k exec
+-w /etc/shadow -p r -k shadow_read
+-w /etc/gshadow -p r -k shadow_read
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d/ -p wa -k sudoers

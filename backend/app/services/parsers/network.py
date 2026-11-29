@@ -153,3 +153,23 @@ def parse_suricata(rec: dict) -> dict:
         "log_type": "suricata",
         "parsed_fields": rec,
     }
+
+
+
+# --- SiemLess endpoint agent events (agent/internal/fim) -------------------------------------
+
+def is_agent_fim(data: Any) -> bool:
+    return isinstance(data, dict) and data.get("siemless_agent") == "fim" and "path" in data
+
+
+def parse_agent_fim(rec: dict) -> dict:
+    action = rec.get("action") if rec.get("action") in ("created", "modified", "deleted") else "modified"
+    return {
+        "timestamp": parse_ts(rec.get("time")),
+        "hostname": rec.get("host"),
+        "process": "siemless-agent",
+        "action": action,
+        "message": f"FIM: {rec.get('path')} {action}",
+        "severity": "low", "category": "file", "log_type": "fim",
+        "parsed_fields": rec,
+    }

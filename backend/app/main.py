@@ -20,6 +20,8 @@ from app.routers import alerts, auth, auth_oidc, events, ingest, rules, saved_se
 from app.routers import watchlists
 from app.routers import scim
 from app.routers import packs as packs_router
+from app.routers import endpoints as endpoints_router
+from app.routers import purple as purple_router
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
 from app.routers import ai as ai_router
@@ -117,6 +119,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         packs_task = _asyncio.create_task(_pack_sync_loop())
     except Exception as exc:
         logger.warning("Content packs failed to load: %s", exc)
+
+    # Purple-team: resolve executed atomic tests as detected / missed
+    purple_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.purple import evaluation_loop as _purple_loop
+        purple_task = _asyncio.create_task(_purple_loop())
+    except Exception as exc:
+        logger.warning("Purple-team evaluation failed to start: %s", exc)
 
     # Expire playbook approvals nobody answered (resumes runs with their on_timeout policy)
     approval_task = None
@@ -224,6 +236,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         partition_task.cancel()
     if packs_task is not None:
         packs_task.cancel()
+    if purple_task is not None:
+        purple_task.cancel()
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()
@@ -375,6 +389,8 @@ app.include_router(auth_oidc.router, prefix=_API_PREFIX)
 app.include_router(events.router, prefix=_API_PREFIX)
 app.include_router(scim.router, prefix=_API_PREFIX)
 app.include_router(packs_router.router, prefix=_API_PREFIX)
+app.include_router(endpoints_router.router, prefix=_API_PREFIX)
+app.include_router(purple_router.router, prefix=_API_PREFIX)
 
 
 @app.exception_handler(scim._ScimError)

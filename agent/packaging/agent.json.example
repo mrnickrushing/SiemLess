@@ -1,0 +1,9 @@
+{
+  "server": "https://siemless.example.com",
+  "log_paths": ["/var/log/auth.log", "/var/log/secure", "/var/log/audit/audit.log", "/var/log/syslog"],
+  "fim_paths": ["/etc/passwd", "/etc/shadow", "/etc/group", "/etc/sudoers", "/etc/sudoers.d", "/etc/ssh/sshd_config",
+                "/root/.ssh/authorized_keys", "/etc/crontab", "/etc/cron.d", "/etc/ld.so.preload"],
+  "fim_interval_sec": 300,
+  "poll_sec": 15,
+  "allow_atomic": false
+}

@@ -1,0 +1,279 @@
+// siemless-agent: the SiemLess endpoint agent.
+//
+//	siemless-agent -config /etc/siemless/agent.json -enroll-token <enroll-scoped token>   # first run
+//	siemless-agent -config /etc/siemless/agent.json                                       # afterwards
+//
+// It ships log files and file-integrity events to SiemLess, reports installed
+// software, and carries out a fixed set of commands: isolate / unisolate the
+// host, refresh inventory, and (only with --allow-atomic) run a purple-team test
+// from its built-in catalog. It never executes command lines it receives.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"runtime"
+	"sort"
+	"syscall"
+	"time"
+
+	"github.com/mrnickrushing/siemless/agent/internal/atomic"
+	"github.com/mrnickrushing/siemless/agent/internal/client"
+	"github.com/mrnickrushing/siemless/agent/internal/config"
+	"github.com/mrnickrushing/siemless/agent/internal/fim"
+	"github.com/mrnickrushing/siemless/agent/internal/inventory"
+	"github.com/mrnickrushing/siemless/agent/internal/isolate"
+	"github.com/mrnickrushing/siemless/agent/internal/state"
+	"github.com/mrnickrushing/siemless/agent/internal/tail"
+)
+
+var version = "1.1.0" // set by -ldflags "-X main.version=..."
+
+const maxBatchLines = 2000
+
+type agent struct {
+	cfg      config.Config
+	st       *state.State
+	api      *client.Client
+	hostname string
+	lastInv  time.Time
+	lastFIM  time.Time
+	shipped  int
+	errors   int
+}
+
+func main() {
+	cfgPath := flag.String("config", defaultConfigPath(), "path to the agent JSON config")
+	enroll := flag.String("enroll-token", os.Getenv("SIEMLESS_ENROLL_TOKEN"), "enroll-scoped token (first run)")
+	server := flag.String("server", "", "SiemLess URL (overrides the config)")
+	allowAtomic := flag.Bool("allow-atomic", false, "allow purple-team tests from the built-in catalog (lab hosts only)")
+	once := flag.Bool("once", false, "run one cycle and exit (testing)")
+	showVersion := flag.Bool("version", false, "print the version")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println("siemless-agent", version)
+		return
+	}
+	cfg, err := config.Load(*cfgPath)
+	if *server != "" {
+		cfg.Server = *server
+		err = cfg.Validate()
+	}
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	cfg.AllowAtomic = cfg.AllowAtomic || *allowAtomic
+
+	st, err := state.Load(cfg.StateFile)
+	if err != nil {
+		log.Fatalf("state: %v", err)
+	}
+	api, err := client.New(cfg.Server, cfg.CAFile)
+	if err != nil {
+		log.Fatalf("client: %v", err)
+	}
+	host, _ := os.Hostname()
+	a := &agent{cfg: cfg, st: st, api: api, hostname: host}
+
+	if st.Token == "" {
+		if *enroll == "" {
+			log.Fatal("not enrolled: pass -enroll-token (an enroll-scoped token from Settings → API tokens)")
+		}
+		if err := a.enroll(*enroll); err != nil {
+			log.Fatalf("enrolment failed: %v", err)
+		}
+	}
+	api.Token = st.Token
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log.Printf("siemless-agent %s running for %s (atomic tests %s)", version, cfg.Server,
+		map[bool]string{true: "ENABLED", false: "disabled"}[cfg.AllowAtomic])
+	for {
+		a.cycle(ctx)
+		if *once {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			_ = st.Save()
+			return
+		case <-time.After(time.Duration(cfg.PollSec) * time.Second):
+		}
+	}
+}
+
+func defaultConfigPath() string {
+	if runtime.GOOS == "windows" {
+		return `C:\ProgramData\SiemLess\agent.json`
+	}
+	return "/etc/siemless/agent.json"
+}
+
+func capabilities(allowAtomic bool) map[string]any {
+	ids := make([]string, 0, len(atomic.Catalog))
+	for id, t := range atomic.Catalog {
+		if t.OS == runtime.GOOS {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return map[string]any{"logs": true, "fim": true, "inventory": true,
+		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": allowAtomic, "atomic_tests": ids}
+}
+
+func localIPs() []string {
+	var out []string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() && !ipn.IP.IsLinkLocalUnicast() {
+			out = append(out, ipn.IP.String())
+		}
+	}
+	return out
+}
+
+func (a *agent) enroll(token string) error {
+	resp, err := a.api.Enroll(token, client.EnrollRequest{
+		Hostname: a.hostname, OS: runtime.GOOS, Arch: runtime.GOARCH, AgentVersion: version,
+		IPAddresses: localIPs(), Capabilities: capabilities(a.cfg.AllowAtomic), AtomicOptIn: a.cfg.AllowAtomic,
+	})
+	if err != nil {
+		return err
+	}
+	a.st.EndpointID, a.st.Token = resp.EndpointID, resp.Token
+	log.Printf("enrolled as endpoint %s", resp.EndpointID)
+	return a.st.Save()
+}
+
+func (a *agent) cycle(ctx context.Context) {
+	a.shipLogs()
+	if time.Since(a.lastFIM) >= time.Duration(a.cfg.FIMIntervalSec)*time.Second {
+		a.runFIM()
+	}
+	if time.Since(a.lastInv) >= 24*time.Hour {
+		a.sendInventory(ctx)
+	}
+	a.handleCommands(ctx)
+	hb := client.Heartbeat{AgentVersion: version, IPAddresses: localIPs(), Isolated: a.st.Isolated,
+		Capabilities: capabilities(a.cfg.AllowAtomic),
+		Stats: map[string]any{"lines_shipped": a.shipped, "errors": a.errors, "fim_files": len(a.st.FIM),
+			"goos": runtime.GOOS, "goarch": runtime.GOARCH}}
+	if err := a.api.Heartbeat(hb); err != nil {
+		a.fail("heartbeat", err)
+	}
+	if err := a.st.Save(); err != nil {
+		a.fail("state", err)
+	}
+}
+
+func (a *agent) fail(what string, err error) {
+	a.errors++
+	var he *client.HTTPError
+	if errors.As(err, &he) && he.Status == 401 {
+		log.Fatalf("%s: the server revoked this endpoint (401); re-enrol to continue", what)
+	}
+	log.Printf("%s: %v", what, err)
+}
+
+func (a *agent) shipLogs() {
+	for _, path := range a.cfg.LogPaths {
+		lines, next, err := tail.ReadNew(path, a.st.Offsets[path])
+		if err != nil {
+			a.fail("tail "+path, err)
+			continue
+		}
+		for start := 0; start < len(lines); start += maxBatchLines {
+			end := min(start+maxBatchLines, len(lines))
+			if err := a.api.Ship(lines[start:end], a.cfg.LogSource); err != nil {
+				a.fail("ship "+path, err)
+				goto nextFile // keep the old offset: retried next cycle
+			}
+			a.shipped += end - start
+		}
+		a.st.Offsets[path] = next
+	nextFile:
+	}
+}
+
+func (a *agent) runFIM() {
+	a.lastFIM = time.Now()
+	cur := fim.Scan(a.cfg.FIMPaths)
+	changes := fim.Diff(a.st.FIM, cur, a.hostname, time.Now())
+	if len(changes) > 0 {
+		if err := a.api.Ship(fim.Lines(changes), a.cfg.LogSource); err != nil {
+			a.fail("fim", err)
+			return // keep the old baseline so the changes are reported again
+		}
+	}
+	a.st.FIM = cur
+}
+
+func (a *agent) sendInventory(ctx context.Context) {
+	pkgs, err := inventory.Collect(ctx)
+	if err != nil {
+		a.fail("inventory", err)
+		return
+	}
+	if err := a.api.Inventory(pkgs); err != nil {
+		a.fail("inventory upload", err)
+		return
+	}
+	a.lastInv = time.Now()
+}
+
+func (a *agent) handleCommands(ctx context.Context) {
+	cmds, err := a.api.Commands()
+	if err != nil {
+		a.fail("commands", err)
+		return
+	}
+	for _, c := range cmds {
+		res := a.execute(ctx, c)
+		if err := a.api.Report(c.ID, res); err != nil {
+			a.fail("report", err)
+		}
+	}
+}
+
+func (a *agent) execute(ctx context.Context, c client.Command) client.Result {
+	switch c.Kind {
+	case "isolate", "unisolate":
+		ips, port, err := isolate.ServerEndpoints(a.cfg.Server)
+		if err != nil {
+			return client.Result{OK: false, Output: err.Error()}
+		}
+		apply, revert, err := isolate.Plan(runtime.GOOS, ips, port)
+		if err != nil {
+			return client.Result{OK: false, Output: err.Error()}
+		}
+		steps := apply
+		if c.Kind == "unisolate" {
+			steps = revert
+		}
+		out, err := isolate.Run(ctx, steps, c.Kind == "isolate")
+		if err != nil {
+			return client.Result{OK: false, Output: out + err.Error()}
+		}
+		a.st.Isolated = c.Kind == "isolate"
+		return client.Result{OK: true, Output: out, Details: map[string]any{"allowed": ips, "port": port}}
+	case "inventory":
+		a.lastInv = time.Time{}
+		a.sendInventory(ctx)
+		return client.Result{OK: true, Output: "inventory sent"}
+	case "atomic":
+		id, _ := c.Params["test_id"].(string)
+		out, err := atomic.Execute(ctx, id, a.cfg.AllowAtomic)
+		if err != nil {
+			return client.Result{OK: false, Output: out + " " + err.Error(), Details: map[string]any{"test_id": id}}
+		}
+		return client.Result{OK: true, Output: out, Details: map[string]any{"test_id": id}}
+	}
+	return client.Result{OK: false, Output: fmt.Sprintf("unknown command %q", c.Kind)}
+}

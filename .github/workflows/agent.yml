@@ -1,0 +1,45 @@
+name: Endpoint agent
+
+on:
+  push:
+    branches: [main]
+    paths: ["agent/**", ".github/workflows/agent.yml"]
+  pull_request:
+    paths: ["agent/**", ".github/workflows/agent.yml"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: agent/go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Build (linux amd64/arm64, windows amd64)
+        run: |
+          VERSION=$(grep -Po 'var version = "\K[^"]+' cmd/siemless-agent/main.go)
+          for target in linux/amd64 linux/arm64 windows/amd64; do
+            os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+              -o "dist/siemless-agent-$os-$arch$ext" ./cmd/siemless-agent
+          done
+          cp packaging/* dist/
+          (cd dist && sha256sum siemless-agent-* > SHA256SUMS-agent.txt && ls -l)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siemless-agent
+          path: agent/dist/*
+          if-no-files-found: error

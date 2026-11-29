@@ -1,0 +1,24 @@
+id: fim-critical-file-changed
+name: Security-Critical File Changed (FIM)
+description: The SiemLess agent's file integrity monitoring saw a change to an account, privilege, SSH or persistence file (passwd/shadow, sudoers, authorized_keys, sshd_config, cron, ld.so.preload). Outside a change window these are classic persistence and privilege-escalation edits.
+severity: high
+category: file
+mitre:
+  tactic: Persistence
+  techniques: [T1098.004, T1548.003, T1574.006, T1053.003, T1136.001]
+condition:
+  operator: AND
+  group_by: hostname
+  filters:
+    - {field: log_type, op: equals, value: fim}
+    - operator: OR
+      filters:
+        - {field: parsed_fields.path, op: in, value: [/etc/passwd, /etc/shadow, /etc/group, /etc/sudoers, /etc/ssh/sshd_config, /root/.ssh/authorized_keys, /etc/crontab, /etc/ld.so.preload]}
+        - {field: parsed_fields.path, op: startswith, value: [/etc/sudoers.d/, /etc/cron.d/]}
+        - {field: parsed_fields.path, op: endswith, value: /.ssh/authorized_keys}
+threshold: 1
+time_window: 300
+alert:
+  title: Critical file changed on {group}
+  description: "File integrity monitoring on {group} saw a change to a security-critical file."
+tags: [fim, endpoint, persistence]

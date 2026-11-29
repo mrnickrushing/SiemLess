@@ -1,0 +1,1 @@
+{"siemless_agent": "fim", "time": "2026-01-15T10:30:00Z", "host": "web01", "path": "/etc/sudoers", "action": "modified", "sha256": "9f2b5c0e8a1d4f6b3c7e2a9d8b1f0c4e6a3d5b7c9e1f2a4b6c8d0e2f4a6b8c0d", "previous_sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"}

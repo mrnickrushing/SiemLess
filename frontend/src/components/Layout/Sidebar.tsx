@@ -25,6 +25,7 @@ import {
   Cloud,
   PlugZap,
   Package,
+  Laptop,
   Zap,
   Monitor,
   Gauge,
@@ -68,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/watchlist', icon: <List className="w-5 h-5" />, label: 'Watchlists', hint: 'g w' },
       { to: '/mitre', icon: <Target className="w-5 h-5" />, label: 'ATT&CK Coverage', hint: 'g m' },
       { to: '/assets', icon: <Monitor className="w-5 h-5" />, label: 'Asset Inventory' },
+      { to: '/endpoints', icon: <Laptop className="w-5 h-5" />, label: 'Endpoints & Purple Team' },
     ],
   },
   {
