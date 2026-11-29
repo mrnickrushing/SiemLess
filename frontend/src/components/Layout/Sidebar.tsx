@@ -26,6 +26,7 @@ import {
   PlugZap,
   Package,
   Laptop,
+  LayoutGrid,
   Zap,
   Monitor,
   Gauge,
@@ -58,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/events', icon: <Activity className="w-5 h-5" />, label: 'Event Explorer', hint: 'g e' },
       { to: '/search', icon: <Search className="w-5 h-5" />, label: 'Hunt Search', hint: 'g s' },
       { to: '/saved-searches', icon: <Bookmark className="w-5 h-5" />, label: 'Saved Hunts' },
+      { to: '/dashboards', icon: <LayoutGrid className="w-5 h-5" />, label: 'Dashboards & Schedules' },
     ],
   },
   {

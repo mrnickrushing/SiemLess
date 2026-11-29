@@ -22,6 +22,7 @@ from app.routers import scim
 from app.routers import packs as packs_router
 from app.routers import endpoints as endpoints_router
 from app.routers import purple as purple_router
+from app.routers import dashboards as dashboards_router
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
 from app.routers import ai as ai_router
@@ -119,6 +120,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         packs_task = _asyncio.create_task(_pack_sync_loop())
     except Exception as exc:
         logger.warning("Content packs failed to load: %s", exc)
+
+    # Scheduled searches (alerts / emailed reports) and a starter dashboard
+    scheduled_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.database import AsyncSessionLocal
+        from app.routers.dashboards import seed_default_dashboard
+        from app.services.scheduled import scheduler_loop
+
+        async with AsyncSessionLocal() as _db:
+            await seed_default_dashboard(_db)
+        scheduled_task = _asyncio.create_task(scheduler_loop())
+    except Exception as exc:
+        logger.warning("Scheduled searches failed to start: %s", exc)
 
     # Purple-team: resolve executed atomic tests as detected / missed
     purple_task = None
@@ -238,6 +254,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         packs_task.cancel()
     if purple_task is not None:
         purple_task.cancel()
+    if scheduled_task is not None:
+        scheduled_task.cancel()
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()
@@ -391,6 +409,7 @@ app.include_router(scim.router, prefix=_API_PREFIX)
 app.include_router(packs_router.router, prefix=_API_PREFIX)
 app.include_router(endpoints_router.router, prefix=_API_PREFIX)
 app.include_router(purple_router.router, prefix=_API_PREFIX)
+app.include_router(dashboards_router.router, prefix=_API_PREFIX)
 
 
 @app.exception_handler(scim._ScimError)
