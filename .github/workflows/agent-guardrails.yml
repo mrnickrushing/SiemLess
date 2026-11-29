@@ -44,8 +44,8 @@ jobs:
       ADMIN_PASSWORD: Ci-Guardrail-Password-1
       SECRET_KEY: ci-guardrails-3f9a1c7e5b2d8046a1c9e7f3b5d2a8c4
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -94,7 +94,7 @@ jobs:
           EOF
           cat ../reports/eval-careful/report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: agent-guardrail-reports
