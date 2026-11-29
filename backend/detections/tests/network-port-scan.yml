@@ -1,0 +1,19 @@
+rule: network-port-scan
+cases:
+  - name: 25 rejected connections to distinct ports fires
+    expect: alert
+    events:
+      - sample: network/zeek_conn_rejected.json
+        repeat: 25
+        patch: {id.resp_p: "{i}"}
+  - name: 25 rejected connections to the same port (a broken client) stays quiet
+    expect: no_alert
+    events:
+      - sample: network/zeek_conn_rejected.json
+        repeat: 25
+  - name: established connections to many ports stay quiet
+    expect: no_alert
+    events:
+      - sample: network/zeek_conn_rejected.json
+        repeat: 25
+        patch: {id.resp_p: "{i}", conn_state: SF}

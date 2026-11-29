@@ -1,0 +1,18 @@
+rule: network-ssh-brute-force-zeek
+cases:
+  - name: 12 failed SSH auths from one source fires
+    expect: alert
+    events:
+      - sample: network/zeek_ssh.json
+        repeat: 12
+  - name: successful logins stay quiet
+    expect: no_alert
+    events:
+      - sample: network/zeek_ssh.json
+        repeat: 12
+        patch: {auth_success: true}
+  - name: nine failures stays under the threshold
+    expect: no_alert
+    events:
+      - sample: network/zeek_ssh.json
+        repeat: 9

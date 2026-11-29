@@ -1,0 +1,24 @@
+id: network-dns-tunneling
+name: DNS Tunneling (long, unique subdomains)
+description: One host resolves ten or more distinct names whose first label is 40+ characters within five minutes, the encoded-data pattern of DNS tunnels (iodine, dnscat2, DNS C2 beacons). Works on Zeek dns.log and Suricata EVE dns.
+severity: high
+category: network
+mitre:
+  tactic: Command and Control
+  techniques: [T1071.004]
+condition:
+  operator: AND
+  group_by: source_ip
+  distinct: message
+  filters:
+    - operator: OR
+      filters:
+        - {field: parsed_fields.query, op: regex, value: '^[A-Za-z0-9_-]{40,}\.'}
+        - {field: parsed_fields.dns.rrname, op: regex, value: '^[A-Za-z0-9_-]{40,}\.'}
+    - {field: log_type, op: in, value: [zeek, suricata]}
+threshold: 10
+time_window: 300
+alert:
+  title: Possible DNS tunnel from {group}
+  description: "{group} resolved {count} distinct long, high-entropy subdomains in {window} seconds."
+tags: [network, dns, exfiltration, c2]

@@ -1,0 +1,26 @@
+rule: network-dns-tunneling
+cases:
+  - name: Zeek - 12 long encoded subdomains fires
+    expect: alert
+    events:
+      - sample: network/zeek_dns.json
+        repeat: 12
+        patch: {query: "mzxw6ytboi4dsmrrgq3tmnzygazdgnbvgy3tqojqgezdk{i}.t.evil-c2.example"}
+  - name: Suricata - 12 long encoded subdomains fires
+    expect: alert
+    events:
+      - sample: network/suricata_dns.json
+        repeat: 12
+        patch: {dns.rrname: "aGVsbG8gd29ybGQgdGhpcyBpcyBleGZpbHRyYXRlZCBkYXRh{i}.t.evil-c2.example"}
+  - name: a CDN-style long name repeated (one distinct name) stays quiet
+    expect: no_alert
+    events:
+      - sample: network/zeek_dns.json
+        repeat: 12
+        patch: {query: "d1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1.cloudfront.net"}
+  - name: normal lookups stay quiet
+    expect: no_alert
+    events:
+      - sample: network/zeek_dns.json
+        repeat: 12
+        patch: {query: "host{i}.example.com"}

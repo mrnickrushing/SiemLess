@@ -1,0 +1,1 @@
+{"ts": 1768471300.0, "uid": "CdnsT0x9a1", "id": {"orig_h": "10.0.5.31", "orig_p": 53211, "resp_h": "10.0.0.2", "resp_p": 53}, "proto": "udp", "trans_id": 41235, "query": "www.example.com", "qclass_name": "C_INTERNET", "qtype_name": "A", "rcode_name": "NOERROR", "answers": ["93.184.216.34"], "TTLs": [300.0]}

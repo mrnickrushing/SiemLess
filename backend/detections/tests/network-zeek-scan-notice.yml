@@ -1,0 +1,11 @@
+rule: network-zeek-scan-notice
+cases:
+  - name: Scan::Port_Scan notice fires
+    expect: alert
+    events:
+      - sample: network/zeek_notice.json
+  - name: an unrelated notice stays quiet
+    expect: no_alert
+    events:
+      - sample: network/zeek_notice.json
+        patch: {note: "SSL::Invalid_Server_Cert"}

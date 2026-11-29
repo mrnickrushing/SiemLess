@@ -1,0 +1,21 @@
+id: network-suricata-high-severity
+name: Suricata High-Severity Alert
+description: A Suricata signature with severity 1 matched (ET/Snort severity 1 covers exploit attempts, malware command and control, and known attack tools). The ATT&CK mapping is coarse; the signature name in the alert says what it actually was.
+severity: high
+category: intrusion
+mitre:
+  tactic: Command and Control
+  techniques: [T1071]
+condition:
+  operator: AND
+  group_by: source_ip
+  filters:
+    - {field: log_type, op: equals, value: suricata}
+    - {field: parsed_fields.event_type, op: equals, value: alert}
+    - {field: parsed_fields.alert.severity, op: equals, value: 1}
+threshold: 1
+time_window: 300
+alert:
+  title: "Suricata: {group} matched a high-severity signature"
+  description: "{group} triggered a severity-1 Suricata signature ({count} hits in {window} seconds)."
+tags: [network, suricata, ids]

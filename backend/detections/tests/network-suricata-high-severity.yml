@@ -1,0 +1,15 @@
+rule: network-suricata-high-severity
+cases:
+  - name: severity-1 Metasploit payload signature fires
+    expect: alert
+    events:
+      - sample: network/suricata_alert.json
+  - name: severity-3 policy alert stays quiet
+    expect: no_alert
+    events:
+      - sample: network/suricata_alert.json
+        patch: {alert.severity: 3, alert.signature: "ET POLICY curl User-Agent Outbound"}
+  - name: non-alert EVE records stay quiet
+    expect: no_alert
+    events:
+      - sample: network/suricata_dns.json
