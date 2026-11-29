@@ -158,11 +158,11 @@ async def pull_now(
     """
     try:
         result = await feed_manager.pull_now(feed_id)
-        return result
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+    if result.get("error"):
+        raise HTTPException(status_code=502, detail=result["error"])
+    return result
 
 
 def _feed_to_dict(f: ThreatFeedConnector) -> dict:

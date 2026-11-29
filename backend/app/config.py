@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # Threat intel
     THREAT_INTEL_VIRUSTOTAL_KEY: Optional[str] = None
     THREAT_INTEL_ABUSEIPDB_KEY: Optional[str] = None
+    # Retro-hunt indicators a feed pull adds over this many days of stored events (0 = off).
+    RETROHUNT_DAYS: int = 30
+    RETROHUNT_MAX_INDICATORS: int = 5000
 
     # SMTP
     SMTP_HOST: Optional[str] = None

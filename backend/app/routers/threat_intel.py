@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -279,6 +279,8 @@ async def bulk_import(
         if file.filename and file.filename.endswith(".json"):
             try:
                 data = json.loads(text)
+                if isinstance(data, dict) and data.get("type") == "bundle":
+                    return await _import_stix(db, data)
                 if isinstance(data, list):
                     indicators = data
                 elif isinstance(data, dict) and "indicators" in data:
@@ -317,6 +319,69 @@ async def bulk_import(
     await db.commit()
 
     return {"imported": imported, "total": len(indicators), "skipped": len(indicators) - imported}
+
+
+async def _import_stix(db: AsyncSession, bundle: dict) -> dict:
+    from app.services.feed_connectors.base import upsert_indicators
+    from app.services.feed_connectors.stix import indicators_from_bundle
+
+    try:
+        res = indicators_from_bundle(bundle, "stix")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    new = await upsert_indicators(db, res.indicators, "stix")
+    await db.commit()
+    return {"imported": len(new), "total": len(res.indicators), "skipped": len(res.indicators) - len(new),
+            "non_atomic_patterns": res.skipped, "revoked": res.revoked,
+            "new_indicators": [{"indicator_type": t, "value": v} for t, v in new[:500]]}
+
+
+@router.post("/import/stix", summary="Import indicators from a STIX 2.1 bundle")
+async def import_stix(bundle: dict, db: AsyncSession = Depends(get_db)) -> dict:
+    """Atomic STIX patterns (equality comparisons joined by OR) become indicators; others are counted and skipped."""
+    return await _import_stix(db, bundle)
+
+
+class RetroHuntRequest(BaseModel):
+    indicator_ids: list[uuid.UUID] = []
+    values: list[str] = []
+    source: Optional[str] = None
+    days: int = 30
+    raise_alerts: bool = True
+
+
+@router.post("/retro-hunt", summary="Search stored events for indicators")
+async def retro_hunt_endpoint(req: RetroHuntRequest, db: AsyncSession = Depends(get_db)) -> dict:
+    """
+    Look for indicators in events already stored over the last ``days`` (1-365).
+    Pick indicators by id, by value, or every indicator from one ``source``
+    (up to RETROHUNT_MAX_INDICATORS). Each indicator with hits raises one alert
+    unless ``raise_alerts`` is false.
+    """
+    from app.services.retrohunt import retro_hunt
+
+    if not 1 <= req.days <= 365:
+        raise HTTPException(status_code=422, detail="days must be between 1 and 365")
+    if not (req.indicator_ids or req.values or req.source):
+        raise HTTPException(status_code=422, detail="give indicator_ids, values or source")
+    q = select(ThreatIndicator.indicator_type, ThreatIndicator.value)
+    conds = []
+    if req.indicator_ids:
+        conds.append(ThreatIndicator.id.in_(req.indicator_ids[:5000]))
+    if req.values:
+        conds.append(ThreatIndicator.value.in_([v.strip() for v in req.values[:5000]]))
+    if req.source:
+        conds.append(ThreatIndicator.source == req.source)
+    rows = (await db.execute(q.where(or_(*conds)).limit(settings.RETROHUNT_MAX_INDICATORS))).all()
+    pairs = [(r.indicator_type, r.value) for r in rows]
+    # Values that are not stored indicators are still hunted (ad-hoc IoCs), without an intel record.
+    known = {v for _, v in pairs}
+    for v in req.values[:5000]:
+        v = v.strip()
+        t = _detect_indicator_type(v)
+        if v and v not in known and t != "unknown":
+            pairs.append((t, v.lower() if t != "ip" else v))
+    return await retro_hunt(db, pairs, days=req.days, raise_alerts=req.raise_alerts)
 
 
 # ---------------------------------------------------------------------------

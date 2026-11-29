@@ -3,8 +3,9 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from app.config import settings
 from app.database import AsyncSessionLocal
 from app.models.threat_feed import ThreatFeedConnector
 
@@ -46,28 +47,44 @@ class FeedManager:
         	ValueError: If no feed with the given `feed_id` exists.
         """
         async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(ThreatFeedConnector).where(ThreatFeedConnector.id == feed_id)
-            )
-            row = result.scalar_one_or_none()
+            row = await db.get(ThreatFeedConnector, feed_id)
             if row is None:
                 raise ValueError(f"Feed {feed_id} not found")
-            count = await self._pull_one(db, row)
+            return await self.pull_feed(db, row)
+
+    async def pull_feed(self, db, row: ThreatFeedConnector, now: datetime | None = None) -> dict:
+        """Pull one feed, record the outcome on its row, then retro-hunt what it added."""
+        now = now or datetime.now(timezone.utc)
+        row_id, name = row.id, row.name
+        try:
+            connector = self._get_connector(row)
+            count = await connector.pull(db, since=row.last_pulled_at)
+        except Exception as exc:
+            await db.rollback()
+            error = str(exc)[:500]
+            await db.execute(update(ThreatFeedConnector).where(ThreatFeedConnector.id == row_id)
+                             .values(last_error=error))
             await db.commit()
-            return {"indicators_added": count}
+            logger.warning("Feed %s pull failed: %s", name, exc)
+            return {"indicators_added": 0, "error": error}
+        row.last_pulled_at = now
+        row.indicator_count = (row.indicator_count or 0) + count
+        row.last_error = None
+        await db.commit()
+        out: dict = {"indicators_added": count}
+        new = connector.new_indicators[: settings.RETROHUNT_MAX_INDICATORS]
+        if new and settings.RETROHUNT_DAYS > 0:
+            try:
+                from app.services.retrohunt import retro_hunt
+                hunt = await retro_hunt(db, new, days=settings.RETROHUNT_DAYS, now=now)
+                out["retro_hunt"] = {k: hunt[k] for k in ("indicators_matched", "events_matched", "alert_ids")}
+            except Exception as exc:
+                await db.rollback()
+                logger.warning("Retro-hunt after %s pull failed: %s", name, exc)
+        return out
 
     async def _poll_loop(self) -> None:
-        """
-        Background loop that periodically polls enabled threat feeds and updates their stored metadata.
-        
-        On each iteration it waits one hour, loads all enabled ThreatFeedConnector records, and for each feed
-        whose configured pull interval has elapsed (or that has never been pulled) performs a pull via
-        _self._pull_one_. On successful pulls it sets `last_pulled_at` to the current UTC time, increments
-        `indicator_count` (treating `None` as zero), and clears `last_error`. If a per-feed pull raises an
-        exception, `last_error` is set to the exception text truncated to 500 characters and a warning is logged.
-        All changes are committed after processing the batch of feeds. Unhandled errors from the outer loop
-        are logged and the loop continues.
-        """
+        """Every hour, pull each enabled feed whose interval has elapsed (see pull_feed)."""
         while True:
             await asyncio.sleep(3600)  # Check every hour
             try:
@@ -77,37 +94,16 @@ class FeedManager:
                             ThreatFeedConnector.enabled == True  # noqa: E712
                         )
                     )
-                    feeds = result.scalars().all()
-                    for feed in feeds:
-                        now = datetime.now(timezone.utc)
-                        last = feed.last_pulled_at
-                        interval = timedelta(hours=feed.pull_interval_hours)
-                        if last is None or (now - last) >= interval:
-                            try:
-                                count = await self._pull_one(db, feed)
-                                feed.last_pulled_at = now
-                                feed.indicator_count = (feed.indicator_count or 0) + count
-                                feed.last_error = None
-                            except Exception as exc:
-                                feed.last_error = str(exc)[:500]
-                                logger.warning("Feed %s pull failed: %s", feed.name, exc)
+                    due = [f.id for f in result.scalars().all()
+                           if f.last_pulled_at is None
+                           or datetime.now(timezone.utc) - f.last_pulled_at >= timedelta(hours=f.pull_interval_hours)]
+                    for feed_id in due:
+                        feed = await db.get(ThreatFeedConnector, feed_id)
+                        if feed is not None:
+                            await self.pull_feed(db, feed)
                     await db.commit()
             except Exception as exc:
                 logger.error("Feed manager poll loop error: %s", exc)
-
-    async def _pull_one(self, db, row: ThreatFeedConnector) -> int:
-        """
-        Pulls indicators for a single feed connector and returns the number added.
-        
-        Parameters:
-            db (AsyncSession): Async database session passed to the connector's pull method.
-            row (ThreatFeedConnector): Feed record whose configuration is used; `row.last_pulled_at` is provided as the `since` argument.
-        
-        Returns:
-            int: Number of indicators added by the pull.
-        """
-        connector = self._get_connector(row)
-        return await connector.pull(db, since=row.last_pulled_at)
 
     def _get_connector(self, row: ThreatFeedConnector):
         """
@@ -128,6 +124,9 @@ class FeedManager:
         elif row.feed_type == "opencti":
             from app.services.feed_connectors.opencti import OpenCTIFeedConnector
             return OpenCTIFeedConnector(row.url, row.api_key)
+        elif row.feed_type == "taxii":
+            from app.services.feed_connectors.taxii import TAXIIFeedConnector
+            return TAXIIFeedConnector(row.url, row.api_key)
         else:
             raise ValueError(f"Unknown feed type: {row.feed_type}")
 

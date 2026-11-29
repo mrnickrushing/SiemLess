@@ -11,6 +11,7 @@ import {
   RefreshCw,
   X,
   Upload,
+  History,
   AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -20,7 +21,10 @@ import {
   checkThreatIndicator,
   createThreatIndicator,
   deleteThreatIndicator,
+  importIndicators,
+  retroHunt,
 } from '../api/threatIntel';
+import type { RetroHuntResult } from '../api/threatIntel';
 import { SeverityBadge } from '../components/shared/SeverityBadge';
 import { TableSkeleton } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
@@ -221,6 +225,41 @@ const ThreatIntel: React.FC = () => {
   const [checkValue, setCheckValue] = useState('');
   const [checkResult, setCheckResult] = useState<{ matched: boolean; indicator: ThreatIndicator | null } | null>(null);
   const [isChecking, setIsChecking] = useState(false);
+  const [huntOpen, setHuntOpen] = useState(false);
+  const [huntValues, setHuntValues] = useState('');
+  const [huntSource, setHuntSource] = useState('');
+  const [huntDays, setHuntDays] = useState(30);
+  const [huntResult, setHuntResult] = useState<RetroHuntResult | null>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  const importMutation = useMutation({
+    mutationFn: importIndicators,
+    onSuccess: (r) => {
+      const extra = r.non_atomic_patterns ? `, ${r.non_atomic_patterns} non-atomic STIX patterns skipped` : '';
+      toast.success(`Imported ${r.imported} of ${r.total} indicators${extra}`);
+      queryClient.invalidateQueries({ queryKey: ['threat-indicators'] });
+      queryClient.invalidateQueries({ queryKey: ['threat-intel-stats'] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const huntMutation = useMutation({
+    mutationFn: retroHunt,
+    onSuccess: (r) => {
+      setHuntResult(r);
+      toast.success(`${r.indicators_matched} of ${r.indicators_checked} indicators found in the last ${r.days} days`);
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const runHunt = () => {
+    const values = huntValues.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean);
+    if (!values.length && !huntSource.trim()) {
+      toast.error('Enter indicator values or a source');
+      return;
+    }
+    huntMutation.mutate({ values, source: huntSource.trim() || undefined, days: huntDays });
+  };
   const queryClient = useQueryClient();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
@@ -282,12 +321,29 @@ const ThreatIntel: React.FC = () => {
           <button onClick={() => refetch()} disabled={isFetching} className="cyber-btn-secondary flex items-center gap-2">
             <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
           </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,.csv"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) importMutation.mutate(f);
+              e.target.value = '';
+            }}
+          />
           <button
-            onClick={() => toast('Bulk import coming soon', { icon: '📤' })}
+            onClick={() => fileRef.current?.click()}
+            disabled={importMutation.isPending}
             className="cyber-btn-secondary flex items-center gap-2"
+            title="STIX 2.1 bundle (.json), indicator list (.json) or CSV"
           >
             <Upload className="w-4 h-4" />
             Import
+          </button>
+          <button onClick={() => setHuntOpen((o) => !o)} className="cyber-btn-secondary flex items-center gap-2">
+            <History className="w-4 h-4" />
+            Retro-hunt
           </button>
           <button
             onClick={() => setAddFormOpen(true)}
@@ -298,6 +354,74 @@ const ThreatIntel: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {huntOpen && (
+        <div className="cyber-card p-4 mb-6">
+          <h2 className="text-sm font-semibold text-cyber-text mb-1">Retro-hunt stored events</h2>
+          <p className="text-xs text-cyber-muted mb-3">
+            Search events already stored for IPs, domains, URLs or hashes. Feed pulls do this automatically for the
+            indicators they add; each indicator found raises one alert.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <textarea
+              value={huntValues}
+              onChange={(e) => setHuntValues(e.target.value)}
+              placeholder="203.0.113.9, evil.example, …"
+              aria-label="Indicator values"
+              className="cyber-input md:col-span-2 h-20"
+            />
+            <div className="space-y-2">
+              <input
+                value={huntSource}
+                onChange={(e) => setHuntSource(e.target.value)}
+                placeholder="or every indicator from source (taxii, misp…)"
+                aria-label="Indicator source"
+                className="cyber-input w-full"
+              />
+              <label className="flex items-center gap-2 text-xs text-cyber-muted">
+                Days
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={huntDays}
+                  onChange={(e) => setHuntDays(Number(e.target.value) || 30)}
+                  className="cyber-input w-20"
+                />
+              </label>
+            </div>
+            <button onClick={runHunt} disabled={huntMutation.isPending} className="cyber-btn-primary self-start">
+              {huntMutation.isPending ? 'Hunting…' : 'Run retro-hunt'}
+            </button>
+          </div>
+          {huntResult && (
+            <div className="mt-4 text-sm">
+              <p className="text-cyber-muted mb-2">
+                {huntResult.indicators_matched} of {huntResult.indicators_checked} indicators matched{' '}
+                {huntResult.events_matched} events; {huntResult.alert_ids.length} alerts raised or updated.
+              </p>
+              {huntResult.matches.length > 0 && (
+                <table className="w-full text-left text-xs">
+                  <thead className="text-cyber-muted">
+                    <tr><th className="py-1">Indicator</th><th>Events</th><th>First seen</th><th>Last seen</th><th>Hosts</th></tr>
+                  </thead>
+                  <tbody>
+                    {huntResult.matches.map((m) => (
+                      <tr key={`${m.indicator_type}:${m.value}`} className="border-t border-cyber-border">
+                        <td className="py-1 font-mono text-cyber-text">{m.indicator_type}: {m.value}</td>
+                        <td>{m.events}</td>
+                        <td>{formatTs(m.first_seen)}</td>
+                        <td>{formatTs(m.last_seen)}</td>
+                        <td className="truncate max-w-xs">{m.hosts.join(', ') || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Stats */}
       {stats && (

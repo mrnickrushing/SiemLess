@@ -160,6 +160,13 @@ class ThreatIntelService:
                 if indicator_type not in ("hash_md5", "hash_sha256", "hash_sha1"):
                     indicator_type = "hash_md5"
                 out.append(("hash", indicator_type, hash_val))
+        for field in ("query", "domain", "dns_query", "server_name", "host"):
+            dom = pf.get(field)
+            if isinstance(dom, str) and RE_DOMAIN.match(dom):
+                out.append(("domain", "domain", dom.lower().rstrip(".")))
+        url = pf.get("url")
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            out.append(("url", "url", url))
         return out
 
     async def enrich_events(self, db: AsyncSession, event_dicts: list[dict]) -> list[dict]:
