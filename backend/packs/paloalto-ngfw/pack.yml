@@ -1,6 +1,6 @@
 id: paloalto-ngfw
 name: Palo Alto Networks NGFW (PAN-OS syslog)
-version: 1.0.0
+version: 1.0.1
 description: >
   PAN-OS TRAFFIC and THREAT logs in the default CSV syslog format. Detects
   high/critical threats the firewall let through and port scans the firewall

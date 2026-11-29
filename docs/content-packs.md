@@ -60,9 +60,11 @@ How the three formats work:
 - **`json`**: matched on keys and values after the built-in formats
   (CloudTrail, Okta, Zeek and so on) have had their turn.
 
-Regexes with nested quantifiers are refused, because they risk catastrophic
-backtracking. Templates substitute fields only; there is no expression
-evaluation.
+Pack regexes run on [RE2](https://github.com/google/re2/wiki/Syntax), which
+matches in linear time, so an uploaded pack cannot cause catastrophic
+backtracking. RE2 has no backreferences or lookarounds, and patterns that use
+them are refused, as are nested quantifiers. Templates substitute fields
+only; there is no expression evaluation.
 
 ## The tests gate the install
 

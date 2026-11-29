@@ -25,3 +25,4 @@ google-cloud-logging>=3.10.0
 confluent-kafka>=2.4.0
 defusedxml>=0.7.1
 anthropic>=2.14.0
+google-re2>=1.1            # linear-time regexes for content-pack parsers (also used by pySigma)

@@ -1,7 +1,7 @@
 id: paloalto-ngfw-threat
 log_type: paloalto
 format: csv
-prefix: '^(?:<\d{1,3}>)?(?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d )?(?P<device>[\w.-]+)? ?(?=1,\d{4}/)'
+prefix: '^(?:<\d{1,3}>)?(?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d )?(?:(?P<device>[\w.-]+) )?'
 columns: [future_use1, receive_time, serial, type, subtype, future_use2, generated_time, src, dst, natsrc, natdst, rule, srcuser, dstuser, app, vsys, from_zone, to_zone, inbound_if, outbound_if, log_action, future_use3, sessionid, repeatcnt, sport, dport, natsport, natdport, flags, proto, action, misc, threatid, threat_category, severity, direction]
 match:
   equals: {type: THREAT}

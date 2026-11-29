@@ -168,3 +168,17 @@ async def test_upload_requires_a_trusted_signature_and_passing_tests(api):
     assert ok.status_code == 200, ok.text
     listed = next(p for p in (await c.get("/packs")).json() if p["id"] == pid)
     assert listed["installed"]["source"] == "upload" and listed["installed"]["signed_by"]
+
+
+def test_pack_regexes_run_on_re2():
+    import time
+
+    from app.services.packs.parsers import _safe_regex
+
+    for bad in [r"(a)\1", r"foo(?=bar)", r"(?<!x)y"]:
+        with pytest.raises(ValueError, match="RE2"):
+            _safe_regex(bad)
+    rx = _safe_regex(r"^(?:a|aa)+$")       # exponential on a backtracking engine
+    start = time.perf_counter()
+    assert rx.search("a" * 50_000 + "b") is None
+    assert time.perf_counter() - start < 1.0

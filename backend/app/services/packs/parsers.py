@@ -24,6 +24,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional, Union
 
+import re2
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.services.parsers._util import parse_ts, valid_ip
@@ -35,10 +36,22 @@ EVENT_FIELDS = ("timestamp", "source_ip", "destination_ip", "source_port", "dest
 SEVERITIES = ("low", "medium", "high", "critical")
 
 
-def _safe_regex(pattern: str) -> re.Pattern:
+_RE2_OPTIONS = re2.Options()
+_RE2_OPTIONS.log_errors = False
+
+
+def _safe_regex(pattern: str):
+    """
+    Pack regexes come from uploaded files, so they run on RE2 (linear time, no
+    catastrophic backtracking) rather than Python's backtracking engine. RE2 has
+    no backreferences or lookarounds; patterns that need them are refused.
+    """
     if _NESTED_QUANTIFIER.search(pattern):
         raise ValueError(f"regex has a nested quantifier (catastrophic backtracking risk): {pattern[:80]}")
-    return re.compile(pattern)
+    try:
+        return re2.compile(pattern, options=_RE2_OPTIONS)
+    except re2.error as exc:
+        raise ValueError(f"regex is not supported (RE2 syntax, no backreferences or lookarounds): {exc}") from None
 
 
 def _ip(value: Any) -> Optional[str]:
@@ -126,9 +139,9 @@ class ParserSpec(BaseModel):
 class DeclarativeParser:
     def __init__(self, spec: ParserSpec, pack_id: str):
         self.spec, self.pack_id = spec, pack_id
-        self._prefix = re.compile(spec.prefix) if spec.prefix else None
-        self._pattern = re.compile(spec.pattern) if spec.pattern else None
-        self._match_rx = {k: re.compile(v) for k, v in spec.match.regex.items()}
+        self._prefix = _safe_regex(spec.prefix) if spec.prefix else None
+        self._pattern = _safe_regex(spec.pattern) if spec.pattern else None
+        self._match_rx = {k: _safe_regex(v) for k, v in spec.match.regex.items()}
 
     # -- matching -----------------------------------------------------------
     def _matches(self, rec: dict) -> bool:
