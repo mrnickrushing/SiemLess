@@ -205,3 +205,30 @@ async def test_playbooks_run_for_new_alerts(env, monkeypatch):
         await store_events(db, [dict(ev) for ev in _events()])
     await asyncio.sleep(0.3)
     assert "SSH Brute Force from 203.0.113.9" in evaluated
+
+
+async def test_concurrent_batches_firing_the_same_rules_count_every_trigger(env):
+    """Rule counters are applied after commit, in id order: no lock held across the batch,
+    no deadlock between batches, and no lost increments."""
+    from sqlalchemy import func, select
+
+    from app.models.alert import Alert
+    from app.models.rule import CorrelationRule
+    from app.services import event_store
+    from app.services.event_store import store_events
+
+    async def one_batch():
+        async with env["sessions"]() as db:
+            return await store_events(db, [dict(ev) for ev in _events()] * 5)
+
+    results = await asyncio.gather(*(one_batch() for _ in range(4)))
+    assert all(len(r) == len(_events()) * 5 for r in results)
+    if event_store._background:
+        await asyncio.wait(list(event_store._background), timeout=10)
+    async with env["sessions"]() as db:
+        total = (await db.execute(select(func.coalesce(func.sum(CorrelationRule.trigger_count), 0)))).scalar()
+        hits = (await db.execute(select(func.coalesce(func.sum(Alert.hit_count), 0)))).scalar()
+    assert env["sent"], "the sample events should fire at least one rule"
+    assert total == len(env["sent"])
+    # every trigger either created an alert (hit 1) or deduplicated into one (+1)
+    assert hits == len(env["sent"])

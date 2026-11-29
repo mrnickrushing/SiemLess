@@ -20,7 +20,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.alert import Alert
@@ -38,6 +39,73 @@ from app.services.detection.state_backends import make_backend
 from app.services.risk_aggregation import risk_aggregation_service
 
 logger = logging.getLogger(__name__)
+
+
+_STATS_KEY = "siemless_rule_stats"
+
+
+# An alert that keeps deduplicating keeps its first and most recent evidence, not every event
+# id it ever matched (hit_count still counts every hit).
+MAX_ALERT_EVENT_IDS = 500
+_KEEP_FIRST_EVENT_IDS = 100
+
+
+def merge_event_ids(existing, new) -> list:
+    merged = list(existing or [])
+    seen = set(merged)
+    for eid in new or []:
+        if eid not in seen:
+            seen.add(eid)
+            merged.append(eid)
+    if len(merged) > MAX_ALERT_EVENT_IDS:
+        keep_last = MAX_ALERT_EVENT_IDS - _KEEP_FIRST_EVENT_IDS
+        merged = merged[:_KEEP_FIRST_EVENT_IDS] + merged[-keep_last:]
+    return merged
+
+
+def _stats(db: AsyncSession) -> dict:
+    return db.info.setdefault(_STATS_KEY, {"rules": {}, "suppressions": {}, "alerts": {}})
+
+
+def pop_rule_stats(db: AsyncSession) -> dict | None:
+    """Take the rule/suppression counters accumulated on ``db`` (call after commit)."""
+    stats = db.info.pop(_STATS_KEY, None)
+    if stats and (stats["rules"] or stats["suppressions"] or stats.get("alerts")):
+        return stats
+    return None
+
+
+async def flush_rule_stats(stats: dict, session_factory=None) -> None:
+    """Apply counters in one short transaction, in id order so concurrent flushes cannot deadlock."""
+    if session_factory is None:
+        from app.database import AsyncSessionLocal as session_factory
+    now_dt = datetime.now(timezone.utc)
+    try:
+        async with session_factory() as db:
+            for rid in sorted(stats["rules"], key=str):
+                c = stats["rules"][rid]
+                values: dict = {}
+                if c["triggered"]:
+                    values.update(trigger_count=CorrelationRule.trigger_count + c["triggered"], last_triggered=now_dt)
+                if c["suppressed"]:
+                    values.update(suppressed_count=CorrelationRule.suppressed_count + c["suppressed"])
+                if values:
+                    await db.execute(update(CorrelationRule).where(CorrelationRule.id == rid).values(**values))
+            for aid in sorted(stats.get("alerts", {}), key=str):
+                pending = stats["alerts"][aid]
+                alert = (await db.execute(
+                    select(Alert).where(Alert.id == aid).with_for_update())).scalar_one_or_none()
+                if alert is None:
+                    continue
+                alert.hit_count = (alert.hit_count or 1) + pending["hits"]
+                alert.event_ids = merge_event_ids(alert.event_ids, pending["event_ids"])
+                alert.risk_score = risk_aggregation_service.compute_alert_risk_score(alert)
+            for sid in sorted(stats["suppressions"], key=str):
+                await db.execute(update(RuleSuppression).where(RuleSuppression.id == sid).values(
+                    hit_count=RuleSuppression.hit_count + stats["suppressions"][sid], last_hit_at=now_dt))
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Rule statistics update failed: %s", exc)
 
 
 class CorrelationEngine:
@@ -162,6 +230,19 @@ class CorrelationEngine:
 
         return generated
 
+    @staticmethod
+    async def _record_trigger(db: AsyncSession, rule: CorrelationRule) -> None:
+        """Count a trigger for :func:`flush_rule_stats`.
+
+        Cached rule objects are shared by every concurrent request, so they are never attached to
+        ``db``; and updating the rule row inside the ingest transaction would hold its lock for the
+        whole batch, serialising (and deadlocking) concurrent batches that fire the same rules.
+        """
+        rs = _stats(db)["rules"].setdefault(rule.id, {"triggered": 0, "suppressed": 0})
+        rs["triggered"] += 1
+        set_committed_value(rule, "trigger_count", (rule.trigger_count or 0) + 1)
+        set_committed_value(rule, "last_triggered", datetime.now(timezone.utc))
+
     def _suppressed_by(self, rule: CorrelationRule, event: Any) -> RuleSuppression | None:
         now = datetime.now(timezone.utc)
         for sup in self._suppressions:
@@ -182,11 +263,12 @@ class CorrelationEngine:
 
         suppression = self._suppressed_by(rule, event)
         if suppression is not None:
-            suppression.hit_count = (suppression.hit_count or 0) + 1
-            suppression.last_hit_at = datetime.now(timezone.utc)
-            rule.suppressed_count = (rule.suppressed_count or 0) + 1
-            db.add(suppression)
-            db.add(rule)
+            stats = _stats(db)
+            stats["suppressions"][suppression.id] = stats["suppressions"].get(suppression.id, 0) + 1
+            rs = stats["rules"].setdefault(rule.id, {"triggered": 0, "suppressed": 0})
+            rs["suppressed"] += 1
+            set_committed_value(suppression, "hit_count", (suppression.hit_count or 0) + 1)
+            set_committed_value(rule, "suppressed_count", (rule.suppressed_count or 0) + 1)
             return None
 
         now = event.timestamp.timestamp() if event.timestamp else datetime.now(timezone.utc).timestamp()
@@ -272,23 +354,20 @@ class CorrelationEngine:
         existing_alert = existing_result.scalar_one_or_none()
 
         if existing_alert is not None:
-            # Increment hit_count and recalculate risk_score
-            existing_alert.hit_count = (existing_alert.hit_count or 1) + 1
-            # Merge new event IDs
-            existing_ids = list(existing_alert.event_ids or [])
-            for eid in event_ids:
-                if eid not in existing_ids:
-                    existing_ids.append(eid)
-            existing_alert.event_ids = existing_ids
-            existing_alert.risk_score = risk_aggregation_service.compute_alert_risk_score(existing_alert)
-            db.add(existing_alert)
+            # The row update is deferred to flush_rule_stats (post-commit, id order): updating it
+            # here would hold the alert's row lock for the whole batch and deadlock concurrent
+            # batches that dedupe into the same alerts. The in-memory copy reflects the new hit so
+            # notifications see it.
+            pending = _stats(db)["alerts"].setdefault(existing_alert.id, {"hits": 0, "event_ids": []})
+            pending["hits"] += 1
+            pending["event_ids"].extend(event_ids)
+            merged = merge_event_ids(existing_alert.event_ids, event_ids)
+            set_committed_value(existing_alert, "hit_count", (existing_alert.hit_count or 1) + 1)
+            set_committed_value(existing_alert, "event_ids", merged)
+            set_committed_value(existing_alert, "risk_score",
+                                risk_aggregation_service.compute_alert_risk_score(existing_alert))
 
-            # Update rule statistics
-            rule.last_triggered = datetime.now(timezone.utc)
-            rule.trigger_count = (rule.trigger_count or 0) + 1
-            db.add(rule)
-
-            await db.flush()
+            await self._record_trigger(db, rule)
             logger.info(
                 "Deduped alert '%s' (hit_count=%d) from rule '%s'",
                 existing_alert.title, existing_alert.hit_count, rule.name,
@@ -314,9 +393,7 @@ class CorrelationEngine:
         db.add(alert)
 
         # Update rule statistics
-        rule.last_triggered = datetime.now(timezone.utc)
-        rule.trigger_count = (rule.trigger_count or 0) + 1
-        db.add(rule)
+        await self._record_trigger(db, rule)
 
         await db.flush()
         logger.info("Created alert '%s' from rule '%s'", title, rule.name)

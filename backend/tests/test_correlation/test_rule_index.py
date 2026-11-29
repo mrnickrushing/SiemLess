@@ -73,3 +73,12 @@ def test_event_without_log_type_only_gets_unindexed_rules():
     unindexed = [r.id for r in rules if required_log_types(r.condition) is None]
     assert "any" in unindexed and "siemless-failed-logins-same-user" in unindexed
     assert [r.id for r in engine.candidate_rules(SimpleNamespace(log_type=None))] == unindexed
+
+
+def test_merge_event_ids_dedupes_and_keeps_first_and_latest():
+    from app.services.correlation import MAX_ALERT_EVENT_IDS, merge_event_ids
+
+    assert merge_event_ids(["a", "b"], ["b", "c"]) == ["a", "b", "c"]
+    merged = merge_event_ids([str(i) for i in range(400)], [str(i) for i in range(400, 900)])
+    assert len(merged) == MAX_ALERT_EVENT_IDS
+    assert merged[0] == "0" and merged[-1] == "899"

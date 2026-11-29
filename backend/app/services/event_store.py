@@ -201,6 +201,12 @@ async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[S
 
     await db.commit()
 
+    # Rule hit counters are applied in their own short transaction (see flush_rule_stats).
+    from app.services.correlation import flush_rule_stats, pop_rule_stats
+    stats = pop_rule_stats(db)
+    if stats:
+        _spawn(flush_rule_stats(stats, AsyncSessionLocal))
+
     # Post-commit work runs in its own sessions and must see committed rows.
     if getattr(_settings, "UEBA_ENABLED", False):
         try:

@@ -158,6 +158,8 @@ class Settings(BaseSettings):
 
     # Retention (days; 0 = disabled)
     EVENT_RETENTION_DAYS: int = 90
+    # Search / pipe-query requests per user per minute (per worker)
+    SEARCH_RATE_LIMIT_PER_MINUTE: int = 60
     # security_events is partitioned by day (migration 0023); keep this many
     # future days created ahead. Expired days are dropped whole.
     EVENT_PARTITION_PREMAKE_DAYS: int = 7
