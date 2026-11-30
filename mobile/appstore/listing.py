@@ -343,10 +343,13 @@ def _():
         attrs["locale"] = L["locale"]
         call("POST", "/v1/betaAppLocalizations", {"data": {"type": "betaAppLocalizations", "attributes": attrs,
                                                             "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
+    if not contact():  # Apple refuses beta review details without a contact
+        print("  beta description set; feedback email and contact MISSING")
+        return
     det = call("GET", "/v1/apps/%s/betaAppReviewDetail" % APP)["data"]
     call("PATCH", "/v1/betaAppReviewDetails/" + det["id"], {"data": {"type": "betaAppReviewDetails", "id": det["id"],
                                                                       "attributes": dict(contact(), demoAccountRequired=False, notes=attrs["description"])}})
-    print("  beta description set; feedback email and contact " + ("set" if contact() else "MISSING"))
+    print("  beta description, feedback email and contact set")
 
 
 print("== CHECK")
@@ -355,8 +358,14 @@ try:
     v = call("GET", "/v1/appStoreVersions/%s?include=build" % VERSION["id"])
     if not v["data"]["relationships"]["build"]["data"]:
         open_items.append("no build on the version")
+    sets = {x["attributes"]["screenshotDisplayType"]: x["id"] for x in
+            pages("/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % VLOC[0])}
     for kind, files in L["screenshots"].items():
-        print("  screenshots %s: %d" % (kind, len(files)))
+        shots = pages("/v1/appScreenshotSets/%s/appScreenshots" % sets[kind]) if kind in sets else []
+        states = [((x["attributes"].get("assetDeliveryState") or {}).get("state")) for x in shots]
+        print("  screenshots %s: %d of %d, %s" % (kind, len(shots), len(files), ", ".join(sorted({str(x) for x in states})) or "none"))
+        if len(shots) != len(files) or "FAILED" in states:
+            open_items.append("screenshots %s" % kind)
 except SystemExit as e:
     open_items.append("check failed: %s" % e)
 if not contact():
