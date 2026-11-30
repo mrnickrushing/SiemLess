@@ -1,0 +1,38 @@
+# Smoke test of the real app on a simulator against the public demo; also takes the store screenshots.
+appId: com.rushingtechnologies.siemless
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "EXPLORE THE DEMO"
+    timeout: 60000
+- takeScreenshot: 4-sign-in
+- tapOn: "EXPLORE THE DEMO"
+- extendedWaitUntil:
+    visible: "SIGNAL HEALTH"
+    timeout: 60000
+- assertNotVisible: "Sources"
+- takeScreenshot: 1-overview
+- tapOn: "Alerts"
+- extendedWaitUntil:
+    visible: "View .*"
+    timeout: 60000
+- takeScreenshot: 2-alerts
+- tapOn:
+    text: "View .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "SECURITY ALERT"
+    timeout: 30000
+- takeScreenshot: 3-alert-detail
+- tapOn: "Close detail"
+- tapOn: "Cases"
+- extendedWaitUntil:
+    visible: "View .*"
+    timeout: 60000
+- takeScreenshot: 5-cases
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "EXPLORE THE DEMO"
+    timeout: 30000

@@ -5,6 +5,7 @@
 # needs the Admin role). Nothing secret lives in this repository. Signing is automatic: the archive is built
 # unsigned and the export signs it with an Apple cloud-managed certificate and profile.
 #
+#   ios-simulator   needs no credentials: builds for the simulator, drives the demo and takes screenshots.
 #   ios-check       archives and signs, no upload. Works before the App Store Connect app record exists.
 #   ios-testflight  the same, then uploads to TestFlight. Needs the app record. Never submits for review.
 
@@ -89,6 +90,53 @@ definitions:
         ls -l build/ios/ipa
 
 workflows:
+  ios-simulator:
+    name: iOS simulator (unsigned smoke test and screenshots)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        CI: "1"
+        MAESTRO_CLI_NO_ANALYTICS: "1"
+      node: 22
+      java: 17
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - *install
+      - *prebuild
+      - name: Build for the simulator (release, unsigned)
+        script: |
+          set -euo pipefail
+          xcodebuild -workspace mobile/ios/SiemLess.xcworkspace -scheme SiemLess -configuration Release \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd \
+            COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/xcodebuild_sim.log 2>&1 \
+            || { grep -E "error:|failed" /tmp/xcodebuild_sim.log | sort -u | tail -40; exit 1; }
+          ls -d /tmp/dd/Build/Products/Release-iphonesimulator/SiemLess.app
+      - name: Drive the app and take screenshots
+        script: |
+          set -euo pipefail
+          brew tap mobile-dev-inc/tap >/dev/null && brew install mobile-dev-inc/tap/maestro >/dev/null
+          APP=/tmp/dd/Build/Products/Release-iphonesimulator/SiemLess.app
+          mkdir -p shots
+          pick() { xcrun simctl list devices available | grep -E "$1" | tail -1 | grep -oE '[0-9A-F-]{36}'; }
+          status=0
+          for d in "iphone:iPhone [0-9]+ Pro Max" "ipad:iPad Pro 13-inch"; do
+            id=$(pick "${d#*:}")
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null
+            xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+            xcrun simctl install "$id" "$APP"
+            mkdir -p "shots/${d%%:*}"
+            (cd "shots/${d%%:*}" && maestro --device "$id" test --debug-output /tmp/maestro "$CM_BUILD_DIR/mobile/.maestro/screenshots.yaml") || status=1
+            xcrun simctl shutdown "$id"
+          done
+          find shots -name '*.png' -exec sips -g pixelWidth -g pixelHeight {} +
+          exit $status
+    artifacts:
+      - shots/**/*.png
+      - /tmp/xcodebuild_sim.log
+      - /tmp/maestro/**/*
+
   ios-check:
     name: iOS build check (signs, no upload)
     max_build_duration: 60
