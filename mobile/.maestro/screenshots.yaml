@@ -5,12 +5,25 @@ appId: com.rushingtechnologies.siemless
     clearState: true
     clearKeychain: true
 - extendedWaitUntil:
-    visible: "EXPLORE THE DEMO"
+    visible: "Explore the demo"
     timeout: 60000
-- takeScreenshot: 4-sign-in
-- tapOn: "EXPLORE THE DEMO"
+- takeScreenshot: 4-welcome
+- tapOn: "Create an account"
 - extendedWaitUntil:
-    visible: "SIGNAL HEALTH"
+    visible: "Invite code"
+    timeout: 20000
+- assertVisible: "Confirm password"
+- takeScreenshot: 6-register
+- tapOn: "Back"
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Server address"
+    timeout: 20000
+- takeScreenshot: 7-sign-in
+- tapOn: "Back"
+- tapOn: "Explore the demo"
+- extendedWaitUntil:
+    visible: "Open alerts.*"
     timeout: 60000
 - assertNotVisible: "Sources"
 - takeScreenshot: 1-overview
@@ -23,16 +36,17 @@ appId: com.rushingtechnologies.siemless
     text: "View .*"
     index: 0
 - extendedWaitUntil:
-    visible: "SECURITY ALERT"
+    visible: "Close details"
     timeout: 30000
 - takeScreenshot: 3-alert-detail
-- tapOn: "Close detail"
+- tapOn: "Close details"
 - tapOn: "Cases"
 - extendedWaitUntil:
     visible: "View .*"
     timeout: 60000
 - takeScreenshot: 5-cases
-- tapOn: "Sign out"
+- tapOn: "Account"
+- tapOn: "Leave the demo"
 - extendedWaitUntil:
-    visible: "EXPLORE THE DEMO"
+    visible: "Explore the demo"
     timeout: 30000

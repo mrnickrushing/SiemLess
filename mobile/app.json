@@ -62,6 +62,6 @@
       "expo-font"
     ],
     "icon": "./assets/icon.png",
-    "backgroundColor": "#070A12"
+    "backgroundColor": "#05060F"
   }
 }

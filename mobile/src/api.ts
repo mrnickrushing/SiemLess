@@ -4,10 +4,15 @@ export type Session = { api_url: string; username: string; access_token?: string
 
 /** The session is gone for good (revoked, expired, account removed): the user has to sign in again. */
 export class SessionExpired extends Error {}
+/** The password was right (or the username is ambiguous): the server wants one more field. */
+export class NeedsMore extends Error {
+  constructor(message: string, public field: 'otp' | 'organization') { super(message); }
+}
 
 export const DEMO_URL = process.env.EXPO_PUBLIC_SIEMLESS_DEMO_URL || 'https://siemless-production-d0e920dd.up.railway.app';
 export const DEFAULT_URL = process.env.EXPO_PUBLIC_SIEMLESS_API_URL || '';
 const KEY = 'tokens';
+const SERVER_KEY = 'server';
 const STORE = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const TIMEOUT_MS = 20000;
 
@@ -57,6 +62,20 @@ async function clear() {
   await SecureStore.deleteItemAsync(KEY);
 }
 
+/** The server used last, to prefill the sign-in form. */
+export async function lastServer(): Promise<string> {
+  try { return ((await SecureStore.getItemAsync(SERVER_KEY)) || DEFAULT_URL).replace(/^https:\/\//, ''); } catch { return DEFAULT_URL; }
+}
+
+async function open(api_url: string, data: any): Promise<Session> {
+  if (!data?.access_token || !data?.refresh_token) throw new Error('This address did not answer like a SiemLess server.');
+  await save({ api_url, username: data.username, access_token: data.access_token, refresh_token: data.refresh_token });
+  await SecureStore.setItemAsync(SERVER_KEY, api_url, STORE).catch(() => undefined);
+  return session!;
+}
+
+const SERVER_TROUBLE = 'The server had a problem. Try again shortly.';
+
 /** The signed-in session from the Keychain, if there is one. */
 export async function restore(): Promise<Session | null> {
   try {
@@ -72,11 +91,40 @@ export async function restore(): Promise<Session | null> {
 export async function signIn(server: string, body: { username: string; password: string; otp?: string; organization?: string }): Promise<Session> {
   const api_url = normalizeServer(server);
   const r = await post(api_url + '/api/v1/auth/mobile/login', { ...body, device_name: 'SiemLess iOS' });
+  if (r.status === 404 || r.status === 405) throw new Error('This server does not support the mobile app yet. Ask its administrator to update it.');
   const data = await json(r);
-  if (!r.ok) throw new Error(reason(data, r.status >= 500 ? 'The server had a problem. Try again shortly.' : 'Sign in failed.'));
-  if (!data.access_token || !data.refresh_token) throw new Error('This address did not answer like a SiemLess server.');
-  await save({ api_url, username: data.username, access_token: data.access_token, refresh_token: data.refresh_token });
-  return session!;
+  if (!r.ok) {
+    const message = reason(data, r.status >= 500 ? SERVER_TROUBLE : 'Sign in failed.');
+    if (r.headers.get('x-mfa-required')) throw new NeedsMore(body.otp ? message : 'Enter the code from your authenticator app, or a recovery code.', 'otp');
+    if (r.status === 401 && /organization/i.test(message)) throw new NeedsMore(message, 'organization');
+    throw new Error(r.status === 401 ? 'That username or password is not correct.' : message);
+  }
+  return open(api_url, data);
+}
+
+/** Create an account with an invite code from the server's administrator; signs in straight away. */
+export async function register(server: string, body: { code: string; username: string; password: string }): Promise<Session> {
+  const api_url = normalizeServer(server);
+  const r = await post(api_url + '/api/v1/auth/register', { ...body, device_name: 'SiemLess iOS' });
+  if (r.status === 404 || r.status === 405) throw new Error('This server does not offer registration. Ask its administrator for an account.');
+  const data = await json(r);
+  if (!r.ok) throw new Error(reason(data, r.status >= 500 ? SERVER_TROUBLE : 'The account could not be created.'));
+  return open(api_url, data);
+}
+
+/** Permanently delete the signed-in account on its server. */
+export async function deleteAccount(password: string): Promise<void> {
+  const attempt = () => send(session!.api_url + '/api/v1/auth/account/delete', {
+    method: 'POST', credentials: 'omit', body: JSON.stringify({ password }),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + session!.access_token },
+  });
+  if (!session || session.demo) throw new Error('The demo has no account to delete.');
+  await get('/auth/me'); // renews an expired token first
+  const r = await attempt();
+  if (r.status === 404 || r.status === 405) throw new Error('This server cannot delete accounts from the app. Ask its administrator.');
+  const data = await json(r);
+  if (!r.ok) throw new Error(reason(data, r.status >= 500 ? SERVER_TROUBLE : 'The account could not be deleted.'));
+  await clear();
 }
 
 /** Read-only public demo. The server hands out a short cookie session; there are no credentials to keep. */

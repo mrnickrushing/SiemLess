@@ -20,9 +20,11 @@
     "",
     "SIGN IN TO YOUR OWN SERVER",
     "- Works with your SiemLess deployment over HTTPS",
+    "- Register with an invite code from your server's administrator",
     "- Supports multi-factor codes and recovery codes",
     "- Supports servers that host several organizations",
     "- Session tokens are kept in the iOS Keychain and can be revoked by signing out",
+    "- Delete your account from the app at any time",
     "",
     "TRY IT FIRST",
     "Tap Explore the demo to open a read-only demo with scripted sample data. No account needed.",
@@ -39,9 +41,9 @@
     "notes": [
       "SiemLess is a viewer for a self-hosted security monitoring (SIEM) server.",
       "",
-      "HOW TO REVIEW WITHOUT AN ACCOUNT: on the sign-in screen tap EXPLORE THE DEMO. It opens a public read-only demo server with scripted sample data. Overview, Alerts and Cases are available; the Sources tab is hidden in the demo because connector configuration is restricted there.",
+      "HOW TO REVIEW WITHOUT AN ACCOUNT: on the first screen tap Explore the demo. It opens a public read-only demo server with scripted sample data. Overview, Alerts and Cases are available; the Sources tab is hidden in the demo because connector configuration is restricted there.",
       "",
-      "ACCOUNTS: the app cannot create accounts. Accounts belong to the organization that runs the server and are managed there, so there is no in-app account deletion.",
+      "ACCOUNTS: an account belongs to one self-hosted server. Creating one needs a one-time invite code from that server's administrator, because every account can read the organization's security data; nothing is sold or unlocked by it. ACCOUNT DELETION: tap the account icon at the top right, then Delete account, and confirm with the password.",
       "",
       "The app has no purchases, ads, tracking or third-party analytics. It uses only standard HTTPS encryption."
     ]
