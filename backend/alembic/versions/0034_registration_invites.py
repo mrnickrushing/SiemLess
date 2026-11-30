@@ -27,6 +27,16 @@ def upgrade() -> None:
         sa.Column("used_by", sa.String(255), nullable=True),
     )
     op.create_index("ix_registration_invites_org_id", "registration_invites", ["org_id"])
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("""
+        DO $do$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'siemless_tenant') THEN
+                GRANT SELECT, INSERT, UPDATE, DELETE ON registration_invites TO siemless_tenant;
+            END IF;
+        END
+        $do$
+        """)
 
 
 def downgrade() -> None:

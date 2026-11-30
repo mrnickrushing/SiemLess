@@ -19,12 +19,13 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.models.rbac import OrgUser
+from app.models.rbac import APIToken, OrgUser
 from app.models.registration_invite import RegistrationInvite
 from app.services.accounts import hash_password_async
 
 INVITE_ROLES = ("analyst", "readonly")
-USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@+-]{2,63}$")
+# No "@": an SSO identity is often an email address, and must not be claimable before its first sign-in.
+USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{2,63}$")
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 
 
@@ -60,7 +61,7 @@ async def register(db: AsyncSession, code: str, username: str, password: str) ->
     """Create the account and consume the code in one transaction."""
     username = username.strip()
     if not USERNAME.match(username):
-        raise RegistrationError("Usernames are 3 to 64 letters, digits or . _ @ + - and start with a letter or digit.")
+        raise RegistrationError("Usernames are 3 to 64 letters, digits or . _ + - and start with a letter or digit.")
     now = datetime.now(timezone.utc)
     open_invite = (RegistrationInvite.code_hash == hash_code(code), RegistrationInvite.used_at.is_(None),
                    RegistrationInvite.expires_at > now)
@@ -73,6 +74,9 @@ async def register(db: AsyncSession, code: str, username: str, password: str) ->
     # Unique across organizations: a second account with the same name would make sign-in ambiguous for both.
     taken = (await db.execute(select(OrgUser.id).where(
         func.lower(OrgUser.username) == username.lower()).limit(1))).first()
+    # SSO users may exist only through their API tokens.
+    taken = taken or (await db.execute(select(APIToken.id).where(
+        func.lower(APIToken.username).in_([username.lower(), f"agent:{username.lower()}"])).limit(1))).first()
     if username.lower() in reserved or taken:
         await db.rollback()
         raise RegistrationError("That username is taken.")

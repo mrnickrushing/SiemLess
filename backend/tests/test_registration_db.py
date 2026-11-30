@@ -63,7 +63,7 @@ async def test_invites_cannot_grant_admin(api, role):  # noqa: F811
 async def test_rejections_leave_the_code_usable(api):  # noqa: F811
     code, user = (await _invite(api))["code"], f"ok-{api['tag']}"
     taken = await _mk(api, "taken")
-    for name, pw in ((taken.upper(), PW), (api["settings"].ADMIN_USERNAME, PW), ("agent:x", PW), ("a b", PW), (user, "short")):
+    for name, pw in ((taken.upper(), PW), (api["settings"].ADMIN_USERNAME, PW), ("agent:x", PW), ("a b", PW), (f"x{api['tag']}@corp.example", PW), (user, "short")):
         assert (await _register(api, code, name, pw)).status_code == 422
         from app.routers import auth as auth_router
         auth_router._failed_attempts.clear()
