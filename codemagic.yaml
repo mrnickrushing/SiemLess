@@ -1,6 +1,6 @@
 # Codemagic: SiemLess for iOS (mobile/).
 #
-# The App Store Connect API key comes from the Codemagic Developer Portal integration named `Code` (the key
+# The App Store Connect API key comes from the Codemagic Developer Portal integration named `SiemLess` (the key
 # needs the Admin role), which sets APP_STORE_CONNECT_*. Nothing secret lives in this repository. Signing is automatic: the archive is built
 # unsigned and the export signs it with an Apple cloud-managed certificate and profile.
 #
@@ -152,7 +152,7 @@ workflows:
     max_build_duration: 15
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: Code
+      app_store_connect: SiemLess
     environment:
       vars:
         BUNDLE_ID: com.rushingtechnologies.siemless
@@ -169,7 +169,7 @@ workflows:
     max_build_duration: 60
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: Code
+      app_store_connect: SiemLess
     environment: *env
     scripts: [*check_asc, *bundle_id, *install, *prebuild, *build_number, *archive]
     artifacts:
@@ -181,7 +181,7 @@ workflows:
     max_build_duration: 60
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: Code
+      app_store_connect: SiemLess
     environment: *env
     scripts: [*need_app, *check_asc, *bundle_id, *install, *prebuild, *build_number, *archive]
     artifacts:
