@@ -20,6 +20,8 @@ npx expo install --check
 npm run export:ios
 ```
 
-For device installation or App Store distribution, configure an Apple Developer team in EAS and run `eas build --platform ios --profile preview` or `eas build --platform ios --profile production`. App Store submission additionally requires App Store Connect credentials. This repository does not contain signing credentials.
+App Store builds run on Codemagic (`codemagic.yaml`): `ios-check` archives and signs without uploading, and `ios-testflight` also uploads to TestFlight. Both need the `ios_credentials` variable group with an App Store Connect API key. This repository does not contain signing credentials.
+
+**Explore the demo** on the sign-in screen opens the read-only public demo, without an account. Set `EXPO_PUBLIC_SIEMLESS_DEMO_URL` to use another demo server.
 
 The UI follows iOS navigation and safe-area conventions with four top-level tabs, readable severity colors, and 44-point minimum interactive controls. The visual language uses a restrained neon-cyan and magenta palette over a high-contrast dark canvas.

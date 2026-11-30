@@ -1,0 +1,119 @@
+# Codemagic: SiemLess for iOS (mobile/).
+#
+# The App Store Connect API key comes from the Codemagic variable group `ios_credentials`
+# (APP_STORE_CONNECT_PRIVATE_KEY, APP_STORE_CONNECT_KEY_IDENTIFIER, APP_STORE_CONNECT_ISSUER_ID; the key
+# needs the Admin role). Nothing secret lives in this repository. Signing is automatic: the archive is built
+# unsigned and the export signs it with an Apple cloud-managed certificate and profile.
+#
+#   ios-check       archives and signs, no upload. Works before the App Store Connect app record exists.
+#   ios-testflight  the same, then uploads to TestFlight. Needs the app record. Never submits for review.
+
+definitions:
+  env: &env
+    groups:
+      - ios_credentials
+    vars:
+      BUNDLE_ID: com.rushingtechnologies.siemless
+      APPLE_TEAM_ID: PH4AKDQ4Q7
+      CI: "1"
+    node: 22
+    xcode: latest
+    cocoapods: default
+  scripts:
+    - &check_asc
+      name: Check the App Store Connect key
+      script: |
+        missing=""
+        for v in APP_STORE_CONNECT_PRIVATE_KEY APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID; do
+          [ -n "${!v:-}" ] || missing="$missing $v"
+        done
+        [ -z "$missing" ] || { echo "Missing in variable group ios_credentials:$missing"; exit 1; }
+    - &install
+      name: Install, typecheck and check dependencies
+      script: |
+        set -euo pipefail
+        cd mobile
+        npm ci
+        npm run typecheck
+        npx expo-doctor
+    - &prebuild
+      name: Generate the Xcode project
+      script: |
+        set -euo pipefail
+        cd mobile
+        npx expo prebuild --platform ios --clean --no-install
+        cd ios && pod install
+    - &build_number
+      name: Build number after the latest one on App Store Connect
+      script: |
+        set -euo pipefail
+        APP_ID=$(app-store-connect apps list --bundle-id-identifier "$BUNDLE_ID" --strict-match-identifier --json \
+          | python3 -c "import sys,json; a=json.load(sys.stdin); print(a[0]['id'] if a else '')")
+        LATEST=0
+        if [ -n "$APP_ID" ]; then
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_ID" --all-versions 2>/dev/null || echo 0)
+        fi
+        echo "App record: ${APP_ID:-none}, latest build: ${LATEST:-0}"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(( ${LATEST:-0} + 1 ))" mobile/ios/SiemLess/Info.plist
+    - &archive
+      name: Archive and export a signed .ipa
+      script: |
+        set -euo pipefail
+        KEY="/tmp/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+        printf "%b" "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY"
+        chmod 600 "$KEY"
+        trap 'rm -f "$KEY"' EXIT
+        AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
+              -authenticationKeyID "$APP_STORE_CONNECT_KEY_IDENTIFIER" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID")
+        xcodebuild -workspace mobile/ios/SiemLess.xcworkspace -scheme SiemLess -configuration Release \
+          -destination "generic/platform=iOS" -archivePath /tmp/SiemLess.xcarchive \
+          DEVELOPMENT_TEAM="$APPLE_TEAM_ID" COMPILER_INDEX_STORE_ENABLE=NO \
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive > /tmp/xcodebuild_archive.log 2>&1 \
+          || { grep -E "error:|Error Domain|failed" /tmp/xcodebuild_archive.log | sort -u | tail -40; exit 1; }
+        cat > /tmp/export_options.plist <<PLIST
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>destination</key><string>export</string>
+          </dict>
+        </plist>
+        PLIST
+        mkdir -p build/ios/ipa
+        xcodebuild -exportArchive -archivePath /tmp/SiemLess.xcarchive -exportPath build/ios/ipa \
+          -exportOptionsPlist /tmp/export_options.plist "${AUTH[@]}" > /tmp/xcodebuild_export.log 2>&1 \
+          || { grep -E "error|Error" /tmp/xcodebuild_export.log | tail -30; exit 1; }
+        ls -l build/ios/ipa
+
+workflows:
+  ios-check:
+    name: iOS build check (signs, no upload)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment: *env
+    scripts: [*check_asc, *install, *prebuild, *build_number, *archive]
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_*.log
+
+  ios-testflight:
+    name: iOS → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment: *env
+    scripts: [*check_asc, *install, *prebuild, *build_number, *archive]
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/SiemLess.xcarchive/dSYMs/*.dSYM
+      - /tmp/xcodebuild_*.log
+    publishing:
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        # Upload only. Beta review and App Store review are separate, deliberate steps.
+        submit_to_testflight: false
+        submit_to_app_store: false
