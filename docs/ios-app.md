@@ -37,7 +37,9 @@ eas workflow:run simulator.yml    # unsigned simulator build, needs no Apple cre
 
 The signing certificate, profile, push key and App Store Connect key are kept by EAS (`eas credentials -p ios`), and so is the build number. Nothing secret lives in this repository. EAS jobs that drive the app (`type: maestro`) and EAS Simulators need a paid Expo plan.
 
-The earlier Codemagic setup still works (`codemagic.yaml`): `ios-check` archives and signs without uploading, and `ios-testflight` also uploads to TestFlight. Both use the App Store Connect key of the Codemagic Developer Portal integration. This repository does not contain signing credentials. Both enable push notifications on the bundle ID, and fail if the signed app lacks the push entitlement.
+Updating installed apps, over the air or with a new build, is described in [ios-updates.md](ios-updates.md).
+
+The earlier Codemagic setup still works (`codemagic.yaml`): `ios-check` archives and signs without uploading, and `ios-testflight` also uploads to TestFlight. Both use the App Store Connect key of the Codemagic Developer Portal integration. Builds made there have no update channel and get no over-the-air updates. This repository does not contain signing credentials. Both enable push notifications on the bundle ID, and fail if the signed app lacks the push entitlement.
 
 **Explore the demo** on the first screen opens the read-only public demo, without an account. Set `EXPO_PUBLIC_SIEMLESS_DEMO_URL` to use another demo server.
 

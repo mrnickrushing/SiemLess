@@ -1,8 +1,8 @@
 {
   "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
   "build": {
-    "simulator": { "ios": { "simulator": true } },
-    "production": { "autoIncrement": true }
+    "simulator": { "channel": "simulator", "ios": { "simulator": true } },
+    "production": { "channel": "production", "autoIncrement": true }
   },
   "submit": {
     "production": { "ios": { "ascAppId": "6840889476", "appleTeamId": "PH4AKDQ4Q7" } }

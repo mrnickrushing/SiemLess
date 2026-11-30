@@ -25,6 +25,7 @@ from app.routers import purple as purple_router
 from app.routers import dashboards as dashboards_router
 from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
 from app.routers import agent, demo, detections
+from app.routers import app_release
 from app.routers import push as push_router
 from app.routers import ai as ai_router
 from app.services.correlation import correlation_engine
@@ -460,6 +461,7 @@ async def _scim_error_handler(_request: Request, exc: scim._ScimError):
 
 app.include_router(alerts.router, prefix=_API_PREFIX)
 app.include_router(push_router.router, prefix=_API_PREFIX)
+app.include_router(app_release.router, prefix=_API_PREFIX)
 app.include_router(rules.router, prefix=_API_PREFIX)
 app.include_router(ingest.router, prefix=_API_PREFIX)
 app.include_router(search.router, prefix=_API_PREFIX)

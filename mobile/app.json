@@ -69,7 +69,14 @@
     ],
     "icon": "./assets/icon.png",
     "backgroundColor": "#05060F",
+    "runtimeVersion": { "policy": "fingerprint" },
+    "updates": {
+      "url": "https://u.expo.dev/fa81f1c5-e5a3-43db-9306-dd8a7fe82034",
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0
+    },
     "extra": {
+      "updateNotes": [],
       "eas": {
         "projectId": "fa81f1c5-e5a3-43db-9306-dd8a7fe82034"
       }

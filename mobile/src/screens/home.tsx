@@ -3,8 +3,10 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { loadReleases, newerBuild, RELEASES, Releases } from '../builds';
 import { useLoad, useMe } from '../data';
 import { Routes, useNav } from '../nav';
+import { useOta } from '../ota';
 import { C, glow, MONO, severityColor } from '../theme';
 import { Backdrop, Brand, Loading, Notice, Panel } from '../ui';
 import { Alerts, Cases, Search, usePending } from './lists';
@@ -15,17 +17,17 @@ const ICONS = { Overview: 'grid-outline', Alerts: 'pulse-outline', Cases: 'brief
 export function Home() {
   const { session, openAccount } = useMe();
   const [tab, setTab] = useState<Tab>('Overview'), [seen, setSeen] = useState<Tab[]>(['Overview']);
-  const pending = usePending();
+  const pending = usePending(), news = useNews();
   useFocusEffect(useCallback(() => { void pending.reload(); }, [pending.reload]));
   const go = (t: Tab) => { setTab(t); setSeen((v) => (v.includes(t) ? v : [...v, t])); };
   // Tabs stay mounted once opened, so filters and scroll position survive switching.
-  const body: Record<Tab, React.ReactNode> = { Overview: <Overview pending={pending.count} go={go} />, Alerts: <Alerts />, Cases: <Cases />, Search: <Search />, More: <More pending={pending.count} /> };
+  const body: Record<Tab, React.ReactNode> = { Overview: <Overview pending={pending.count} go={go} />, Alerts: <Alerts />, Cases: <Cases />, Search: <Search />, More: <More pending={pending.count} news={news} /> };
   return <SafeAreaView style={h.safe} edges={['top', 'left', 'right']}><Backdrop />
     <View style={h.top}><Brand /><View style={h.right}>{session.demo ? <View style={h.demo}><Text style={h.demoText}>Demo</Text></View> : null}<Pressable onPress={openAccount} style={h.icon} accessibilityRole="button" accessibilityLabel="Account"><Ionicons name="person-circle-outline" size={27} color={C.muted} /></Pressable></View></View>
     <View style={h.fill}><Text style={h.page} accessibilityRole="header">{tab}</Text>
       {seen.map((t) => <View key={t} style={[h.fill, t !== tab && { display: 'none' }]}>{body[t]}</View>)}</View>
     <SafeAreaView edges={['bottom']} style={h.bar}>{(Object.keys(ICONS) as Tab[]).map((t) => <Pressable key={t} onPress={() => go(t)} style={h.tab} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: tab === t }}>
-      <View><Ionicons name={ICONS[t]} size={22} color={tab === t ? C.cyan : C.muted} />{t === 'More' && pending.count ? <View style={h.dot} /> : null}</View><Text style={[h.tabText, tab === t && { color: C.cyan, ...glow(C.cyan, 8) }]}>{t}</Text></Pressable>)}</SafeAreaView>
+      <View><Ionicons name={ICONS[t]} size={22} color={tab === t ? C.cyan : C.muted} />{t === 'More' && (pending.count || news) ? <View style={h.dot} /> : null}</View><Text style={[h.tabText, tab === t && { color: C.cyan, ...glow(C.cyan, 8) }]}>{t}</Text></Pressable>)}</SafeAreaView>
   </SafeAreaView>;
 }
 
@@ -57,8 +59,15 @@ function Overview({ pending, go }: { pending: number | null; go: (t: Tab) => voi
   </ScrollView>;
 }
 
-type Plain = 'Approvals' | 'TriageList' | 'Assets' | 'Sources' | 'Notifications';
-function More({ pending }: { pending: number | null }) {
+/** What the Updates row says when there is something to do; empty otherwise. */
+function useNews(): string {
+  const ota = useOta(), { data, reload } = useLoad<Releases>(RELEASES, loadReleases), newer = newerBuild(data);
+  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
+  return ota.next?.ready ? 'Restart to install an update' : newer ? `${newer.version} (${newer.build}) is available` : ota.next ? 'An update is available' : '';
+}
+
+type Plain = 'Approvals' | 'TriageList' | 'Assets' | 'Sources' | 'Notifications' | 'Updates';
+function More({ pending, news }: { pending: number | null; news: string }) {
   const nav = useNav(), { session, openAccount } = useMe();
   const items: [keyof Routes & Plain, string, string, any][] = [
     ['Approvals', 'Approvals', pending ? pending + ' waiting' : 'Response actions that need a person', 'hand-left-outline'],
@@ -66,9 +75,14 @@ function More({ pending }: { pending: number | null }) {
     ['Assets', 'Assets', 'Hosts, software and vulnerabilities', 'desktop-outline'],
     // The demo's read-only session may not read connector configuration.
     ...(session.demo ? [] : [['Sources', 'Sources', 'State of your cloud connectors', 'server-outline'] as [Plain, string, string, any]]),
+  ];
+  const settings: typeof items = [
     ['Notifications', 'Notifications', 'What rings on this device', 'notifications-outline'],
+    ['Updates', 'Updates', news || 'App builds and over-the-air updates', 'cloud-download-outline'],
   ];
   return <ScrollView contentContainerStyle={h.content}>{items.map(([to, title, text, icon]) => <Item key={to} title={title} text={text} icon={icon} hot={to === 'Approvals' && !!pending} onPress={() => nav.push(to)} />)}
+    <Text style={h.group} accessibilityRole="header">Settings</Text>
+    {settings.map(([to, title, text, icon]) => <Item key={to} title={title} text={text} icon={icon} hot={to === 'Updates' && !!news} onPress={() => nav.push(to)} />)}
     <Item title="Account" text={session.demo ? 'Leave the demo' : session.username} icon="person-circle-outline" onPress={openAccount} /></ScrollView>;
 }
 
@@ -88,6 +102,7 @@ const h = StyleSheet.create({
   card: { paddingHorizontal: 16, paddingVertical: 6 }, cardTitle: { fontFamily: MONO, color: C.cyan, fontSize: 14, paddingVertical: 10 },
   barRow: { flexDirection: 'row', alignItems: 'center', minHeight: 34, gap: 10 }, barLabel: { width: 64, color: C.muted, fontSize: 13, textTransform: 'capitalize' }, track: { flex: 1, height: 8, backgroundColor: '#1A2438', overflow: 'hidden' }, barFill: { height: 8 }, barValue: { minWidth: 52, textAlign: 'right', color: C.white, fontSize: 13, fontVariant: ['tabular-nums'] },
   ipRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40 }, ip: { fontFamily: MONO, color: C.white, fontSize: 14, fontVariant: ['tabular-nums'] }, foot: { color: C.muted, fontSize: 12, textAlign: 'center', marginTop: 6 },
+  group: { fontFamily: MONO, color: C.cyan, fontSize: 14, marginTop: 12 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingHorizontal: 16, paddingVertical: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel }, itemBody: { flex: 1 }, itemTitle: { color: C.white, fontSize: 16, fontWeight: '700' }, itemText: { color: C.muted, fontSize: 13, marginTop: 3 },
   bar: { borderTopWidth: 1, borderTopColor: C.pink + '88', backgroundColor: '#070914', flexDirection: 'row', justifyContent: 'space-around', paddingTop: 6 }, tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 }, tabText: { fontFamily: MONO, fontSize: 11, color: C.muted },
   dot: { position: 'absolute', right: -6, top: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: C.yellow },

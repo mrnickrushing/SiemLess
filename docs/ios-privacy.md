@@ -3,7 +3,8 @@
 Publisher: Rushing Technologies. Last updated 30 November 2026.
 
 **The app has no analytics, advertising or tracking, and does not contact any service other than the server you
-sign in to, the demo server if you open the demo, and Apple and Expo if you turn on notifications.**
+sign in to, the demo server if you open the demo, Expo to look for app updates (you can turn that off), and Apple and
+Expo if you turn on notifications.**
 
 * **Your server.** The server address, username, password and one-time code you enter are sent over HTTPS to the
   SiemLess server you name, which your organization runs and controls. Its operator decides what it stores and logs.
@@ -19,6 +20,11 @@ sign in to, the demo server if you open the demo, and Apple and Expo if you turn
   push token and an installation identifier and passes the notifications on to Apple. They leave out what the alert is
   about unless you turn on "Show details". Turning them off deletes the token from your server, and signing out asks
   your server to. Expo may keep its registration of the device.
+* **Updates.** When it opens, the app asks Expo's update service (650 Industries, Inc.) for a newer version of itself.
+  Expo receives the app's version, a random installation identifier and, like any web server, your network address; it
+  receives nothing about your server, your account or your data. "Update automatically" under More > Updates turns this
+  off, and the app then contacts Expo for updates only when you press "Check for updates". Which builds exist in
+  TestFlight or the App Store is asked of your own server.
 * **Accounts.** You can register on your server with an invite code from its administrator. The app sends the code,
   the username and the password you choose to that server only. "Delete account" in the app removes your account, its
   API tokens and its sessions from that server; records of past activity in the organization's audit log, and any
