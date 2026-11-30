@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
 class AIConversation(Base):
@@ -64,6 +65,25 @@ class AITriageRun(Base):
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
+class AIEventTriage(TenantMixin, Base):
+    """The AI's reading of one event: what it is, what to fix and how. One per event; running it again replaces it.
+
+    security_events is partitioned, so there is no foreign key. Answers quote their event and must not outlive it:
+    deleting an event deletes its answer, and event_triage.purge_orphans() follows every other way events go."""
+
+    __tablename__ = "ai_event_triage"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)  # running | done | failed
+    run_id: Mapped[str] = mapped_column(String(36), nullable=False)  # a run only writes its own result
+    requested_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    model: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
 class AIUsageDaily(Base):
     """Token accounting per UTC day and principal, for budgets."""
 
@@ -73,7 +93,7 @@ class AIUsageDaily(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     principal: Mapped[str] = mapped_column(String(255), nullable=False)
-    feature: Mapped[str] = mapped_column(String(20), nullable=False)  # copilot | triage
+    feature: Mapped[str] = mapped_column(String(20), nullable=False)  # copilot | triage | event
     requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

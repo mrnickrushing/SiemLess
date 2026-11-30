@@ -161,6 +161,7 @@ class Settings(BaseSettings):
     AI_TRIAGE_MODEL: str = "claude-opus-5-5"
     AI_COPILOT_EFFORT: str = "low"
     AI_TRIAGE_EFFORT: str = "high"
+    AI_EVENT_EFFORT: str = "medium"  # AI triage of one event (uses AI_TRIAGE_MODEL)
     # Tokens (input + output, all models) per UTC day; 0 = unlimited.
     AI_DAILY_TOKEN_BUDGET: int = 2_000_000
     AI_USER_DAILY_TOKEN_BUDGET: int = 200_000

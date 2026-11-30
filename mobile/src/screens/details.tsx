@@ -4,6 +4,7 @@ import { call, changed, useAction, useLoad, useMe } from '../data';
 import { ScreenProps, useNav } from '../nav';
 import { ago, C, list, MONO, when, words } from '../theme';
 import { Ask, Badge, Button, Confirm, Facts, Link, Notice, Page, Row, Section } from '../ui';
+import { EventAI } from './eventai';
 import { EventRow } from './lists';
 import { s } from './alert';
 
@@ -14,6 +15,7 @@ export function EventScreen({ route }: ScreenProps<'Event'>) {
   return <Page loading={!e} error={error} busy={busy} onRefresh={() => void reload()}>{e ? <>
     <View style={s.badges}><Badge value={e.severity} /><Text style={s.risk}>{words(e.category)}</Text></View>
     <Text style={s.title} selectable accessibilityRole="header">{e.message || words(e.category)}</Text>
+    <EventAI id={route.params.id} start={route.params.triage} />
     <Section title="Details"><Facts items={[['Time', when(e.timestamp)], ['Host', e.hostname], ['User', e.user], ['Action', e.action], ['Process', e.process], ['From', port(e.source_ip, e.source_port)], ['To', port(e.destination_ip, e.destination_port)], ['Country', e.country], ['Log type', e.log_type], ['Source', e.log_source], ['Risk', e.risk_score], ['Tags', list(e.tags)]]} /></Section>
     {fields.length ? <Section title="Fields"><Facts items={fields} /></Section> : null}
     {e.raw_log ? <Section title="Raw log"><Text selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18, color: C.muted }}>{String(e.raw_log).slice(0, 6000)}</Text></Section> : null}

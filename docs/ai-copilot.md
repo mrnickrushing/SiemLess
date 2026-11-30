@@ -15,6 +15,10 @@ SiemLess ships two Claude-powered features, both built on the official
   each proposal. The agent cannot approve its own proposals, and it cannot
   change alerts.
 
+- **AI triage of one event**: **Explain and fix** on an event, or the sparkle
+  button beside it in a list, in the web console and the iOS app. It says what
+  the event is, why it matters, what to fix and how, step by step.
+
 Without an API key both features degrade gracefully. The copilot runs in
 **offline mode** and answers from the docs knowledge base and walkthroughs,
 with links and citations. AI triage is switched off and its button is disabled.
@@ -40,6 +44,22 @@ with links and citations. AI triage is switched off and its button is disabled.
    use.
 5. **History**: earlier conversations, which are stored in Postgres per user.
 6. In the alert drawer, **Explain** asks the copilot about the open alert.
+
+## How does AI triage of an event work?
+
+One call to `AI_TRIAGE_MODEL` (effort `AI_EVENT_EFFORT`, default `medium`) over
+the event, up to 25 events of the same host, user or address within an hour,
+the asset record and the alerts that contain the event. All of that, including
+the raw log, is sent to Anthropic in the untrusted-data envelope. The model has
+no tools and changes nothing. Links in the answer are defanged, and the answer
+carries a warning when the log contains text aimed at an AI. Commands are
+suggestions: read them before you run them.
+
+The answer is stored in `ai_event_triage`, so opening the event again costs
+nothing; **Ask again** replaces it. It is deleted with its event, and hourly
+for events that retention has removed. Analysts and admins can ask, everyone
+who can see the event can read the answer, and the daily budgets apply
+(`POST` and `GET /api/v1/ai/events/{id}/triage`).
 
 ## What can the copilot do?
 

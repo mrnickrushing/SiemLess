@@ -70,6 +70,38 @@ export interface TriageRun {
   error?: string;
 }
 
+export interface EventTriageResult {
+  headline: string;
+  verdict: 'malicious' | 'suspicious' | 'misconfiguration' | 'benign' | 'unclear';
+  urgency: 'now' | 'today' | 'soon' | 'none';
+  confidence: 'high' | 'medium' | 'low';
+  what_it_is: string;
+  why_it_matters: string;
+  check_first: string[];
+  what_to_fix: { target: string; problem: string }[];
+  how_to_fix: { step: string; command: string | null; caution: string | null }[];
+  tampering: boolean;
+  nearby_events: number;
+  alerts: { id: string; title: string; severity: string; status: string }[];
+}
+export interface EventTriage {
+  available: boolean;
+  status: 'none' | 'running' | 'done' | 'failed';
+  result: EventTriageResult | null;
+  error: string | null;
+  model: string | null;
+  requested_by: string | null;
+  finished_at: string | null;
+}
+
+export async function getEventTriage(eventId: string): Promise<EventTriage> {
+  return (await client.get<EventTriage>(`/ai/events/${encodeURIComponent(eventId)}/triage`)).data;
+}
+
+export async function triageEvent(eventId: string, again = false): Promise<EventTriage> {
+  return (await client.post<EventTriage>(`/ai/events/${encodeURIComponent(eventId)}/triage${again ? '?again=true' : ''}`)).data;
+}
+
 export async function getAIStatus(): Promise<AIStatus> {
   return (await client.get<AIStatus>('/ai/status')).data;
 }
