@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 )
 
 type Client struct {
@@ -181,11 +183,62 @@ func (c *Client) Commands() ([]Command, error) {
 type Result struct {
 	OK      bool           `json:"ok"`
 	Output  string         `json:"output"`
-	Details map[string]any `json:"details"`
+	Details map[string]any `json:"details,omitempty"`
 }
 
 func (c *Client) Report(id string, r Result) error {
 	return c.json("POST", "/endpoints/self/commands/"+url.PathEscape(id)+"/result", r, nil)
+}
+
+// NetworkReport is what a probe tells the server every round, and NetworkPlan what it should watch next.
+type NetworkReport struct {
+	Networks []string      `json:"networks"`
+	Internet *Internet     `json:"internet,omitempty"`
+	Checks   []CheckResult `json:"checks"`
+}
+
+type Internet struct {
+	Up        bool     `json:"up"`
+	LatencyMS float64  `json:"latency_ms"`
+	Outages   []Outage `json:"outages"`
+}
+
+type Outage struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
+type CheckResult struct {
+	ID        string  `json:"id"`
+	Up        bool    `json:"up"`
+	LatencyMS float64 `json:"latency_ms"`
+}
+
+type NetworkPlan struct {
+	Checks []struct {
+		ID   string `json:"id"`
+		IP   string `json:"ip"`
+		Port int    `json:"port"`
+	} `json:"checks"`
+}
+
+func (c *Client) Network(r NetworkReport) (NetworkPlan, error) {
+	var out NetworkPlan
+	err := c.json("POST", "/endpoints/self/network", r, &out)
+	return out, err
+}
+
+// ScanUpdate reports progress (Final false) or the outcome of a network scan.
+type ScanUpdate struct {
+	Scanned int            `json:"scanned"`
+	Total   int            `json:"total"`
+	Final   bool           `json:"final"`
+	Error   string         `json:"error,omitempty"`
+	Hosts   []netscan.Host `json:"hosts"`
+}
+
+func (c *Client) ScanUpdate(id string, u ScanUpdate) error {
+	return c.json("POST", "/endpoints/self/network/scans/"+url.PathEscape(id), u, nil)
 }
 
 type Package struct {

@@ -1,7 +1,9 @@
 """Defensive asset discovery service for owned internal networks.
 
 The scanner is intentionally conservative:
-- private and loopback ranges only
+- off unless NETWORK_SCAN_FROM_SERVER: the server's own network is usually not
+  the one to look at, and may be a hosting provider's
+- private ranges only, never loopback or link-local (cloud metadata)
 - limited host and port counts
 - bounded concurrency and timeouts
 - TCP connect checks only
@@ -24,6 +26,7 @@ from app.models.asset import Asset, NetworkScan, NetworkScanHost
 
 DEFAULT_PORTS = [22, 53, 80, 135, 139, 443, 445, 3389, 5432, 6379, 8000, 8080, 8443]
 MAX_HOSTS = 1024
+PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")]
 MAX_PORTS = 200
 MAX_CONCURRENCY = 128
 CONNECT_TIMEOUT = 1.0
@@ -78,8 +81,10 @@ def parse_ports(raw_ports: Iterable[int] | str | None) -> list[int]:
         chunks = [part.strip() for part in raw_ports.split(",") if part.strip()]
         for chunk in chunks:
             if "-" in chunk:
-                start, end = chunk.split("-", 1)
-                ports.update(range(int(start), int(end) + 1))
+                start, end = (int(x) for x in chunk.split("-", 1))
+                if end - start >= MAX_PORTS:
+                    raise ValueError(f"Too many ports. Maximum is {MAX_PORTS}.")
+                ports.update(range(start, end + 1))
             else:
                 ports.add(int(chunk))
     else:
@@ -94,13 +99,13 @@ def parse_ports(raw_ports: Iterable[int] | str | None) -> list[int]:
 
 def parse_targets(cidr: str) -> list[str]:
     network = ipaddress.ip_network(cidr, strict=False)
-    if not (network.is_private or network.is_loopback or network.is_link_local):
-        raise ValueError("Only private, loopback, or link local ranges are allowed.")
+    if not any(network.version == p.version and network.subnet_of(p) for p in PRIVATE):
+        raise ValueError("Only private ranges are allowed.")
+    if network.num_addresses > MAX_HOSTS:  # before listing them: a large range would exhaust the server
+        raise ValueError(f"Target range has {network.num_addresses} addresses. Maximum is {MAX_HOSTS}.")
     hosts = [str(ip) for ip in network.hosts()]
     if network.num_addresses == 1:
         hosts = [str(network.network_address)]
-    if len(hosts) > MAX_HOSTS:
-        raise ValueError(f"Target range has {len(hosts)} hosts. Maximum is {MAX_HOSTS}.")
     if not hosts:
         raise ValueError("No scan targets found in range.")
     return hosts

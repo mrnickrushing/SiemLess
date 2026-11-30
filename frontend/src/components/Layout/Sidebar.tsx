@@ -29,6 +29,7 @@ import {
   LayoutGrid,
   Zap,
   Monitor,
+  Network,
   Gauge,
   Bot,
 } from 'lucide-react';
@@ -71,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/watchlist', icon: <List className="w-5 h-5" />, label: 'Watchlists', hint: 'g w' },
       { to: '/mitre', icon: <Target className="w-5 h-5" />, label: 'ATT&CK Coverage', hint: 'g m' },
       { to: '/assets', icon: <Monitor className="w-5 h-5" />, label: 'Asset Inventory' },
+      { to: '/network', icon: <Network className="w-5 h-5" />, label: 'Network' },
       { to: '/endpoints', icon: <Laptop className="w-5 h-5" />, label: 'Endpoints & Purple Team' },
     ],
   },

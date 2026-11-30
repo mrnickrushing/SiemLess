@@ -66,12 +66,13 @@ function useNews(): string {
   return ota.next?.ready ? 'Restart to install an update' : newer ? `${newer.version} (${newer.build}) is available` : ota.next ? 'An update is available' : '';
 }
 
-type Plain = 'Approvals' | 'TriageList' | 'Assets' | 'Sources' | 'Notifications' | 'Updates';
+type Plain = 'Approvals' | 'TriageList' | 'Assets' | 'Network' | 'Sources' | 'Notifications' | 'Updates';
 function More({ pending, news }: { pending: number | null; news: string }) {
   const nav = useNav(), { session, openAccount } = useMe();
   const items: [keyof Routes & Plain, string, string, any][] = [
     ['Approvals', 'Approvals', pending ? pending + ' waiting' : 'Response actions that need a person', 'hand-left-outline'],
     ['TriageList', 'AI triage', 'Draft reports to review', 'sparkles-outline'],
+    ['Network', 'Network', 'Devices, scans and tools', 'git-network-outline'],
     ['Assets', 'Assets', 'Hosts, software and vulnerabilities', 'desktop-outline'],
     // The demo's read-only session may not read connector configuration.
     ...(session.demo ? [] : [['Sources', 'Sources', 'State of your cloud connectors', 'server-outline'] as [Plain, string, string, any]]),

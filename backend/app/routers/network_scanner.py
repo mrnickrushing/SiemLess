@@ -1,4 +1,4 @@
-"""Network scanner API router for defensive internal asset discovery."""
+"""Scans from the server itself (off by default). Networks are normally scanned through probes: routers/network.py."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -6,7 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.config import settings
+from app.deps import get_current_user, require_human
 from app.models.asset import NetworkScan, NetworkScanHost
 from app.services.network_scanner import network_scanner_service
 
@@ -17,8 +18,14 @@ router = APIRouter(prefix="/network-scanner", tags=["network-scanner"])
 async def start_scan(
     payload: dict,
     db: AsyncSession = Depends(get_db),
-    username: str = Depends(get_current_user),
+    username: str = Depends(require_human),
 ) -> dict:
+    from app.services.rbac import rbac_service
+
+    if not settings.NETWORK_SCAN_FROM_SERVER:
+        raise HTTPException(status_code=409, detail="This server does not scan networks itself. Use an agent on the network.")
+    if not await rbac_service.has_role(db, username, "admin"):
+        raise HTTPException(status_code=403, detail="admin role required")
     target_cidr = str(payload.get("target_cidr", "")).strip()
     if not target_cidr:
         raise HTTPException(status_code=400, detail="target_cidr is required")

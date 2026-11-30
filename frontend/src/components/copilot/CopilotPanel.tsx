@@ -31,7 +31,7 @@ const PAGE_NAMES: Record<string, string> = {
   '/': 'Security Overview', '/alerts': 'Alert Queue', '/events': 'Event Explorer', '/rules': 'Detection Rules',
   '/search': 'Threat Hunt', '/mitre': 'ATT&CK Coverage', '/cases': 'Cases', '/agent': 'Agent Activity',
   '/playbooks': 'Playbooks', '/settings': 'System Settings', '/connectors': 'Connectors', '/ueba': 'UEBA',
-  '/threat-intel': 'Threat Intel', '/assets': 'Assets', '/compliance': 'Compliance', '/watchlist': 'Watchlist',
+  '/threat-intel': 'Threat Intel', '/assets': 'Assets', '/network': 'Network', '/compliance': 'Compliance', '/watchlist': 'Watchlist',
   '/detections/metrics': 'Detection Metrics', '/saved-searches': 'Saved Searches',
 };
 

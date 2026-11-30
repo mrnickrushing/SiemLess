@@ -18,7 +18,6 @@ import {
   getAssetEvents,
   scanAssetCVEs,
 } from '../api/assets';
-import NetworkScannerPanel from '../components/assets/NetworkScannerPanel';
 import type { Asset } from '../types';
 
 const CRITICALITY_COLORS: Record<string, string> = {
@@ -308,8 +307,6 @@ const Assets: React.FC = () => {
             />
           </div>
         </div>
-
-        <NetworkScannerPanel />
 
         <div className="px-3 py-2 border-b border-cyber-border flex gap-2">
           <select

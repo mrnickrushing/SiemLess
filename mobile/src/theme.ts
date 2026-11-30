@@ -6,11 +6,11 @@ export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 export const glow = (color: string, radius = 12): TextStyle => ({ textShadowColor: color + '99', textShadowRadius: radius, textShadowOffset: { width: 0, height: 0 } });
 
 export function severityColor(value: string): string {
-  if (['critical', 'error', 'failed', 'true_positive', 'malicious'].includes(value)) return C.red;
+  if (['critical', 'error', 'failed', 'down', 'true_positive', 'malicious'].includes(value)) return C.red;
   if (value === 'high') return C.pink;
-  if (['medium', 'stale', 'never_polled', 'pending_approval', 'investigating', 'needs_review', 'draft', 'suspicious', 'misconfiguration'].includes(value)) return C.amber;
-  if (['healthy', 'resolved', 'closed', 'completed', 'contained', 'executed', 'approved', 'accepted', 'benign'].includes(value)) return C.green;
-  if (['rejected', 'expired', 'discarded', 'false_positive'].includes(value)) return C.muted;
+  if (['medium', 'stale', 'never_polled', 'pending_approval', 'investigating', 'needs_review', 'draft', 'new', 'suspicious', 'misconfiguration'].includes(value)) return C.amber;
+  if (['healthy', 'resolved', 'closed', 'completed', 'contained', 'executed', 'approved', 'accepted', 'benign', 'online'].includes(value)) return C.green;
+  if (['rejected', 'expired', 'discarded', 'offline', 'false_positive'].includes(value)) return C.muted;
   return C.cyan;
 }
 

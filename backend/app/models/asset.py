@@ -80,10 +80,12 @@ class AssetVulnerability(TenantMixin, Base):
         return f"<AssetVulnerability cve={self.cve_id!r} severity={self.severity}>"
 
 
-class NetworkScan(Base):
+class NetworkScan(TenantMixin, Base):
     __tablename__ = "network_scans"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    endpoint_id: Mapped[Optional[str]] = mapped_column(  # the probe that scanned; none: the server itself
+        String(36), ForeignKey("endpoints.id", ondelete="CASCADE"), nullable=True, index=True)
     target_cidr: Mapped[str] = mapped_column(String(64), nullable=False)
     ports: Mapped[list] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", index=True)
@@ -99,7 +101,7 @@ class NetworkScan(Base):
     options: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
 
-class NetworkScanHost(Base):
+class NetworkScanHost(TenantMixin, Base):
     __tablename__ = "network_scan_hosts"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))

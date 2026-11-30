@@ -23,7 +23,7 @@ from app.routers import packs as packs_router
 from app.routers import endpoints as endpoints_router
 from app.routers import purple as purple_router
 from app.routers import dashboards as dashboards_router
-from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network_scanner
+from app.routers import cases, compliance, ueba, connectors, retention, playbooks, assets, admin, integrations, threat_feeds, network, network_scanner
 from app.routers import agent, demo, detections
 from app.routers import app_release
 from app.routers import push as push_router
@@ -188,6 +188,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("ClickHouse sink failed to start: %s", exc)
 
+    # Network probes: alert when one goes quiet, and drop old measurements
+    network_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.network_probe import sweep_loop
+        network_task = _asyncio.create_task(sweep_loop())
+    except Exception as exc:
+        logger.warning("Network probe sweep failed to start: %s", exc)
+
     # Daily event partitions: create ahead, drop past EVENT_RETENTION_DAYS (hourly)
     partition_task = None
     try:
@@ -280,6 +290,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown
     if demo_task is not None:
         demo_task.cancel()
+    if network_task is not None:
+        network_task.cancel()
     if partition_task is not None:
         partition_task.cancel()
     if clickhouse_task is not None:
@@ -477,6 +489,7 @@ app.include_router(retention.router, prefix=_API_PREFIX)
 app.include_router(playbooks.router, prefix=_API_PREFIX)
 app.include_router(assets.router, prefix=_API_PREFIX)
 app.include_router(network_scanner.router, prefix=_API_PREFIX)
+app.include_router(network.router, prefix=_API_PREFIX)
 app.include_router(admin.router, prefix=_API_PREFIX)
 app.include_router(integrations.router, prefix=_API_PREFIX)
 app.include_router(threat_feeds.router, prefix=_API_PREFIX)

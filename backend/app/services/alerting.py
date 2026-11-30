@@ -2,6 +2,7 @@
 Alert notification service: sends alerts via email, Slack, or generic webhook.
 """
 import asyncio
+import html
 import json
 import logging
 import smtplib
@@ -27,6 +28,18 @@ class AlertNotificationError(RuntimeError):
         super().__init__(message)
         # Channels that already have this alert, so a retry does not send it to them again.
         self.delivered = sorted(delivered)
+
+
+def _html(value):
+    """Titles and descriptions contain names that came from logs and networks, so they are never markup."""
+    if isinstance(value, list):
+        return [_html(v) for v in value]
+    return html.escape(str(value)) if value is not None else None
+
+
+def _slack(text) -> str:
+    """Slack's own escaping: without it, text can become links and mentions."""
+    return str(text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _format_alert_dict(alert: Alert, rule: Optional[CorrelationRule] = None) -> dict:
@@ -106,7 +119,7 @@ class AlertService:
             "low": "[LOW]",
         }.get(alert.severity, "[INFO]")
 
-        subject = f"SiemLess Alert {severity_emoji}: {alert.title}"
+        subject = " ".join(f"SiemLess Alert {severity_emoji}: {alert.title}".split())  # one line: it is a mail header
 
         alert_data = _format_alert_dict(alert, rule)
         body_text = self._format_email_text(alert_data)
@@ -158,8 +171,8 @@ class AlertService:
             "attachments": [
                 {
                     "color": severity_color,
-                    "title": f":rotating_light: {alert.title}",
-                    "text": alert.description or "",
+                    "title": f":rotating_light: {_slack(alert.title)}",
+                    "text": _slack(alert.description),
                     "fields": [
                         {"title": "Severity", "value": alert.severity.upper(), "short": True},
                         {"title": "Status", "value": alert.status, "short": True},
@@ -167,12 +180,12 @@ class AlertService:
                         {"title": "Alert ID", "value": str(alert.id), "short": True},
                         {
                             "title": "Source IPs",
-                            "value": ", ".join(alert_data["source_ips"]) or "N/A",
+                            "value": _slack(", ".join(alert_data["source_ips"])) or "N/A",
                             "short": False,
                         },
                         {
                             "title": "Affected Users",
-                            "value": ", ".join(alert_data["affected_users"]) or "N/A",
+                            "value": _slack(", ".join(alert_data["affected_users"])) or "N/A",
                             "short": False,
                         },
                     ],
@@ -250,6 +263,7 @@ class AlertService:
             "low": "#28a745",
         }
         color = severity_colors.get(alert_data["severity"], "#6c757d")
+        alert_data = {k: _html(v) for k, v in alert_data.items()}
 
         return f"""
 <html><body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">

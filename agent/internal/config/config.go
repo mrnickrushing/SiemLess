@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+
+	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 )
 
 type Config struct {
@@ -27,10 +29,15 @@ type Config struct {
 	// AllowAtomic lets the server run tests from the built-in atomic catalog (lab hosts only).
 	AllowAtomic bool   `json:"allow_atomic"`
 	LogSource   string `json:"log_source"`
+	// Networks turns on network discovery and monitoring for these private networks, and for nothing else.
+	Networks []string `json:"networks,omitempty"`
+	// InternetTargets (host:port) tell whether the internet connection works. Only used with Networks.
+	InternetTargets []string `json:"internet_targets,omitempty"`
 }
 
 func Defaults() Config {
-	c := Config{FIMIntervalSec: 300, PollSec: 15, LogSource: "siemless-agent"}
+	c := Config{FIMIntervalSec: 300, PollSec: 15, LogSource: "siemless-agent",
+		InternetTargets: []string{"1.1.1.1:443", "8.8.8.8:443"}}
 	switch runtime.GOOS {
 	case "windows":
 		c.StateFile = `C:\ProgramData\SiemLess\agent-state.json`
@@ -72,5 +79,12 @@ func (c Config) Validate() error {
 	if c.PollSec < 5 || c.FIMIntervalSec < 30 {
 		return fmt.Errorf("poll_sec must be >= 5 and fim_interval_sec >= 30")
 	}
-	return nil
+	if len(c.Networks) > 16 {
+		return fmt.Errorf("at most 16 networks")
+	}
+	if len(c.InternetTargets) > 8 {
+		return fmt.Errorf("at most 8 internet_targets")
+	}
+	_, err = netscan.ParseAllow(c.Networks)
+	return err
 }

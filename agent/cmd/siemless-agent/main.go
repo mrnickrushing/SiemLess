@@ -5,8 +5,9 @@
 //
 // It ships log files and file-integrity events to SiemLess, reports installed
 // software, and carries out a fixed set of commands: isolate / unisolate the
-// host, refresh inventory, and (only with --allow-atomic) run a purple-team test
-// from its built-in catalog. It never executes command lines it receives.
+// host, refresh inventory, (only with --allow-atomic) run a purple-team test from
+// its built-in catalog, and look at the networks listed in its own config. It
+// never executes command lines it receives.
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 	"os/signal"
 	"runtime"
 	"sort"
+	syncatomic "sync/atomic"
 	"syscall"
 	"time"
 
@@ -33,7 +35,7 @@ import (
 	"github.com/mrnickrushing/siemless/agent/internal/tail"
 )
 
-var version = "1.1.0" // set by -ldflags "-X main.version=..."
+var version = "1.2.0" // set by -ldflags "-X main.version=..."
 
 const maxBatchLines = 2000
 
@@ -45,7 +47,8 @@ type agent struct {
 	lastInv  time.Time
 	lastFIM  time.Time
 	shipped  int
-	errors   int
+	errors   syncatomic.Int64
+	net      *network // nil unless the config lists networks
 }
 
 func main() {
@@ -80,6 +83,7 @@ func main() {
 	}
 	host, _ := os.Hostname()
 	a := &agent{cfg: cfg, st: st, api: api, hostname: host}
+	a.net = newNetwork(a)
 
 	if st.Token == "" {
 		if *enroll == "" {
@@ -98,6 +102,10 @@ func main() {
 	defer stop()
 	log.Printf("siemless-agent %s running for %s (atomic tests %s)", version, cfg.Server,
 		map[bool]string{true: "ENABLED", false: "disabled"}[cfg.AllowAtomic])
+	if a.net != nil && !*once {
+		log.Printf("watching networks: %v", a.net.allow.Strings())
+		go a.net.loop(ctx)
+	}
 	for {
 		a.cycle(ctx)
 		if *once {
@@ -119,7 +127,7 @@ func defaultConfigPath() string {
 	return "/etc/siemless/agent.json"
 }
 
-func capabilities(allowAtomic bool) map[string]any {
+func (a *agent) capabilities() map[string]any {
 	ids := make([]string, 0, len(atomic.Catalog))
 	for id, t := range atomic.Catalog {
 		if t.OS == runtime.GOOS {
@@ -128,7 +136,8 @@ func capabilities(allowAtomic bool) map[string]any {
 	}
 	sort.Strings(ids)
 	return map[string]any{"logs": true, "fim": true, "inventory": true,
-		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": allowAtomic, "atomic_tests": ids}
+		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": a.cfg.AllowAtomic, "atomic_tests": ids,
+		"network": a.net != nil}
 }
 
 func localIPs() []string {
@@ -145,7 +154,7 @@ func localIPs() []string {
 func (a *agent) enroll(token string) error {
 	resp, err := a.api.Enroll(token, client.EnrollRequest{
 		Hostname: a.hostname, OS: runtime.GOOS, Arch: runtime.GOARCH, AgentVersion: version,
-		IPAddresses: localIPs(), Capabilities: capabilities(a.cfg.AllowAtomic), AtomicOptIn: a.cfg.AllowAtomic,
+		IPAddresses: localIPs(), Capabilities: a.capabilities(), AtomicOptIn: a.cfg.AllowAtomic,
 	})
 	if err != nil {
 		return err
@@ -163,10 +172,13 @@ func (a *agent) cycle(ctx context.Context) {
 	if time.Since(a.lastInv) >= 24*time.Hour {
 		a.sendInventory(ctx)
 	}
+	if a.net != nil {
+		a.net.isolated.Store(a.st.Isolated)
+	}
 	a.handleCommands(ctx)
 	hb := client.Heartbeat{AgentVersion: version, IPAddresses: localIPs(), Isolated: a.st.Isolated,
-		Capabilities: capabilities(a.cfg.AllowAtomic),
-		Stats: map[string]any{"lines_shipped": a.shipped, "errors": a.errors, "fim_files": len(a.st.FIM),
+		Capabilities: a.capabilities(),
+		Stats: map[string]any{"lines_shipped": a.shipped, "errors": a.errors.Load(), "fim_files": len(a.st.FIM),
 			"goos": runtime.GOOS, "goarch": runtime.GOARCH}}
 	if err := a.api.Heartbeat(hb); err != nil {
 		a.fail("heartbeat", err)
@@ -177,7 +189,7 @@ func (a *agent) cycle(ctx context.Context) {
 }
 
 func (a *agent) fail(what string, err error) {
-	a.errors++
+	a.errors.Add(1)
 	var he *client.HTTPError
 	if errors.As(err, &he) && he.Status == 401 {
 		log.Fatalf("%s: the server revoked this endpoint (401); re-enrol to continue", what)
@@ -238,6 +250,10 @@ func (a *agent) handleCommands(ctx context.Context) {
 		return
 	}
 	for _, c := range cmds {
+		if c.Kind == "net_scan" || c.Kind == "net_tool" {
+			a.net.start(ctx, a, c) // these take a while, and must not hold up containment
+			continue
+		}
 		res := a.execute(ctx, c)
 		if err := a.api.Report(c.ID, res); err != nil {
 			a.fail("report", err)
@@ -274,6 +290,9 @@ func (a *agent) execute(ctx context.Context, c client.Command) client.Result {
 			return client.Result{OK: false, Output: out + err.Error()}
 		}
 		a.st.Isolated = c.Kind == "isolate"
+		if a.net != nil {
+			a.net.isolated.Store(a.st.Isolated)
+		}
 		if a.st.Isolated {
 			a.st.ServerIPs = ips
 			a.api.Pin(ips) // DNS is now blocked: keep reaching the server by address
