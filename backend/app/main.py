@@ -57,20 +57,31 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Apply any pending DB migrations before starting services
     try:
         import asyncio
+        import sys
         _base = os.path.dirname(os.path.dirname(__file__))
         _env = {**os.environ, "DATABASE_URL": settings.DATABASE_URL}
         proc = await asyncio.create_subprocess_exec(
-            "python", "-m", "alembic", "upgrade", "head",
+            sys.executable, "-m", "alembic", "upgrade", "head",
             cwd=_base, env=_env,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
-        _out, _err = await asyncio.wait_for(proc.communicate(), timeout=60)
+        try:
+            _out, _err = await asyncio.wait_for(proc.communicate(), timeout=60)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise RuntimeError("Alembic upgrade exceeded the 60 second startup limit")
         if proc.returncode != 0:
-            logger.warning("Alembic upgrade failed: %s", _err.decode()[-1000:])
+            raise RuntimeError(f"Alembic upgrade failed: {_err.decode()[-1000:]}")
         else:
             logger.info("Alembic: %s", (_out + _err).decode().strip() or "up to date")
-    except Exception as _exc:
-        logger.warning("Could not run alembic upgrade: %s", _exc)
+    except Exception:
+        logger.exception("Database migration failed; refusing to start with an unknown schema")
+        raise
+
+    # Transactional outbox delivery survives restarts and retries transient errors.
+    from app.services.outbox import outbox_worker
+    await outbox_worker.start()
 
     # Sync the YAML detection library (backend/detections/rules) into the DB
     if settings.DETECTIONS_SYNC_ON_STARTUP:
@@ -277,6 +288,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if approval_task is not None:
         approval_task.cancel()
     await kafka_consumer_service.stop()
+    await outbox_worker.stop()
 
     if settings.SYSLOG_ENABLED and syslog_server.is_running:
         await syslog_server.stop()

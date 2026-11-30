@@ -36,7 +36,9 @@ async def env(monkeypatch):
     from app.models.threat_intel import ThreatIndicator
     from app.models.watchlist import WatchlistEntry
     from app.services import event_store
+    from app.services import outbox as outbox_service
     from app.services.correlation import CorrelationEngine
+    from app.services.outbox import outbox_worker
     from app.services.detection.library import load_library
 
     _import_all_models()
@@ -57,6 +59,7 @@ async def env(monkeypatch):
 
     monkeypatch.setattr(event_store, "correlation_engine", corr)
     monkeypatch.setattr(event_store, "AsyncSessionLocal", sessions)
+    monkeypatch.setattr(outbox_service, "AsyncSessionLocal", sessions)
     monkeypatch.setattr(event_store.alert_service, "send_alert", fake_send)
 
     async with sessions() as db:
@@ -78,8 +81,14 @@ async def env(monkeypatch):
         corr.use_backend(type(corr.backend)())  # fresh windows
         sent.clear()
 
-    yield {"sessions": sessions, "engine": engine, "corr": corr, "sent": sent, "reset": reset_events}
+    async def drain_outbox():
+        while await outbox_worker.process_one():
+            pass
+
+    yield {"sessions": sessions, "engine": engine, "corr": corr, "sent": sent,
+           "reset": reset_events, "drain_outbox": drain_outbox}
     # Let post-commit background work (notifications, playbooks) finish before the schema goes.
+    await outbox_worker.stop()
     if event_store._background:
         await asyncio.wait(list(event_store._background), timeout=10)
     await engine.dispose()
@@ -127,13 +136,13 @@ async def test_batch_matches_per_event_path(env):
     async with env["sessions"]() as db:
         for ev in _events():
             await store_event(db, dict(ev))
-    await asyncio.sleep(0.2)
+    await env["drain_outbox"]()
     per_event, sent_per_event = await _snapshot(env), sorted(env["sent"])
 
     await env["reset"]()
     async with env["sessions"]() as db:
         await store_events(db, [dict(ev) for ev in _events()])
-    await asyncio.sleep(0.2)
+    await env["drain_outbox"]()
     batched, sent_batched = await _snapshot(env), sorted(env["sent"])
 
     assert batched == per_event
@@ -203,7 +212,7 @@ async def test_playbooks_run_for_new_alerts(env, monkeypatch):
     monkeypatch.setattr(playbook_engine, "evaluate_alert", record)
     async with env["sessions"]() as db:
         await store_events(db, [dict(ev) for ev in _events()])
-    await asyncio.sleep(0.3)
+    await env["drain_outbox"]()
     assert "SSH Brute Force from 203.0.113.9" in evaluated
 
 
@@ -223,6 +232,7 @@ async def test_concurrent_batches_firing_the_same_rules_count_every_trigger(env)
 
     results = await asyncio.gather(*(one_batch() for _ in range(4)))
     assert all(len(r) == len(_events()) * 5 for r in results)
+    await env["drain_outbox"]()
     if event_store._background:
         await asyncio.wait(list(event_store._background), timeout=10)
     async with env["sessions"]() as db:

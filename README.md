@@ -224,6 +224,8 @@ set by `/auth/login`, a Bearer JWT, or an API token from `/admin/tokens`.
 | PATCH | /alerts/{id} | Update alert status |
 | GET | /rules | List rules |
 | POST | /rules | Create rule |
+| GET | /rules/{id}/versions | List immutable rule configurations |
+| POST | /rules/{id}/rollback/{version} | Restore a prior rule version |
 | GET | /search?q= | Full-text search |
 | GET | /stats/overview | Dashboard stats |
 | POST | /threat-intel/check | Check indicator |

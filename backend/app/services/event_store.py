@@ -23,9 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import AsyncSessionLocal
 from app.models.alert import Alert
 from app.models.event import SecurityEvent
-from app.models.rule import CorrelationRule
+from app.models.outbox import OutboxMessage
 from app.models.watchlist import WatchlistEntry
-from app.services.alerting import alert_service
+from app.services.alerting import alert_service  # shared singleton; also used by post-commit worker
 from app.services.correlation import correlation_engine
 from app.services.threat_intel import threat_intel_service
 
@@ -98,27 +98,6 @@ async def _enrich_from_watchlist(db: AsyncSession, event_dict: dict) -> dict:
     return event_dict
 
 
-async def _safe_send_alert(alert, rule) -> None:
-    """Send an alert notification; log instead of failing the background task."""
-    try:
-        await alert_service.send_alert(alert, rule)
-    except Exception as exc:
-        logger.error("Background alert dispatch failed for alert %s: %s", alert.id, exc)
-
-
-async def _run_playbooks(alert_id: str) -> None:
-    """Evaluate playbooks for a committed alert in a fresh session."""
-    try:
-        from app.services.playbook_engine import playbook_engine
-
-        async with AsyncSessionLocal() as db:
-            alert = (await db.execute(select(Alert).where(Alert.id == alert_id))).scalar_one_or_none()
-            if alert:
-                await playbook_engine.evaluate_alert(db, alert)
-    except Exception as exc:
-        logger.error("Playbook evaluation failed for alert %s: %s", alert_id, exc)
-
-
 def _to_dict(event_data: Any) -> dict:
     if hasattr(event_data, "model_dump"):
         return event_data.model_dump()
@@ -170,6 +149,14 @@ def _build_event(event_dict: dict, log_source: str, now: datetime) -> SecurityEv
     return event
 
 
+def enqueue_triggered_alerts(db: AsyncSession, triggered_alerts: list[Alert]) -> None:
+    """Persist follow-up work with the transaction that creates each alert."""
+    for alert in triggered_alerts:
+        payload = {"alert_id": str(alert.id)}
+        db.add(OutboxMessage(kind="alert_notification", payload=payload))
+        db.add(OutboxMessage(kind="alert_playbook", payload=payload))
+
+
 async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[SecurityEvent]:
     import time as _time
 
@@ -192,6 +179,10 @@ async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[S
             triggered.extend(await correlation_engine.evaluate_event(db, event))
         except Exception as exc:
             logger.warning("Correlation error for event %s: %s", event.id, exc)
+
+    # The alert and its follow-up work commit atomically. The worker delivers
+    # these messages after commit and retries after process crashes/failures.
+    enqueue_triggered_alerts(db, triggered)
 
     # Asset inventory last: its row writes are held until commit, so doing it
     # just before the commit keeps that window short.
@@ -230,17 +221,6 @@ async def _store_chunk(db: AsyncSession, items: list, log_source: str) -> list[S
                 _spawn(_run_ueba(event))
         except Exception as exc:
             logger.debug("UEBA task creation failed: %s", exc)
-
-    # One notification per trigger, as in the per-event path (a deduplicated
-    # alert that re-fires is notified again with its new hit count).
-    rules = {r.id: r for r in correlation_engine.rules}
-    for alert in triggered:
-        rule = rules.get(alert.rule_id)
-        if rule is None and alert.rule_id is not None:
-            rule = (await db.execute(
-                select(CorrelationRule).where(CorrelationRule.id == alert.rule_id))).scalar_one_or_none()
-        _spawn(_safe_send_alert(alert, rule))
-        _spawn(_run_playbooks(str(alert.id)))
 
     from app.services import metrics
     metrics.observe_batch(events, _started)

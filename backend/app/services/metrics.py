@@ -26,6 +26,9 @@ LAST_EVENT_TS = Gauge("siemless_last_event_received_timestamp_seconds",
                       "Unix time the most recent event was stored", multiprocess_mode="max")
 ALERTS_CREATED = Counter("siemless_alerts_total", "Alerts created or re-fired (dedup)", ["severity", "kind"])
 CORRELATION_ERRORS = Counter("siemless_correlation_errors_total", "Rule evaluation errors")
+OUTBOX_DELIVERIES = Counter(
+    "siemless_outbox_deliveries_total", "Durable post-commit work delivered or failed", ["kind", "result"]
+)
 PLAYBOOK_RUNS = Counter("siemless_playbook_runs_total", "Playbook runs finished", ["status", "mode"])
 CLICKHOUSE_ROWS = Counter("siemless_clickhouse_rows_total", "Event rows sent to ClickHouse", ["result"])
 AI_TOKENS = Counter("siemless_ai_tokens_total", "LLM tokens used", ["feature"])
