@@ -34,7 +34,7 @@ type ButtonProps = { title: string; onPress: () => void; disabled?: boolean; bus
 export function Button({ title, onPress, disabled, busy, kind = 'primary' }: ButtonProps) {
   const off = !!disabled && !busy;
   const color = off ? C.muted : kind === 'primary' ? '#05060F' : kind === 'danger' ? C.red : C.cyan;
-  return <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+  return <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled, busy: !!busy }}
     style={({ pressed }) => [u.button, (off || kind !== 'primary') && u.outline, kind === 'danger' && { borderColor: C.red }, off && { borderColor: C.line }, pressed && { opacity: 0.6 }]}>
     {busy ? <ActivityIndicator color={color} /> : <Text style={[u.buttonText, { color }]}>{title}</Text>}
     <View pointerEvents="none" style={[u.notch, (off || kind !== 'primary') && { borderLeftWidth: 1, borderColor: off ? C.line : color }]} />
@@ -59,7 +59,7 @@ export const Field = forwardRef<Input, FieldProps>(function Field({ label, hint,
 
 export function Notice({ text, tone = 'error' }: { text: string; tone?: 'error' | 'info' }) {
   const color = tone === 'error' ? C.red : C.cyan;
-  return <View style={[u.notice, { borderColor: color + '66' }]} accessibilityRole="alert"><Ionicons name={tone === 'error' ? 'alert-circle-outline' : 'information-circle-outline'} size={18} color={color} /><Text style={[u.noticeText, { color: tone === 'error' ? C.red : C.white }]}>{text}</Text></View>;
+  return <View style={[u.notice, { borderColor: color + '66' }]} accessible accessibilityRole="alert" accessibilityLabel={text}><Ionicons name={tone === 'error' ? 'alert-circle-outline' : 'information-circle-outline'} size={18} color={color} /><Text style={[u.noticeText, { color: tone === 'error' ? C.red : C.white }]}>{text}</Text></View>;
 }
 
 const u = StyleSheet.create({
