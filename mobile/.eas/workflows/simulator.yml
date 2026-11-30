@@ -1,0 +1,14 @@
+# Builds the app for the simulator. Needs no Apple credentials. Driving it with .maestro/screenshots.yaml as an EAS job
+# (type: maestro) needs a paid Expo plan.
+name: iOS simulator build
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    name: Build for the simulator
+    type: build
+    params:
+      platform: ios
+      profile: simulator

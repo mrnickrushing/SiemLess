@@ -12,6 +12,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rushingtechnologies.siemless",
+      "buildNumber": "2",
       "requireFullScreen": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -68,6 +69,12 @@
       ]
     ],
     "icon": "./assets/icon.png",
-    "backgroundColor": "#05060F"
+    "backgroundColor": "#05060F",
+    "extra": {
+      "eas": {
+        "projectId": "fa81f1c5-e5a3-43db-9306-dd8a7fe82034"
+      }
+    },
+    "owner": "rushingtechnologies"
   }
 }

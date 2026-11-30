@@ -1,0 +1,21 @@
+# Builds, signs and uploads to TestFlight. Beta review and App Store review are separate, deliberate steps.
+name: iOS to TestFlight
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    name: Build and sign
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  upload:
+    name: Upload to TestFlight
+    needs: [build]
+    type: testflight
+    params:
+      build_id: ${{ needs.build.outputs.build_id }}
+      submit_beta_review: false

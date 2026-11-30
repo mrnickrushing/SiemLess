@@ -94,7 +94,10 @@ class Settings(BaseSettings):
     SLACK_WEBHOOK_URL: Optional[str] = None
     ALERT_WEBHOOK_URL: Optional[str] = None
 
-    # Push notifications to the iOS app, sent straight to Apple (docs/ios-push.md). Off until all three are set.
+    # Push notifications to the iOS app (docs/ios-push.md). Off until EXPO_PUSH is on (sent through Expo's push
+    # service, no key needed) or all three APNS_* are set (sent straight to Apple). EXPO_PUSH wins.
+    EXPO_PUSH: bool = False
+    EXPO_ACCESS_TOKEN: Optional[str] = None       # only if the Expo project enforces push security
     APNS_TEAM_ID: Optional[str] = None
     APNS_KEY_ID: Optional[str] = None
     APNS_PRIVATE_KEY: Optional[str] = None        # contents of AuthKey_XXXX.p8 (PEM, \n-escaped or base64)
