@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import bcrypt
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -97,6 +97,41 @@ async def _lock(db: AsyncSession, user: OrgUser) -> OrgUser:
                              .execution_options(populate_existing=True))).scalar_one()
 
 
+async def _bootstrap_admin_row(db: AsyncSession) -> Optional[OrgUser]:
+    """The row holding the bootstrap admin's MFA state, if any.
+
+    With multi-tenancy only the provider's row counts: a customer organization
+    may have an unrelated user with the same name.
+    """
+    query = select(OrgUser).where(OrgUser.username == settings.ADMIN_USERNAME, OrgUser.deleted_at.is_(None))
+    if settings.MULTI_TENANT:
+        query = query.where(OrgUser.org_id.in_({settings.PROVIDER_TENANT, "default"}))
+    rows = (await db.execute(query)).scalars().all()
+    # Prefer the row that demands more: never drop a second factor because of a duplicate row.
+    return max(rows, key=lambda u: (bool(u.mfa_enabled), u.org_id == settings.PROVIDER_TENANT), default=None)
+
+
+async def revoke_mobile_sessions(db: AsyncSession, username: str, org_id: Optional[str]) -> None:
+    """Revoke a user's native-app sessions (the caller commits)."""
+    from app.models.mobile_session import MobileSession
+    await db.execute(update(MobileSession).where(
+        MobileSession.username == username, MobileSession.revoked_at.is_(None),
+        or_(MobileSession.tenant_id == org_id, MobileSession.tenant_id.is_(None)),
+    ).values(revoked_at=datetime.now(timezone.utc)))
+
+
+async def session_still_valid(db: AsyncSession, username: str, tenant_id: Optional[str]) -> bool:
+    """Whether a long-lived session's account still exists, is active and is in the same organization."""
+    if username == settings.ADMIN_USERNAME and settings.ADMIN_PASSWORD:
+        row = await _bootstrap_admin_row(db)
+        return row is None or bool(row.active)
+    query = select(OrgUser.id).where(OrgUser.username == username, OrgUser.deleted_at.is_(None),
+                                     OrgUser.active == True)  # noqa: E712
+    if tenant_id:
+        query = query.where(OrgUser.org_id == tenant_id)
+    return (await db.execute(query.limit(1))).first() is not None
+
+
 async def authenticate(db: AsyncSession, username: str, password: str, otp: Optional[str],
                        organization: Optional[str] = None) -> SignIn:
     tenant_id = None
@@ -109,7 +144,7 @@ async def authenticate(db: AsyncSession, username: str, password: str, otp: Opti
             return SignIn(False, username, "invalid")
         tenant_id = org.id
     if username == settings.ADMIN_USERNAME and settings.ADMIN_PASSWORD:
-        user = None
+        user = await _bootstrap_admin_row(db)
     else:
         query = select(OrgUser).where(OrgUser.username == username, OrgUser.deleted_at.is_(None))
         if tenant_id:

@@ -140,25 +140,39 @@ class PlaybookEngine:
         while True:
             await asyncio.sleep(20)
             now = datetime.now(timezone.utc)
-            async with AsyncSessionLocal() as db:
-                await db.execute(update(PlaybookRun).where(
-                    PlaybookRun.id == run_id, PlaybookRun.lease_owner == self._worker_id,
-                    PlaybookRun.status == "running",
-                ).values(lease_until=now + timedelta(seconds=90), updated_at=now))
-                await db.commit()
+            try:
+                async with AsyncSessionLocal() as db:
+                    await db.execute(update(PlaybookRun).where(
+                        PlaybookRun.id == run_id, PlaybookRun.lease_owner == self._worker_id,
+                        PlaybookRun.status == "running",
+                    ).values(lease_until=now + timedelta(seconds=90), updated_at=now))
+                    await db.commit()
+            except Exception as exc:  # a database blip must not stop the heartbeat for good
+                logger.warning("Playbook run %s heartbeat failed: %s", _log_safe(run_id), _log_safe(exc))
 
     async def _run_queued(self, run_id: str) -> None:
         from app.database import AsyncSessionLocal
 
         now = datetime.now(timezone.utc)
+        stalled = ((PlaybookRun.status == "running") & PlaybookRun.lease_owner.is_not(None)
+                   & (PlaybookRun.lease_until < now))
         async with AsyncSessionLocal() as db:
+            # Executor state is only saved when a run pauses or ends, so replaying a live run whose
+            # worker died could repeat containment actions. Fail it and leave the decision to a human.
+            lost = (await db.execute(
+                update(PlaybookRun).where(PlaybookRun.id == run_id, PlaybookRun.mode == "live", stalled)
+                .values(status="failed", lease_owner=None, lease_until=None, updated_at=now, finished_at=now,
+                        error_message="The worker stopped during this live run. Some actions may already have run; "
+                                      "check before starting it again.")
+                .returning(PlaybookRun.id)
+            )).first()
+            if lost is not None:
+                await db.commit()
+                logger.error("Live playbook run %s lost its worker and was not replayed", _log_safe(run_id))
+                return
             claimed = (await db.execute(
                 update(PlaybookRun)
-                .where(PlaybookRun.id == run_id, or_(
-                    PlaybookRun.status == "queued",
-                    (PlaybookRun.status == "running") & PlaybookRun.lease_owner.is_not(None)
-                    & (PlaybookRun.lease_until < now),
-                ))
+                .where(PlaybookRun.id == run_id, or_(PlaybookRun.status == "queued", stalled))
                 .values(status="running", lease_owner=self._worker_id,
                         lease_until=now + timedelta(seconds=90), updated_at=now)
                 .returning(PlaybookRun.id)
@@ -171,8 +185,14 @@ class PlaybookEngine:
             if run is None:
                 return
             heartbeat = asyncio.create_task(self._heartbeat_queued_run(run_id))
+            from app.config import settings
+            from app.services import tenancy
             try:
-                await self._drive(db, run, pb)
+                # The outbox worker has no tenant, so act as the run's own: anything the playbook
+                # creates belongs to that tenant. The tenant applies from the next transaction.
+                await db.commit()
+                with tenancy.scope(run.tenant_id if settings.MULTI_TENANT else tenancy.current()):
+                    await self._drive(db, run, pb)
             except Exception as exc:
                 logger.exception("Queued playbook run %s failed", _log_safe(run_id))
                 run.status = "failed"
@@ -388,6 +408,7 @@ class PlaybookEngine:
                 await self.expire_approvals()
             except Exception as exc:
                 logger.debug("approval expiry sweep failed: %s", _log_safe(exc))
+            await self._safe_recover_queued_runs()
 
     # ------------------------------------------------------------------
     # Manual trigger + simulation

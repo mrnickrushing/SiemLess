@@ -183,6 +183,8 @@ async def update_user(
             user.password_hash = await hash_password_async(payload["password"]) if payload["password"] else None
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+        from app.services.accounts import revoke_mobile_sessions
+        await revoke_mobile_sessions(db, user.username, user.org_id)
     if "active" in payload:
         user.active = bool(payload["active"])
         invalidate_deactivated_cache()
@@ -213,6 +215,8 @@ async def delete_user(
     # A deleted account's tokens go with it (agent tokens issued for it too).
     await db.execute(_delete(APIToken).where(APIToken.username.in_([user.username, f"agent:{user.username}"])))
     tenancy.forget(user.username)
+    from app.services.accounts import revoke_mobile_sessions
+    await revoke_mobile_sessions(db, user.username, user.org_id)
     await db.delete(user)
     await db.commit()
 
@@ -395,10 +399,14 @@ async def reset_user_mfa(
     db: AsyncSession = Depends(get_db),
     _req_username: str = Depends(_require_admin),
 ) -> dict:
-    from app.services.accounts import disable_mfa
+    from app.services.accounts import disable_mfa, revoke_mobile_sessions
 
-    if (await db.execute(_users_q(username))).scalars().first() is None:
+    user = (await db.execute(_users_q(username))).scalars().first()
+    if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    # A reset usually means a lost device: its app sessions must not outlive it.
+    await revoke_mobile_sessions(db, user.username, user.org_id)
+    await db.commit()
     await disable_mfa(db, username, None, admin_reset=True)
     return {"username": username, "mfa_enabled": False}
 
