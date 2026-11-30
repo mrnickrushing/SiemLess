@@ -124,7 +124,7 @@ a kind cluster that ships its own audit log into SiemLess, run
 | [Performance](docs/performance.md) | throughput, latency, how to reproduce |
 | [Operations](docs/operations.md) | health, metrics, backups, accounts, upgrades, alert runbooks |
 | [Threat model](docs/threat-model.md) · [Security policy](SECURITY.md) | trust boundaries, reporting a vulnerability |
-| [Network section](docs/network.md) | devices on your own networks: discovery, new-device and up/down alerts, tools |
+| [Network section](docs/network.md) | devices on your own networks: discovery, up/down alerts, SNMP health, map, known vulnerabilities, tools |
 | [Demo](docs/demo.md) · [Desktop app](desktop/README.md) | how the public demo works; Linux/Windows app |
 | [Changelog](CHANGELOG.md) | release notes |
 

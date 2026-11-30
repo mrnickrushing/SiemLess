@@ -17,9 +17,9 @@ from app.deps import get_current_user, require_analyst, require_human
 from app.models.alert import Alert
 from app.models.asset import Asset, NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
-from app.models.network import NetworkDevice, NetworkProbe, NetworkSample
+from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkProbe, NetworkSample
 from app.routers.endpoints import online
-from app.services import network_probe as service
+from app.services import network_cve, network_health as health_service, network_probe as service
 
 router = APIRouter(prefix="/network", tags=["network"], dependencies=[Depends(get_current_user)])
 WRITE = [Depends(require_human), Depends(require_analyst)]
@@ -35,7 +35,8 @@ def _port_list(ports: list[int]) -> list[int]:
 def _probe_dict(p: NetworkProbe, ep: Endpoint, counts: dict, scan: Optional[NetworkScan]) -> dict:
     return {"id": ep.id, "hostname": ep.hostname, "online": online(ep), "isolated": ep.isolated, "networks": p.networks or [],
             "last_seen": ep.last_seen.isoformat() if ep.last_seen else None,
-            "scan_interval_hours": p.scan_interval_hours, "alert_new": p.alert_new, "internet_up": p.internet_up,
+            "scan_interval_hours": p.scan_interval_hours, "alert_new": p.alert_new, "cve_daily": p.cve_daily,
+            "snmp": bool((ep.capabilities or {}).get("snmp")), "internet_up": p.internet_up,
             "internet_latency_ms": p.internet_latency_ms, "outages": p.outages or [], "devices": counts.get(ep.id, 0),
             "scan": service.scan_dict(scan) if scan else None}
 
@@ -64,6 +65,7 @@ async def overview(db: AsyncSession = Depends(get_db)) -> dict:
 class ProbeIn(BaseModel):
     scan_interval_hours: Optional[Literal[0, 1, 6, 24]] = None
     alert_new: Optional[bool] = None
+    cve_daily: Optional[bool] = None
 
 
 @router.patch("/probes/{endpoint_id}", dependencies=WRITE, summary="How often a probe scans, and whether new devices alert")
@@ -75,8 +77,18 @@ async def change_probe(endpoint_id: str, body: ProbeIn, db: AsyncSession = Depen
         p.scan_interval_hours = body.scan_interval_hours
     if body.alert_new is not None:
         p.alert_new = body.alert_new
+    if body.cve_daily is not None:
+        p.cve_daily = body.cve_daily
     await db.commit()
-    return {"scan_interval_hours": p.scan_interval_hours, "alert_new": p.alert_new}
+    return {"scan_interval_hours": p.scan_interval_hours, "alert_new": p.alert_new, "cve_daily": p.cve_daily}
+
+
+@router.get("/probes/{endpoint_id}/map", summary="What is connected to what, as far as anything says so")
+async def network_map(endpoint_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+    p, ep = await db.get(NetworkProbe, endpoint_id), await db.get(Endpoint, endpoint_id)
+    if p is None or ep is None or ep.revoked:
+        raise HTTPException(status_code=404, detail="Probe not found")
+    return await health_service.topology(db, ep, p)
 
 
 @router.get("/probes/{endpoint_id}/history", summary="A probe's internet connection over the last day")
@@ -87,7 +99,7 @@ async def probe_history(endpoint_id: str, db: AsyncSession = Depends(get_db)) ->
 
 
 @router.get("/devices", summary="Devices on the networks")
-async def devices(show: Literal["all", "new", "down", "watched", "online", "risky"] = "all",
+async def devices(show: Literal["all", "new", "down", "watched", "online", "risky", "problems"] = "all",
                   search: Optional[str] = Query(None, max_length=100), endpoint_id: Optional[str] = None,
                   page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
                   db: AsyncSession = Depends(get_db)) -> dict:
@@ -104,10 +116,16 @@ async def devices(show: Literal["all", "new", "down", "watched", "online", "risk
     rows = (await db.execute(q)).scalars().all()
     if show == "risky":
         rows = [d for d in rows if any(p in service.RISKS for p in d.open_ports or [])]
+    health = {h.device_id: h for h in (await db.execute(select(NetworkHealth).join(
+        Endpoint, Endpoint.id == NetworkHealth.endpoint_id).where(Endpoint.revoked.is_(False)))).scalars()}
+    cves = await health_service.cve_counts(db, list(health))
+    if show == "problems":
+        rows = [d for d in rows if d.id in health and (health_service.problems(health[d.id]) or cves.get(d.id, {}).get("exploited"))]
     rows = sorted(rows, key=lambda d: (d.down_since is None, d.known, not d.online,
                                        tuple(int(x) for x in d.ip_address.split("."))))
     return {"total": len(rows), "page": page, "page_size": page_size,
-            "items": [service.device_dict(d) for d in rows[(page - 1) * page_size:page * page_size]]}
+            "items": [{**service.device_dict(d), "kind": health_service.kind(d, health.get(d.id)),
+                       "health": health_service.summary(health.get(d.id), cves.get(d.id))} for d in rows[(page - 1) * page_size:page * page_size]]}
 
 
 class KnownIn(BaseModel):
@@ -139,9 +157,13 @@ async def device(device_id: str, db: AsyncSession = Depends(get_db)) -> dict:
             Asset.tenant_id == d.tenant_id, func.lower(Asset.hostname).in_({d.hostname.lower(), d.hostname.lower().split(".")[0]}))
             .limit(1))).scalars().first()
     alerts = (await db.execute(select(Alert).where(
-        Alert.tenant_id == d.tenant_id, Alert.dedup_key.in_((f"network-new:{d.id}", f"network-down:{d.id}")))
+        Alert.tenant_id == d.tenant_id, or_(
+            Alert.dedup_key.in_([f"network-{k}:{d.id}" for k in ("new", "down", "snmp", "restart", "cpu", "mem")]),
+            Alert.dedup_key.like(f"network-port:{d.id}:%"), Alert.dedup_key.like(f"network-cve:{d.id}:%")))
         .order_by(Alert.created_at.desc()).limit(5))).scalars()
-    return {**service.device_dict(d), "probe": ep.hostname if ep else None, "probe_online": bool(ep and online(ep)),
+    h = await db.get(NetworkHealth, d.id)
+    return {**service.device_dict(d), "kind": health_service.kind(d, h),
+            "health": await health_service.detail(db, d, h) if h else None, "probe": ep.hostname if ep else None, "probe_online": bool(ep and online(ep)),
             "history": await service.history(db, d.id),
             "asset": {"id": asset.id, "hostname": asset.hostname, "cve_count": asset.cve_count} if asset else None,
             "alerts": [{"id": str(a.id), "title": a.title, "severity": a.severity, "status": a.status,
@@ -177,16 +199,96 @@ async def change_device(device_id: str, body: DeviceIn, db: AsyncSession = Depen
             await service.recovered(db, d.tenant_id, f"network-down:{d.id}", "The check was changed or switched off.")
         d.failures, d.down_since = 0, None
     await db.commit()
-    return service.device_dict(d)
+    return {**service.device_dict(d), "kind": health_service.kind(d, await db.get(NetworkHealth, d.id))}
 
 
 @router.delete("/devices/{device_id}", dependencies=WRITE, status_code=status.HTTP_204_NO_CONTENT, summary="Forget a device")
 async def forget_device(device_id: str, db: AsyncSession = Depends(get_db)) -> None:
     d = await _device(db, device_id)
-    await service.recovered(db, d.tenant_id, f"network-down:{d.id}", "The device was removed.")
+    for key in (await db.execute(select(Alert.dedup_key).where(
+            Alert.tenant_id == d.tenant_id, Alert.dedup_key.like(f"network-%:{d.id}%"), Alert.status == "open").distinct())).scalars().all():
+        await service.recovered(db, d.tenant_id, key, "The device was removed.")
     await db.execute(NetworkSample.__table__.delete().where(NetworkSample.subject_id == d.id))
     await db.delete(d)
     await db.commit()
+
+
+async def _health(db: AsyncSession, device_id: str) -> tuple[NetworkDevice, NetworkHealth]:
+    d = await _device(db, device_id)
+    h = (await db.execute(select(NetworkHealth).where(NetworkHealth.device_id == d.id).with_for_update())).scalar_one_or_none()
+    if h is None:
+        raise HTTPException(status_code=404, detail="This device is not read over SNMP.")
+    return d, h
+
+
+@router.get("/devices/{device_id}/ports/{index}", summary="A port's traffic over the last day")
+async def port_traffic(device_id: str, index: int, db: AsyncSession = Depends(get_db)) -> list[dict]:
+    return await health_service.traffic(db, await _device(db, device_id), index)
+
+
+class PortWatchIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    watched: bool
+
+
+@router.post("/devices/{device_id}/ports", dependencies=WRITE, summary="Alert when a port goes down, or stop")
+async def watch_port(device_id: str, body: PortWatchIn, db: AsyncSession = Depends(get_db)) -> dict:
+    _, h = await _health(db, device_id)
+    names = [n for n in h.watched_ports or [] if n != body.name]
+    if body.watched:
+        if not any(p["name"] == body.name for p in h.ports or []):
+            raise HTTPException(status_code=404, detail="No such port")
+        if len(names) >= health_service.MAX_WATCHED_PORTS:
+            raise HTTPException(status_code=409, detail=f"At most {health_service.MAX_WATCHED_PORTS} ports of a device can be watched.")
+        names.append(body.name)
+    h.watched_ports = names
+    await db.commit()
+    return {"watched": names}
+
+
+class ProductIn(BaseModel):
+    product: str = Field(..., max_length=180)  # a CPE; empty to let the device speak for itself
+
+
+@router.put("/devices/{device_id}/product", dependencies=WRITE, summary="Say which product a device is")
+async def set_product(device_id: str, body: ProductIn, db: AsyncSession = Depends(get_db)) -> dict:
+    _, h = await _health(db, device_id)
+    product = network_cve.normalize(body.product) if body.product.strip() else None
+    if body.product.strip() and product is None:
+        raise HTTPException(status_code=422, detail="That is not a product name with a version, like cpe:2.3:o:mikrotik:routeros:7.14.2")
+    if product != h.product:
+        h.product = product
+        await db.execute(NetworkCve.__table__.delete().where(NetworkCve.device_id == device_id))
+        h.cve_state = h.cve_product = h.cve_at = None  # they were another product's
+    await db.commit()
+    return {"product": product}
+
+
+@router.post("/devices/{device_id}/cves", dependencies=WRITE, status_code=status.HTTP_202_ACCEPTED,
+             summary="Look a device's product and version up in the NVD")
+async def check_cves(device_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+    _, h = await _health(db, device_id)
+    product, why = network_cve.identify(h)
+    if product is None:
+        raise HTTPException(status_code=409, detail=why)
+    if h.cve_state not in ("queued", "checking"):
+        h.cve_state = "queued"
+    await db.commit()
+    return {"state": h.cve_state}
+
+
+class IgnoreIn(BaseModel):
+    ignored: bool
+
+
+@router.patch("/devices/{device_id}/cves/{cve_id}", dependencies=WRITE, summary="Set a vulnerability aside, or bring it back")
+async def ignore_cve(device_id: str, cve_id: str, body: IgnoreIn, db: AsyncSession = Depends(get_db)) -> dict:
+    c = await db.get(NetworkCve, (device_id, cve_id))
+    if c is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    c.ignored = body.ignored
+    await db.commit()
+    return {"ignored": c.ignored}
 
 
 class ScanIn(BaseModel):

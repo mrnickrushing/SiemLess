@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -28,6 +28,7 @@ class NetworkProbe(TenantMixin, Base):
     internet_up: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     internet_latency_ms: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     outages: Mapped[list] = mapped_column(JSON, nullable=False)           # the last internet outages, newest first
+    cve_daily: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class NetworkDevice(TenantMixin, Base):
@@ -64,3 +65,69 @@ class NetworkSample(TenantMixin, Base):
     ok: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+
+
+class NetworkHealth(TenantMixin, Base):
+    """What one device says about itself over SNMP. Read by the agent; nothing here is taken on trust."""
+
+    __tablename__ = "network_health"
+
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("network_devices.id", ondelete="CASCADE"), primary_key=True)
+    endpoint_id: Mapped[str] = _endpoint_fk(nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)   # last report, good or not
+    answered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    sys_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    descr: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    object_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    services: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    model: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    firmware: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    serial: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    uptime_s: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    cpu: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                # percent
+    mem_used: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    mem_total: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    high_cpu: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")   # reports in a row
+    high_mem: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    ports: Mapped[list] = mapped_column(JSON, nullable=False)
+    watched_ports: Mapped[list] = mapped_column(JSON, nullable=False)                 # names, chosen by a person
+    ports_down: Mapped[dict] = mapped_column(JSON, nullable=False)                    # name -> since when
+    neighbours: Mapped[list] = mapped_column(JSON, nullable=False)                    # LLDP and CDP
+    learned: Mapped[dict] = mapped_column(JSON, nullable=False)                       # port index -> hardware addresses
+    mapped_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    product: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)        # CPE given by a person
+    cve_product: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)    # CPE the list below is for
+    cve_state: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)       # queued, checking, done, unknown, failed
+    cve_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    cve_partial: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+
+
+class NetworkMetric(TenantMixin, Base):
+    """Five minutes of one device's load and traffic."""
+
+    __tablename__ = "network_metrics"
+
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("network_devices.id", ondelete="CASCADE"), primary_key=True)
+    bucket: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    cpu: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    mem: Mapped[Optional[float]] = mapped_column(Float, nullable=True)   # percent
+    ports: Mapped[dict] = mapped_column(JSON, nullable=False)            # port index -> [in, out] bits per second
+
+
+class NetworkCve(TenantMixin, Base):
+    """A vulnerability the NVD lists for a device's product and version."""
+
+    __tablename__ = "network_cves"
+
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("network_devices.id", ondelete="CASCADE"), primary_key=True)
+    cve_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    severity: Mapped[str] = mapped_column(String(10), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    published: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    exploited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)   # in CISA's list
+    versioned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)    # listed for versions, not for all
+    conditional: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # only together with something else
+    ignored: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")

@@ -189,12 +189,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.warning("ClickHouse sink failed to start: %s", exc)
 
     # Network probes: alert when one goes quiet, and drop old measurements
-    network_task = None
+    network_task = cve_task = None
     try:
         import asyncio as _asyncio
 
         from app.services.network_probe import sweep_loop
         network_task = _asyncio.create_task(sweep_loop())
+        from app.services.network_cve import loop as cve_loop
+        cve_task = _asyncio.create_task(cve_loop())
     except Exception as exc:
         logger.warning("Network probe sweep failed to start: %s", exc)
 
@@ -292,6 +294,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         demo_task.cancel()
     if network_task is not None:
         network_task.cancel()
+    if cve_task is not None:
+        cve_task.cancel()
     if partition_task is not None:
         partition_task.cancel()
     if clickhouse_task is not None:

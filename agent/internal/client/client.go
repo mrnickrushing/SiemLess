@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
+	"github.com/mrnickrushing/siemless/agent/internal/snmp"
 )
 
 type Client struct {
@@ -226,6 +227,17 @@ func (c *Client) Network(r NetworkReport) (NetworkPlan, error) {
 	var out NetworkPlan
 	err := c.json("POST", "/endpoints/self/network", r, &out)
 	return out, err
+}
+
+// HealthReport is what one device answered over SNMP, or why it did not.
+type HealthReport struct {
+	IP     string       `json:"ip"`
+	Error  string       `json:"error,omitempty"`
+	Health *snmp.Health `json:"health,omitempty"`
+}
+
+func (c *Client) Health(r HealthReport) error {
+	return c.json("POST", "/endpoints/self/network/health", r, nil)
 }
 
 // ScanUpdate reports progress (Final false) or the outcome of a network scan.

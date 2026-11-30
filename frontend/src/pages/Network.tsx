@@ -6,16 +6,13 @@ import {
   changeDevice, changeProbe, forgetDevice, getDevice, getDevices, getNetwork, getProbeHistory, getTool, markAllKnown, startScan, startTool,
   type Device, type DeviceFilter, type Probe, type Sample, type ToolRun,
 } from '../api/network';
+import { KINDS, message, when } from '../components/network/common';
+import { HealthSection } from '../components/network/Health';
+import { NetworkMapView } from '../components/network/Map';
 import { useReadOnly } from '../context/AuthContext';
 
-const KINDS: Record<string, string> = { printer: 'Printer', camera: 'Camera', server: 'Server', storage: 'Storage', windows: 'Windows computer', router: 'Router' };
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const scanning = (p: Probe) => p.scan?.status === 'queued' || p.scan?.status === 'running';
-const message = (e: unknown): string => {
-  const detail = (e as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail;
-  return typeof detail === 'string' ? detail : (e as Error | null)?.message || '';
-};
-const state = (d: Device): [string, string] => (d.down_since ? ['Down', 'text-red-400'] : !d.known ? ['New', 'text-yellow-400'] : d.online ? ['Online', 'text-green-400'] : ['Offline', 'text-cyber-muted']);
+const state = (d: Pick<Device, 'down_since' | 'known' | 'online'>): [string, string] => (d.down_since ? ['Down', 'text-red-400'] : !d.known ? ['New', 'text-yellow-400'] : d.online ? ['Online', 'text-green-400'] : ['Offline', 'text-cyber-muted']);
 const Trouble: React.FC<{ text: string }> = ({ text }) => (text ? <p className="text-sm text-red-400" role="alert">{text}</p> : null);
 
 /** A day of checks, half an hour per bar. */
@@ -44,7 +41,7 @@ const ProbeCard: React.FC<{ p: Probe }> = ({ p }) => {
   const qc = useQueryClient(), readOnly = useReadOnly();
   const done = () => { void qc.invalidateQueries({ queryKey: ['network'] }); };
   const scan = useMutation({ mutationFn: (cidr: string) => startScan(p.id, cidr), onSuccess: done });
-  const change = useMutation({ mutationFn: (body: { scan_interval_hours?: number; alert_new?: boolean }) => changeProbe(p.id, body), onSuccess: done });
+  const change = useMutation({ mutationFn: (body: Parameters<typeof changeProbe>[1]) => changeProbe(p.id, body), onSuccess: done });
   const day = useQuery({ queryKey: ['network', 'probe', p.id], queryFn: () => getProbeHistory(p.id), refetchInterval: 60000 });
   const s = p.scan;
   const line = scanning(p) ? (s?.status === 'queued' ? 'Waiting for the agent to start the scan' : `Scanning, ${s?.scanned} of ${s?.total} addresses`) : s ? `${s.status === 'failed' ? `Last scan failed: ${s.error}` : `Scanned ${s.cidr}`}, ${when(s.finished_at)}` : 'Not scanned yet';
@@ -67,6 +64,7 @@ const ProbeCard: React.FC<{ p: Probe }> = ({ p }) => {
               <option value={1}>every hour</option><option value={6}>every 6 hours</option><option value={24}>once a day</option><option value={0}>never</option>
             </select></label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={p.alert_new} disabled={change.isPending} onChange={(e) => change.mutate({ alert_new: e.target.checked })} />Alert about new devices</label>
+          {p.snmp && <label className="flex items-center gap-2"><input type="checkbox" checked={p.cve_daily} disabled={change.isPending} onChange={(e) => change.mutate({ cve_daily: e.target.checked })} />Look for known vulnerabilities daily, by sending products and versions to the US National Vulnerability Database</label>}
         </div>
       )}
       <Trouble text={message(scan.error) || message(change.error)} />
@@ -118,7 +116,7 @@ const Tools: React.FC<{ probes: Probe[]; target: { ip: string } | null }> = ({ p
 
 const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: string) => void }> = ({ id, onClose, onTool }) => {
   const qc = useQueryClient(), readOnly = useReadOnly(), key = ['network', 'device', id];
-  const { data: d, error } = useQuery({ queryKey: key, queryFn: () => getDevice(id), refetchInterval: 30000 });
+  const { data: d, error } = useQuery({ queryKey: key, queryFn: () => getDevice(id), refetchInterval: (q) => (['queued', 'checking'].includes(q.state.data?.health?.cve.state ?? '') ? 5000 : 30000) });
   const [name, setName] = useState<string | null>(null), [sure, setSure] = useState(false);
   const box = useRef<HTMLElement>(null);
   // On a narrow screen it opens below the list.
@@ -148,6 +146,7 @@ const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: stri
         {d.watched && !readOnly && <label className="block text-xs text-cyber-muted">What to watch
           <select className="cyber-select w-full text-sm mt-1" value={d.watch_port ?? 0} disabled={change.isPending} onChange={(e) => change.mutate({ watch_port: Number(e.target.value) })}><option value={0}>The device</option>
             {[...new Set([...d.ports.map((p) => p.port), ...(d.watch_port ? [d.watch_port] : [])])].map((p) => <option key={p} value={p}>Port {p}{d.ports.find((x) => x.port === p)?.service ? `, ${d.ports.find((x) => x.port === p)?.service}` : ''}</option>)}</select></label>}
+        {d.health && <HealthSection device={d.id} h={d.health} readOnly={readOnly} />}
         {(d.watched || d.history.length > 0) && <Day rows={d.history} label="Up" />}
         <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           {([['Address', d.ip_address], ['Hardware address', d.mac_address ? d.mac_address + (d.private_mac ? ' (private)' : '') : null], ['Reports name', d.hostname], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Found by', d.probe]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text font-mono break-all">{v}</dd></React.Fragment>)}
@@ -181,6 +180,7 @@ const Setup: React.FC<{ readOnly: boolean }> = ({ readOnly }) => (
 
 export default function Network() {
   const qc = useQueryClient(), readOnly = useReadOnly();
+  const [view, setView] = useState<'list' | 'map'>('list'), [mapOf, setMapOf] = useState('');
   const [show, setShow] = useState<DeviceFilter>('all'), [typed, setTyped] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(1), [open, setOpen] = useState<string | null>(null), [target, setTarget] = useState<{ ip: string } | null>(null), [sure, setSure] = useState(false);
   useEffect(() => { const t = setTimeout(() => { setSearch(typed.trim()); setPage(1); }, 350); return () => clearTimeout(t); }, [typed]);
   const { data, error } = useQuery({ queryKey: ['network', 'overview'], queryFn: getNetwork, refetchInterval: (q) => (q.state.data?.probes.some(scanning) ? 4000 : 20000) });
@@ -188,8 +188,9 @@ export default function Network() {
   const list = useQuery({ queryKey: ['network', 'devices', show, search, page], queryFn: () => getDevices(show, search, page), enabled: !!data?.probes.length, refetchInterval: 20000, placeholderData: (old) => old });
   useEffect(() => { if (!busy) void qc.invalidateQueries({ queryKey: ['network', 'devices'] }); }, [busy, qc]);
   const known = useMutation({ mutationFn: markAllKnown, onSettled: () => { setSure(false); void qc.invalidateQueries({ queryKey: ['network'] }); } });
+  const mapProbe = data?.probes.find((p) => p.id === mapOf)?.id ?? data?.probes[0]?.id ?? '';
   const s = data?.summary, pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.page_size)) : 1;
-  const filters: [DeviceFilter, string][] = [['all', `All ${s?.devices ?? ''}`], ['new', `New ${s?.new ?? ''}`], ['down', `Down ${s?.down ?? ''}`], ['watched', `Watched ${s?.watched ?? ''}`], ['risky', 'Risky ports']];
+  const filters: [DeviceFilter, string][] = [['all', `All ${s?.devices ?? ''}`], ['new', `New ${s?.new ?? ''}`], ['down', `Down ${s?.down ?? ''}`], ['watched', `Watched ${s?.watched ?? ''}`], ['problems', 'Problems'], ['risky', 'Risky ports']];
   return (
     <div className="space-y-5">
       <div>
@@ -200,7 +201,10 @@ export default function Network() {
       {data && !data.probes.length && <Setup readOnly={readOnly} />}
       {data && data.probes.length > 0 && (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
-          <div className="cyber-card min-w-0">
+          <div className="min-w-0 space-y-3">
+          <div className="flex gap-2 items-center"><div className="flex gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+            {view === 'map' && data.probes.length > 1 && <select className="cyber-select text-sm ml-auto" aria-label="Network" value={mapProbe} onChange={(e) => setMapOf(e.target.value)}>{data.probes.map((p) => <option key={p.id} value={p.id}>{p.hostname}</option>)}</select>}</div>
+          {view === 'map' ? <div className="cyber-card min-w-0"><NetworkMapView key={mapProbe} probe={mapProbe} open={open} onOpen={setOpen} /></div> : <div className="cyber-card min-w-0">
             <div className="p-3 border-b border-cyber-border flex flex-wrap gap-2 items-center">
               <div className="relative flex-1 min-w-[12rem]"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-cyber-muted" /><input className="cyber-input w-full pl-8 text-sm" aria-label="Search devices" placeholder="Search name, address or MAC" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
               <div className="flex flex-wrap gap-1" role="group" aria-label="Show">{filters.map(([v, t]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => { setShow(v); setPage(1); setSure(false); }} className={`text-xs px-2.5 py-1.5 rounded border ${show === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
@@ -215,7 +219,7 @@ export default function Network() {
               <thead><tr className="text-left text-xs text-cyber-muted border-b border-cyber-border"><th className="px-3 py-2">Device</th><th className="px-3 py-2">Address</th><th className="px-3 py-2">State</th><th className="px-3 py-2">Open ports</th><th className="px-3 py-2">Last seen</th></tr></thead>
               <tbody>{(list.data?.items ?? []).map((d) => (
                 <tr key={d.id} className={`border-b border-cyber-border/50 ${open === d.id ? 'bg-cyber-border/20' : ''}`}>
-                  <td className="px-3 py-2"><button type="button" onClick={() => setOpen(d.id)} className="text-left text-cyber-text hover:text-cyber-accent break-words">{d.label}</button>{KINDS[d.kind] && <span className="block text-xs text-cyber-muted">{KINDS[d.kind]}</span>}</td>
+                  <td className="px-3 py-2"><button type="button" onClick={() => setOpen(d.id)} className="text-left text-cyber-text hover:text-cyber-accent break-words">{d.label}</button>{KINDS[d.kind] && <span className="block text-xs text-cyber-muted">{KINDS[d.kind]}</span>}{d.health?.problems.map((p) => <span key={p} className="block text-xs text-red-400">{p}</span>)}{!!d.health?.cves?.exploited && <span className="block text-xs text-red-400">{d.health.cves.exploited} vulnerabilities used by attackers</span>}</td>
                   <td className="px-3 py-2 font-mono text-xs text-cyber-text">{d.ip_address}<span className="block text-cyber-muted">{d.mac_address}</span></td>
                   <td className={`px-3 py-2 text-xs ${state(d)[1]}`}>{state(d)[0]}{d.watched && <span className="block text-cyber-muted">watched</span>}</td>
                   <td className="px-3 py-2 text-xs text-cyber-text">{d.ports.slice(0, 6).map((p, i) => <span key={p.port} className={d.risks.some((r) => r.port === p.port) ? 'text-orange-400' : ''}>{i ? ', ' : ''}{p.port}</span>)}{d.ports.length > 6 && ` and ${d.ports.length - 6} more`}</td>
@@ -224,6 +228,7 @@ export default function Network() {
             </table></div>
             {list.data && !list.data.items.length && <p className="p-6 text-sm text-cyber-muted text-center">{show === 'all' && !search ? 'Devices appear here when the first scan ends.' : 'No device matches.'}</p>}
             {pages > 1 && <div className="p-3 flex gap-3 items-center justify-end text-xs text-cyber-muted"><button type="button" className="cyber-btn-secondary text-xs px-3 py-1 disabled:opacity-40" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button type="button" className="cyber-btn-secondary text-xs px-3 py-1 disabled:opacity-40" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></div>}
+          </div>}
           </div>
           <div className="space-y-5 min-w-0">
             {open && <DevicePanel key={open} id={open} onClose={() => setOpen(null)} onTool={(ip) => setTarget({ ip })} />}

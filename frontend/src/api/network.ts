@@ -1,18 +1,34 @@
 import client from './client';
 
-export type DeviceFilter = 'all' | 'new' | 'down' | 'watched' | 'online' | 'risky';
+export type DeviceFilter = 'all' | 'new' | 'down' | 'watched' | 'online' | 'risky' | 'problems';
 export interface ProbeScan { id: string; endpoint_id: string; cidr: string; status: 'queued' | 'running' | 'completed' | 'failed'; error: string | null; created_by: string | null; created_at: string; finished_at: string | null; scanned: number; total: number; devices: number }
 export interface Probe {
-  id: string; hostname: string; online: boolean; isolated: boolean; networks: string[]; last_seen: string | null; scan_interval_hours: number; alert_new: boolean;
+  id: string; hostname: string; online: boolean; isolated: boolean; networks: string[]; last_seen: string | null; scan_interval_hours: number; alert_new: boolean; cve_daily: boolean; snmp: boolean;
   internet_up: boolean | null; internet_latency_ms: number | null; outages: { start: string; end: string }[]; devices: number; scan: ProbeScan | null;
 }
+export interface CveCounts { total: number; exploited: number; critical: number; high: number }
+export interface HealthSummary { cpu: number | null; mem: number | null; stale: boolean; problems: string[]; cves: CveCounts | null; cve_state: string | null }
+export interface Port {
+  index: number; name: string; alias: string | null; type: number; mac: string | null; enabled: boolean; up: boolean; speed: number; in_bps: number | null; out_bps: number | null; errors: number | null;
+  watched: boolean; down_since: string | null; neighbours: string[]; learned: number;
+}
+export interface Cve { id: string; score: number | null; severity: string; description: string | null; published: string | null; exploited: boolean; versioned: boolean; conditional: boolean; ignored: boolean }
+export interface Health {
+  reported_at: string; answered_at: string | null; stale: boolean; error: string | null; problems: string[]; name: string | null; descr: string | null; model: string | null; firmware: string | null; serial: string | null;
+  uptime_s: number | null; cpu: number | null; mem: number | null; mem_used: number | null; mem_total: number | null; ports: Port[]; history: { at: string; cpu: number | null; mem: number | null }[];
+  cve: { product: string | null; product_name: string | null; why: string | null; given: boolean; state: 'queued' | 'checking' | 'done' | 'unknown' | 'failed' | null; at: string | null; partial: boolean; outdated: boolean; items: Cve[] };
+}
+export interface MapLink { how: 'reported' | 'seen' | 'shared'; port: string | null; far_port: string | null; up: boolean; speed: number; in_bps: number | null; out_bps: number | null }
+export interface MapNode { id: string; device_id: string | null; label: string; ip: string | null; kind: string; state: string; problems: string[]; cves: CveCounts | null; managed: boolean; parent: string | null; depth: number; link: MapLink | null }
+export interface NetworkMap { probe: string; networks: string[]; nodes: MapNode[]; unplaced: MapNode[]; hidden: number; loops: ({ from: string; to: string } & MapLink)[]; managed: number; mapped_at: string | null }
 export interface Device {
   id: string; endpoint_id: string; label: string; name: string | null; hostname: string | null; ip_address: string; mac_address: string | null; private_mac: boolean; kind: string;
   ports: { port: number; service: string | null }[]; risks: { port: number; why: string }[]; online: boolean; latency_ms: number | null; known: boolean; watched: boolean;
-  watch_port: number | null; down_since: string | null; first_seen: string; last_seen: string;
+  watch_port: number | null; down_since: string | null; first_seen: string; last_seen: string; health?: HealthSummary | null;
 }
 export interface Sample { at: string; ok: number; failed: number; ms: number | null }
-export interface DeviceDetail extends Device {
+export interface DeviceDetail extends Omit<Device, 'health'> {
+  health: Health | null;
   probe: string | null; probe_online: boolean; history: Sample[]; asset: { id: string; hostname: string; cve_count: number } | null;
   alerts: { id: string; title: string; severity: string; status: string; created_at: string }[];
 }
@@ -26,11 +42,17 @@ export const getDevices = async (show: DeviceFilter, search: string, page: numbe
 export const getDevice = async (d: string) => (await client.get<DeviceDetail>(`/network/devices/${id(d)}`)).data;
 export const changeDevice = async (d: string, body: { name?: string; known?: boolean; watched?: boolean; watch_port?: number }) => (await client.patch<Device>(`/network/devices/${id(d)}`, body)).data;
 export const forgetDevice = async (d: string) => { await client.delete(`/network/devices/${id(d)}`); };
-export const changeProbe = async (p: string, body: { scan_interval_hours?: number; alert_new?: boolean }) => { await client.patch(`/network/probes/${id(p)}`, body); };
+export const changeProbe = async (p: string, body: { scan_interval_hours?: number; alert_new?: boolean; cve_daily?: boolean }) => { await client.patch(`/network/probes/${id(p)}`, body); };
 export const getProbeHistory = async (p: string) => (await client.get<Sample[]>(`/network/probes/${id(p)}/history`)).data;
 export const startScan = async (endpoint_id: string, cidr: string) => (await client.post<ProbeScan>('/network/scans', { endpoint_id, cidr })).data;
 export const startTool = async (body: { endpoint_id: string; tool: string; target: string; ports: number[] }) => (await client.post<ToolRun>('/network/tools', body)).data;
 export const getTool = async (t: string) => (await client.get<ToolRun>(`/network/tools/${id(t)}`)).data;
+export const getMap = async (p: string) => (await client.get<NetworkMap>(`/network/probes/${id(p)}/map`)).data;
+export const getTraffic = async (d: string, port: number) => (await client.get<{ at: string; in: number; out: number }[]>(`/network/devices/${id(d)}/ports/${port}`)).data;
+export const watchPort = async (d: string, name: string, watched: boolean) => { await client.post(`/network/devices/${id(d)}/ports`, { name, watched }); };
+export const setProduct = async (d: string, product: string) => { await client.put(`/network/devices/${id(d)}/product`, { product }); };
+export const checkCves = async (d: string) => { await client.post(`/network/devices/${id(d)}/cves`); };
+export const ignoreCve = async (d: string, cve: string, ignored: boolean) => { await client.patch(`/network/devices/${id(d)}/cves/${id(cve)}`, { ignored }); };
 
 /** Marks what is new right now as known. The list comes in pages, and marking shortens it. */
 export async function markAllKnown(): Promise<void> {

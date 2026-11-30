@@ -8,6 +8,7 @@ arm64) and Windows, built from the standard library only. It does six jobs:
 - network-isolates the host on request;
 - finds and watches devices on the networks you list in its config, and no others
   (off by default, see [docs/network.md](../docs/network.md));
+- reads the health of the switches and routers you list there, over SNMP, read-only;
 - runs purple-team tests, on lab hosts only.
 
 ## Install (Linux)
@@ -52,6 +53,11 @@ which the agent refuses unless it lies in the `networks` of its own config:
 With `networks` set, the agent also checks once a minute the devices you chose to
 watch, again only inside `networks`, and connects to its `internet_targets`.
 
+With `snmp` set, it also reads those devices every two minutes. The server cannot
+change that list, ask for other values or see the credentials, and the agent has no
+code to write over SNMP. Because the config then holds secrets, it must be `chmod 600`
+(on Windows, restrict it with its file permissions; the agent does not check there).
+
 Atomic tests (`internal/atomic`) are benign emulations that clean up after
 themselves:
 - **T1018**: read the ARP cache.
@@ -65,5 +71,24 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.2.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.3.0" -o dist/ ./cmd/siemless-agent
+```
+
+The SNMP client is also tested against Net-SNMP, if you have it (not in CI). Passwords
+here are test values:
+
+```bash
+cat > /tmp/snmpd.conf <<'EOF'
+agentaddress udp:127.0.0.1:16161
+rocommunity test-public
+sysName lab-switch
+createUser u-sha-aes SHA authpass123 AES privpass123
+createUser u-sha256-aes SHA-256 authpass123 AES privpass123
+createUser u-sha256 SHA-256 authpass123
+rouser u-sha-aes priv
+rouser u-sha256-aes priv
+rouser u-sha256 auth
+EOF
+SNMP_PERSISTENT_DIR=$(mktemp -d) snmpd -f -Lo -C -c /tmp/snmpd.conf &
+SNMP_TEST=127.0.0.1:16161 go test ./internal/snmp/ -run RealAgent -v
 ```

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.alert import Alert
 from app.models.asset import NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
-from app.models.network import NetworkDevice, NetworkProbe, NetworkSample
+from app.models.network import NetworkDevice, NetworkMetric, NetworkProbe, NetworkSample
 from app.models.outbox import OutboxMessage
 
 logger = logging.getLogger(__name__)
@@ -450,6 +450,7 @@ async def sweep_loop() -> None:
                 await sweep(db)
                 if rounds % 60 == 0:
                     await db.execute(delete(NetworkSample).where(NetworkSample.bucket < func.now() - HISTORY))
+                    await db.execute(delete(NetworkMetric).where(NetworkMetric.bucket < func.now() - HISTORY))
                     await db.commit()
         except asyncio.CancelledError:
             raise

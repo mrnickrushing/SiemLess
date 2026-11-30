@@ -21,7 +21,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from ipaddress import IPv4Address
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field
@@ -224,9 +224,78 @@ async def network_report(body: NetworkIn, ep: Endpoint = Depends(current_endpoin
                                       [c.model_dump() for c in body.checks])
 
 
+_MAC = r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$"
+
+
+class PortIn(BaseModel):
+    index: int = Field(..., ge=0, le=2**31 - 1)
+    name: str = Field("", max_length=100)
+    alias: str = Field("", max_length=100)
+    type: int = Field(0, ge=0, le=9999)
+    mac: Optional[str] = Field(None, pattern=_MAC)
+    enabled: bool
+    up: bool
+    speed: int = Field(0, ge=0, le=10**14)
+    in_bps: Optional[float] = Field(None, ge=0, le=1e15)
+    out_bps: Optional[float] = Field(None, ge=0, le=1e15)
+    errors: Optional[int] = Field(None, ge=0, le=2**63)
+
+
+class NeighbourIn(BaseModel):
+    port: int = Field(..., ge=0, le=2**32)
+    protocol: Literal["lldp", "cdp"]
+    name: str = Field("", max_length=255)
+    mac: Optional[str] = Field(None, pattern=_MAC)
+    ip: Optional[IPv4Address] = None
+    remote_port: str = Field("", max_length=100)
+    descr: str = Field("", max_length=255)
+
+
+class LearnedIn(BaseModel):
+    port: int = Field(..., ge=0, le=2**31 - 1)
+    mac: str = Field(..., pattern=_MAC)
+
+
+class DeviceHealthIn(BaseModel):
+    name: str = Field("", max_length=255)
+    descr: str = Field("", max_length=500)
+    object_id: str = Field("", max_length=255, pattern=r"^[0-9.]*$")
+    services: int = Field(0, ge=0, le=127)
+    uptime: int = Field(0, ge=0, le=2**40)
+    model: str = Field("", max_length=100)
+    firmware: str = Field("", max_length=100)
+    serial: str = Field("", max_length=100)
+    cpu: Optional[float] = Field(None, ge=0, le=100)
+    mem_used: Optional[int] = Field(None, ge=0, le=2**60)
+    mem_total: Optional[int] = Field(None, ge=0, le=2**60)
+    ports: list[PortIn] = Field(default_factory=list, max_length=256)
+    mapped: bool = False
+    neighbours: list[NeighbourIn] = Field(default_factory=list, max_length=128)
+    learned: list[LearnedIn] = Field(default_factory=list, max_length=2000)
+
+
+class HealthIn(BaseModel):
+    ip: IPv4Address
+    error: Optional[str] = Field(None, max_length=500)
+    health: Optional[DeviceHealthIn] = None
+
+
+@router.post("/self/network/health", summary="What a device answered over SNMP (endpoint token)")
+async def network_health_report(body: HealthIn, ep: Endpoint = Depends(current_endpoint),
+                                db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import network_health, network_probe
+
+    if not any(body.ip in net for net in network_probe.PRIVATE):
+        raise HTTPException(status_code=422, detail="not a private address")
+    data = body.health.model_dump(mode="json") if body.health else None
+    if not await network_health.report(db, ep, str(body.ip), body.error, data):
+        raise HTTPException(status_code=409, detail="this probe has too many devices")
+    return {"ok": True}
+
+
 class ScanHostIn(BaseModel):
     ip: IPv4Address
-    mac: Optional[str] = Field(None, pattern=r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+    mac: Optional[str] = Field(None, pattern=_MAC)
     hostname: Optional[str] = Field(None, max_length=255)
     latency_ms: float = Field(0, ge=0, le=600_000)
     ports: list[Annotated[int, Field(ge=1, le=65535)]] = Field(default_factory=list, max_length=200)

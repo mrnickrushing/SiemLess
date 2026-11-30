@@ -35,7 +35,7 @@ import (
 	"github.com/mrnickrushing/siemless/agent/internal/tail"
 )
 
-var version = "1.2.0" // set by -ldflags "-X main.version=..."
+var version = "1.3.0" // set by -ldflags "-X main.version=..."
 
 const maxBatchLines = 2000
 
@@ -105,6 +105,9 @@ func main() {
 	if a.net != nil && !*once {
 		log.Printf("watching networks: %v", a.net.allow.Strings())
 		go a.net.loop(ctx)
+		if len(cfg.SNMP) > 0 {
+			go newHealth(a.net).loop(ctx)
+		}
 	}
 	for {
 		a.cycle(ctx)
@@ -137,7 +140,7 @@ func (a *agent) capabilities() map[string]any {
 	sort.Strings(ids)
 	return map[string]any{"logs": true, "fim": true, "inventory": true,
 		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": a.cfg.AllowAtomic, "atomic_tests": ids,
-		"network": a.net != nil}
+		"network": a.net != nil, "snmp": a.net != nil && len(a.cfg.SNMP) > 0}
 }
 
 func localIPs() []string {
