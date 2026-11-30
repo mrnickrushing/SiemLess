@@ -210,6 +210,41 @@ async def test_customer_admins_manage_only_their_org(mt):
 
 
 @db_only
+async def test_customer_invites_and_account_deletion_stay_in_their_org(mt):
+    from sqlalchemy import delete
+
+    from app.models.mobile_session import MobileSession
+    from app.models.registration_invite import RegistrationInvite
+
+    pw, user = "correct horse battery", f"reg-{mt.tag}"
+    try:
+        async with mt.client() as c:
+            theirs = (await c.post("/admin/invites", json={"org_id": mt.globex})).json()
+        async with mt.client(f"adm-{mt.tag}") as c:
+            r = await c.post("/admin/invites", json={"org_id": mt.globex, "role": "analyst"})
+            assert r.status_code == 201 and r.json()["org_id"] == mt.acme      # forced into acme
+            assert {i["org_id"] for i in (await c.get("/admin/invites")).json()} == {mt.acme}
+            assert (await c.delete(f"/admin/invites/{theirs['id']}")).status_code == 404
+        async with mt.client() as c:
+            c.headers.pop("Authorization")
+            pair = await c.post("/auth/register", json={"code": r.json()["code"], "username": user, "password": pw})
+            assert pair.status_code == 201, pair.text
+        async with mt.client(token=pair.json()["access_token"]) as c:
+            events = (await c.get("/alerts")).json()["items"]
+            assert {e["title"] for e in events if mt.tag in e["title"]} == {f"mt-{mt.tag} {mt.acme}"}
+            assert (await c.post("/auth/account/delete", json={"password": "wrong wrong"})).status_code == 403
+            assert (await c.post("/auth/account/delete", json={"password": pw})).status_code == 200
+        async with mt.client(f"adm-{mt.tag}") as c:
+            assert user not in {u["username"] for u in (await c.get("/admin/users")).json()}
+            assert f"shared-{mt.tag}" in {u["username"] for u in (await c.get("/admin/users")).json()}
+    finally:
+        async with mt.Session() as db:
+            await db.execute(delete(RegistrationInvite).where(RegistrationInvite.org_id.in_([mt.acme, mt.globex])))
+            await db.execute(delete(MobileSession).where(MobileSession.username == user))
+            await db.commit()
+
+
+@db_only
 async def test_database_enforces_isolation_even_without_the_api(mt):
     from sqlalchemy import func, select, text
     from sqlalchemy.exc import DBAPIError, ProgrammingError

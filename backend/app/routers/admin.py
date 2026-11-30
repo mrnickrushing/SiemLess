@@ -221,6 +221,55 @@ async def delete_user(
     await db.commit()
 
 
+def _invite_dict(row) -> dict:
+    return {"id": row.id, "org_id": row.org_id, "role": row.role, "note": row.note, "created_by": row.created_by,
+            "created_at": row.created_at.isoformat(), "expires_at": row.expires_at.isoformat(),
+            "used_at": row.used_at.isoformat() if row.used_at else None, "used_by": row.used_by}
+
+
+@router.post("/invites", status_code=status.HTTP_201_CREATED, summary="Issue a one-time registration code")
+async def create_invite(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    req_username: str = Depends(_require_admin),
+) -> dict:
+    """The code is returned once. Optional keys: role (analyst or readonly), expires_in_days (1-30), org_id, note."""
+    from app.services.registration import RegistrationError, create_invite as _create
+
+    org_id = _tenant() or await _check_org(db, payload.get("org_id") or "default")
+    try:
+        days = int(payload.get("expires_in_days", 7))
+        invite, code = await _create(db, org_id, payload.get("role", "analyst"), req_username, days,
+                                     payload.get("note"))
+    except RegistrationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="expires_in_days must be a number") from None
+    return {**_invite_dict(invite), "code": code}
+
+
+@router.get("/invites", summary="List registration codes")
+async def list_invites(db: AsyncSession = Depends(get_db), _req_username: str = Depends(_require_admin)) -> list:
+    from app.models.registration_invite import RegistrationInvite
+
+    q = select(RegistrationInvite).order_by(RegistrationInvite.created_at.desc()).limit(200)
+    if _tenant():
+        q = q.where(RegistrationInvite.org_id == _tenant())
+    return [_invite_dict(r) for r in (await db.execute(q)).scalars()]
+
+
+@router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Withdraw a registration code")
+async def delete_invite(invite_id: str, db: AsyncSession = Depends(get_db),
+                        _req_username: str = Depends(_require_admin)) -> None:
+    from app.models.registration_invite import RegistrationInvite
+
+    row = await db.get(RegistrationInvite, invite_id)
+    if row is None or (_tenant() and row.org_id != _tenant()):
+        raise HTTPException(status_code=404, detail="Invite not found")
+    await db.delete(row)
+    await db.commit()
+
+
 @router.post("/tokens", status_code=status.HTTP_201_CREATED, summary="Issue API token")
 async def create_token(
     payload: dict,

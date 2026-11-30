@@ -137,7 +137,7 @@ async def resolve(username: str, requested: Optional[str],
 
 
 # Customers cannot touch configuration shared by every tenant.
-_PROVIDER_ONLY = re.compile(r"^/(admin/(?!users|tokens|me)|integrations|connectors|threat-feeds|retention|"
+_PROVIDER_ONLY = re.compile(r"^/(admin/(?!users|tokens|me|invites)|integrations|connectors|threat-feeds|retention|"
                             r"auth/oidc/configs|packs|demo)")
 _SHARED_CONTENT = re.compile(r"^/(rules|detections|playbooks|watchlists?|threat-intel|sigma|ai/settings)")
 # Response actions use the provider's integrations, so customers can dry-run a
