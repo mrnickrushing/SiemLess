@@ -3,7 +3,7 @@ import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-n
 
 export type Routes = {
   Home: undefined;
-  Alert: { id: string }; Case: { id: string }; Event: { id: string }; Asset: { id: string };
+  Alert: { id: string }; Case: { id: string }; Event: { id: string; triage?: boolean }; Asset: { id: string };
   Triage: { id: string }; Approval: { id: string };
   Approvals: undefined; TriageList: undefined; Assets: undefined; Sources: undefined; Source: { id: string }; Notifications: undefined; Updates: undefined;
 };

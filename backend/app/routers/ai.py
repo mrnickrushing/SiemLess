@@ -6,6 +6,7 @@ AI copilot and AI triage API.
 * ``POST /ai/copilot/chat``              — streaming copilot answer (Server-Sent Events)
 * ``/ai/conversations``                  — the caller's own copilot history
 * ``POST /ai/triage/{alert_id}``         — run AI triage on demand (human sessions only)
+* ``/ai/events/{event_id}/triage``       — what one event is, what to fix and how (POST runs it)
 * ``/ai/triage/runs``                    — run history with tokens, cost, latency and errors
 * ``POST /ai/triage-control/pause|resume`` — kill switch for auto-triage (admins)
 """
@@ -23,9 +24,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.deps import get_current_user, get_principal, require_human
-from app.models.ai import AIConversation, AIMessage, AITriageRun, AIUsageDaily
+from app.deps import get_current_user, get_principal, require_analyst, require_human
+from app.models.ai import AIConversation, AIEventTriage, AIMessage, AITriageRun, AIUsageDaily
 from app.models.alert import Alert
+from app.models.event import SecurityEvent
 from app.services.ai import knowledge, llm
 from app.services.scopes import Principal
 
@@ -179,6 +181,56 @@ async def triage_runs(alert_id: Optional[UUID] = Query(None), limit: int = Query
     if alert_id:
         q = q.where(AITriageRun.alert_id == str(alert_id))
     return [_run_dict(r) for r in (await db.execute(q)).scalars()]
+
+
+@router.get("/events/triage", summary="Events AI triage has explained, latest first")
+async def event_triage_list(limit: int = Query(50, ge=1, le=200), db: AsyncSession = Depends(get_db),
+                            principal: Principal = Depends(get_principal)) -> list[dict]:
+    _require_viewer(principal)
+    rows = (await db.execute(
+        select(AIEventTriage, SecurityEvent.message, SecurityEvent.hostname)
+        .join(SecurityEvent, SecurityEvent.id == AIEventTriage.event_id)
+        .where(AIEventTriage.status == "done").order_by(AIEventTriage.finished_at.desc()).limit(limit))).all()
+    return [{"id": str(t.event_id), "event_id": str(t.event_id), "message": message, "hostname": hostname, "verdict": t.result["verdict"],
+             "urgency": t.result["urgency"], "headline": t.result["headline"], "requested_by": t.requested_by,
+             "finished_at": t.finished_at.isoformat()} for t, message, hostname in rows if t.result]
+
+
+async def _event_or_404(db: AsyncSession, event_id: UUID) -> SecurityEvent:
+    event = (await db.execute(select(SecurityEvent).where(SecurityEvent.id == event_id))).scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return event
+
+
+@router.get("/events/{event_id}/triage", summary="What AI triage said about an event")
+async def event_triage(event_id: UUID, db: AsyncSession = Depends(get_db),
+                       principal: Principal = Depends(get_principal)) -> dict:
+    from app.services.ai import event_triage as service
+
+    _require_viewer(principal)
+    await _event_or_404(db, event_id)
+    return service.view(await service.load(db, event_id))
+
+
+@router.post("/events/{event_id}/triage", status_code=status.HTTP_202_ACCEPTED,
+             summary="Ask AI what an event is, what to fix and how")
+async def event_triage_now(event_id: UUID, again: bool = Query(False), db: AsyncSession = Depends(get_db),
+                           username: str = Depends(require_human), _: str = Depends(require_analyst)) -> dict:
+    """Answers with the saved result if there is one, unless ``again`` is set. Otherwise runs in the background: poll GET."""
+    from app.services.ai import event_triage as service
+
+    event = await _event_or_404(db, event_id)
+    row = await service.load(db, event_id)
+    if row and row.status == "done" and not again:
+        return service.view(row)
+    if not llm.ai_configured():
+        raise HTTPException(status_code=503, detail="AI triage is not set up on this server (ANTHROPIC_API_KEY)")
+    reason = await llm.budget_check(db, username)
+    if reason:
+        raise HTTPException(status_code=429, detail=reason[0].upper() + reason[1:] + ".")
+    await service.start(db, event, username)
+    return service.view(await service.load(db, event_id))
 
 
 async def _require_admin(db: AsyncSession, username: str) -> None:

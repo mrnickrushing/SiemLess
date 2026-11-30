@@ -30,9 +30,10 @@ export const AlertRow = ({ row }: { row: any }) => {
 };
 
 export const EventRow = ({ row }: { row: any }) => {
-  const nav = useNav();
-  return <Row title={row.message || words(row.category)} badge={row.severity} onPress={() => nav.push('Event', { id: String(row.id) })}
-    meta={meta(ago(row.timestamp), row.hostname, row.user, row.source_ip)} />;
+  const nav = useNav(), { canWrite } = useMe(), title = row.message || words(row.category), id = String(row.id);
+  // The quick button is beside the row, not in it, so that VoiceOver can reach it.
+  return <View style={l.event}><View style={l.grow}><Row title={title} badge={row.severity} onPress={() => nav.push('Event', { id })} meta={meta(ago(row.timestamp), row.hostname, row.user, row.source_ip)} /></View>
+    {canWrite ? <Pressable onPress={() => nav.push('Event', { id, triage: true })} style={({ pressed }) => [l.ask, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={'AI triage: ' + title} accessibilityHint="Says what this event is and how to fix it"><Ionicons name="sparkles-outline" size={20} color={C.pink} /></Pressable> : null}</View>;
 };
 
 export function Alerts() {
@@ -88,9 +89,12 @@ export function ApprovalsScreen({ navigation }: ScreenProps<'Approvals'>) {
 }
 
 export function TriageListScreen({ navigation }: ScreenProps<'TriageList'>) {
-  const [status, setStatus] = useState<'draft' | 'all'>('draft');
-  return <Plain><Feed path={'/agent/triage?limit=200' + (status === 'all' ? '' : '&status=' + status)}
-    header={<Chips label="Status" value={status} onChange={setStatus} options={[['draft', 'To review'], ['all', 'All']]} />}
+  const [kind, setKind] = useState<'draft' | 'all' | 'events'>('draft');
+  const header = <Chips label="Show" value={kind} onChange={setKind} options={[['draft', 'To review'], ['all', 'All alerts'], ['events', 'Events']]} />;
+  if (kind === 'events') return <Plain><Feed key="events" path="/ai/events/triage?limit=200" header={header}
+    render={(r) => <Row title={r.headline} sub={r.message} badge={r.verdict} meta={meta(ago(r.finished_at), r.hostname, r.requested_by)} onPress={() => navigation.push('Event', { id: r.event_id })} />}
+    empty={<Empty icon="sparkles-outline" title="No events yet" text="Open an event and ask the AI what it is. The answers are kept here." />} /></Plain>;
+  return <Plain><Feed key="alerts" path={'/agent/triage?limit=200' + (kind === 'all' ? '' : '&status=draft')} header={header}
     render={(r) => <Row title={words(r.verdict) + ', ' + Math.round(r.confidence * 100) + '% confident'} sub={r.summary} badge={r.status} stripe={r.verdict} meta={meta(ago(r.created_at), r.agent)} onPress={() => navigation.push('Triage', { id: r.id })} />}
     empty={<Empty icon="sparkles-outline" title="No reports here" text="Draft reports by the AI triage agent appear here for review." />} /></Plain>;
 }
@@ -112,6 +116,7 @@ export function SourcesScreen({ navigation }: ScreenProps<'Sources'>) {
 export const usePending = () => { const { data, reload } = useLoad<any[]>('/agent/actions?status=pending_approval&limit=200'); return { count: Array.isArray(data) ? data.filter((a) => a.status === 'pending_approval').length : null, reload }; };
 
 const l = StyleSheet.create({
+  event: { flexDirection: 'row', gap: 8 }, grow: { flex: 1 }, ask: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.pink + '66', backgroundColor: C.panel },
   fill: { flex: 1 }, pad: { paddingHorizontal: 18 }, content: { paddingHorizontal: 18, paddingBottom: 28, gap: 12, flexGrow: 1 }, foot: { paddingVertical: 16 }, count: { fontFamily: MONO, fontSize: 12, color: C.muted, textAlign: 'center', paddingVertical: 12 },
   screen: { flex: 1, backgroundColor: C.bg }, inner: { flex: 1, width: '100%', maxWidth: 900, alignSelf: 'center', paddingTop: 14 },
   search: { marginHorizontal: 18, marginBottom: 12, minHeight: 48, borderWidth: 1, borderColor: C.line, backgroundColor: '#080D1BEE', flexDirection: 'row', alignItems: 'center', paddingLeft: 14, gap: 10 }, searchInput: { flex: 1, minHeight: 46, color: C.white, fontSize: 16 }, clear: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },

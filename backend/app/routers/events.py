@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_db
 from app.deps import get_current_user
+from app.models.ai import AIEventTriage
 from app.models.event import SecurityEvent
 from app.schemas.event import SecurityEventList, SecurityEventRead
 
@@ -277,6 +278,7 @@ async def get_event(
 )
 async def delete_all_events(db: AsyncSession = Depends(get_db)) -> dict:
     result = await db.execute(delete(SecurityEvent))
+    await db.execute(delete(AIEventTriage))  # quotes the events; row-level security keeps it to the same tenant
     await db.commit()
     return {"deleted": result.rowcount}
 
@@ -295,4 +297,5 @@ async def delete_event(
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
     await db.delete(event)
+    await db.execute(delete(AIEventTriage).where(AIEventTriage.event_id == event_id))
     await db.commit()

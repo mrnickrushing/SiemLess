@@ -70,6 +70,8 @@ async def maintenance_loop(interval_seconds: int = 3600) -> None:
         try:
             async with AsyncSessionLocal() as db:
                 await maintain(db)
+                from app.services.ai.event_triage import purge_orphans
+                await purge_orphans(db)
         except asyncio.CancelledError:
             raise
         except Exception as exc:

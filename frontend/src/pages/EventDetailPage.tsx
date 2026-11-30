@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import { format, parseISO } from 'date-fns';
 import { getEvent } from '../api/events';
 import { SeverityBadge } from '../components/shared/SeverityBadge';
 import { LoadingSpinner } from '../components/shared/LoadingSpinner';
+import { EventTriageCard } from '../components/agent/EventTriageCard';
 import JsonViewer from '../components/shared/JsonViewer';
 import type { SecurityEvent } from '../types';
 
@@ -56,6 +57,7 @@ const CopyButton: React.FC<{ value: string }> = ({ value }) => {
 const EventDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['event', id],
@@ -139,6 +141,8 @@ const EventDetailPage: React.FC = () => {
               <p className="text-sm text-cyber-text font-mono leading-relaxed break-all">{event.message || 'No message captured'}</p>
             </div>
           </div>
+
+          <EventTriageCard eventId={event.id} start={params.get('triage') === '1'} />
 
           <div className="cyber-card p-6">
             <h2 className="text-xs font-medium text-cyber-muted uppercase tracking-wider mb-3 flex items-center gap-2">

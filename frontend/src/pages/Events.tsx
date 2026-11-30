@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format, parseISO, subDays } from 'date-fns';
-import { Filter, RefreshCw, Play, Pause, Tag, Trash2 } from 'lucide-react';
+import { Filter, RefreshCw, Play, Pause, Sparkles, Tag, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getEvents, getEventCategories, getEventLogTypes } from '../api/events';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,12 +10,14 @@ import { SeverityBadge } from '../components/shared/SeverityBadge';
 import { TableSkeleton } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
 import Pagination from '../components/shared/Pagination';
+import { useReadOnly } from '../context/AuthContext';
 import type { EventFilters, Severity } from '../types';
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 
 const Events: React.FC = () => {
   const navigate = useNavigate();
+  const readOnly = useReadOnly();
   const queryClient = useQueryClient();
   const [clearing, setClearing] = useState(false);
   const [filters, setFilters] = useState<EventFilters>({
@@ -280,6 +282,7 @@ const Events: React.FC = () => {
                     <th className="text-left px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">Log Type</th>
                     <th className="text-left px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider w-full">Message</th>
                     <th className="text-left px-4 py-3 text-xs font-medium text-cyber-muted uppercase tracking-wider">Tags</th>
+                    {!readOnly && <th className="px-4 py-3"><span className="sr-only">AI triage</span></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cyber-border/30">
@@ -310,6 +313,12 @@ const Events: React.FC = () => {
                           <span className="text-cyber-muted/40">—</span>
                         )}
                       </td>
+                      {!readOnly && (
+                        <td className="px-4 py-2.5">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/events/${event.id}?triage=1`); }} className="p-1.5 rounded text-cyber-accent hover:bg-cyber-border/40"
+                            title="Ask AI what this is and how to fix it" aria-label={`AI triage: ${event.message || event.category}`}><Sparkles className="w-4 h-4" /></button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
