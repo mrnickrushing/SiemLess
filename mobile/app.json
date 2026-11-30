@@ -12,7 +12,6 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rushingtechnologies.siemless",
-      "buildNumber": "2",
       "requireFullScreen": true,
       "config": {
         "usesNonExemptEncryption": false
