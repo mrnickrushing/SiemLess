@@ -106,6 +106,24 @@ async def test_a_device_first_seen_without_its_hardware_address_is_not_duplicate
     assert new["id"] == old["id"] and new["mac_address"] == "a4:2b:b0:00:00:05"
 
 
+async def test_a_device_at_two_addresses_does_not_break_the_scan(probe):
+    await probe.scan(host(5))
+    await probe.scan(host(5, "a4:2b:b0:00:00:05"), host(6, "a4:2b:b0:00:00:05"))
+    assert [d["mac_address"] for d in await probe.devices()].count("a4:2b:b0:00:00:05") == 1
+
+
+async def test_alerts_reach_the_configured_channels(probe, api):  # noqa: F811
+    from app.models.outbox import OutboxMessage
+    await probe.scan(host(3, "a4:2b:b0:00:00:03"))
+    [a] = await probe.alerts("network-new")
+    async with api["Session"]() as db:
+        rows = (await db.execute(select(OutboxMessage))).scalars().all()
+        mine = [m for m in rows if m.kind == "alert_notification" and str(a.id) in str(m.payload)]
+        assert len(mine) == 1
+        await db.execute(delete(OutboxMessage).where(OutboxMessage.id == mine[0].id))
+        await db.commit()
+
+
 async def test_many_new_devices_are_one_alert_and_can_be_switched_off(probe):
     await probe.scan(*[host(n, f"a4:2b:b0:00:01:{n:02x}") for n in range(10, 30)])
     assert len(await probe.alerts("network-new")) == 1

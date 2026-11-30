@@ -23,6 +23,7 @@ from app.models.alert import Alert
 from app.models.asset import NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
 from app.models.network import NetworkDevice, NetworkProbe, NetworkSample
+from app.models.outbox import OutboxMessage
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,7 @@ async def _raise(db: AsyncSession, tenant: str, key: str, title: str, text: str,
     db.add(alert)
     await db.flush()
     push.enqueue_alert(db, alert)
+    db.add(OutboxMessage(kind="alert_notification", payload={"alert_id": str(alert.id)}))  # e-mail, Slack, webhook
 
 
 async def recovered(db: AsyncSession, tenant: str, key: str, note: str) -> None:
@@ -343,7 +345,8 @@ async def _found(db: AsyncSession, ep: Endpoint, probe: NetworkProbe, scan: Netw
         there = by_ip.get(ip)
         d = by_ident.get(f"mac:{mac}") if mac else there
         if d is None and mac and there is not None and there.mac_address is None:
-            d, there.ident = there, f"mac:{mac}"  # seen before, only without its hardware address
+            d, there.ident = there, f"mac:{mac}"
+            by_ident[there.ident] = there  # seen before, only without its hardware address
         ports = sorted(set(h["ports"]))
         if d is None:
             if count >= MAX_DEVICES:
