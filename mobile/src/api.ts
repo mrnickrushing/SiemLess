@@ -154,14 +154,25 @@ async function renew(from: Session): Promise<void> {
   await save({ ...from, access_token: data.access_token, refresh_token: data.refresh_token });
 }
 
-/** GET an API path. Refresh tokens work once, so concurrent 401s share a single refresh. */
-export async function get(path: string): Promise<any> {
+export class NotFound extends Error {}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Call an API path. Refresh tokens work once, so concurrent 401s share a single refresh. */
+export async function call(method: Method, path: string, body?: unknown): Promise<any> {
   for (let attempt = 0; ; attempt++) {
     const used = session;
     if (!used) throw new SessionExpired('Sign in to continue.');
     const headers: Record<string, string> = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (used.access_token) headers.Authorization = 'Bearer ' + used.access_token;
-    const r = await send(used.api_url + '/api/v1' + path, { headers, credentials: used.demo ? 'include' : 'omit' });
+    let r: Response;
+    try {
+      r = await send(used.api_url + '/api/v1' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: used.demo ? 'include' : 'omit' });
+    } catch (e: any) {
+      // A change can reach the server even though its answer never came back.
+      throw method === 'GET' ? e : new Error(e.message + ' Your change may have been saved: refresh before trying again.');
+    }
     if (r.status === 401 && attempt === 0) {
       if (session === used) {
         refreshing ??= renew(used).finally(() => { refreshing = null; });
@@ -170,8 +181,15 @@ export async function get(path: string): Promise<any> {
       continue;
     }
     if (r.status === 401) { await clear(); throw new SessionExpired('Your session ended. Sign in again.'); }
-    if (r.status === 403) throw new Error('Your account does not have access to this.');
-    if (!r.ok) throw new Error(r.status >= 500 ? 'The server had a problem. Try again shortly.' : 'The request failed (' + r.status + ').');
-    return json(r);
+    if (r.status === 204) return null;
+    if (r.ok) return json(r);
+    const data = await r.json().catch(() => null);
+    if (r.status === 403) throw new Error(used.demo ? 'The demo is read-only.' : reason(data, 'Your account does not have access to this.'));
+    if (r.status === 404) throw new NotFound(reason(data, 'This no longer exists on the server.'));
+    const detail = typeof data?.detail?.error === 'string' ? data.detail.error : reason(data, '');
+    if (/^Parse error/.test(detail)) throw new Error('That search is incomplete or not valid.');
+    throw new Error(detail && r.status !== 500 ? detail : r.status >= 500 ? SERVER_TROUBLE : 'The request failed (' + r.status + ').');
   }
 }
+
+export const get = (path: string) => call('GET', path);

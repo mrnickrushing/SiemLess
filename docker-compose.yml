@@ -74,6 +74,10 @@ services:
       # SMTP_USER: ""
       # SMTP_PASS: ""
       # ALERT_EMAIL: ""
+      # iOS push notifications (docs/ios-push.md)
+      # APNS_TEAM_ID: ""
+      # APNS_KEY_ID: ""
+      # APNS_PRIVATE_KEY: ""
     ports:
       - "8000:8000"
       - "514:5514/udp"

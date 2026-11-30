@@ -52,6 +52,17 @@ definitions:
         app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --strict-match-identifier 2>/dev/null | grep -q "$BUNDLE_ID" \
           || app-store-connect bundle-ids create --name "SiemLess" --platform IOS "$BUNDLE_ID" \
           || echo "Could not register it here; automatic signing will"
+    - &push
+      name: Enable push notifications on the bundle ID
+      script: |
+        set -euo pipefail
+        ID=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --strict-match-identifier --json 2>/dev/null \
+          | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])")
+        if app-store-connect bundle-ids capabilities "$ID" 2>/dev/null | grep -qiE "push.?notifications"; then
+          echo "Already enabled"
+        else
+          app-store-connect bundle-ids enable-capabilities "$ID" --capability "Push Notifications" 2>&1 | grep -vE "PRIVATE|eyJ"
+        fi
     - &build_number
       name: Build number after the latest one on App Store Connect
       script: |
@@ -81,6 +92,13 @@ definitions:
           DEVELOPMENT_TEAM="$APPLE_TEAM_ID" COMPILER_INDEX_STORE_ENABLE=NO \
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive > /tmp/xcodebuild_archive.log 2>&1 \
           || { grep -E "error:|Error Domain|failed" /tmp/xcodebuild_archive.log | sort -u | tail -40; exit 1; }
+        # An unsigned archive carries no entitlements, and the export only keeps the ones it finds. Sign it ad hoc
+        # with the app's own, so that push notifications survive.
+        APP=/tmp/SiemLess.xcarchive/Products/Applications/SiemLess.app
+        if [ -d "$APP/Frameworks" ]; then
+          find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+        fi
+        codesign --force --sign - --entitlements mobile/ios/SiemLess/SiemLess.entitlements "$APP"
         cat > /tmp/export_options.plist <<PLIST
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -98,6 +116,12 @@ definitions:
           -exportOptionsPlist /tmp/export_options.plist "${AUTH[@]}" > /tmp/xcodebuild_export.log 2>&1 \
           || { grep -E "error|Error" /tmp/xcodebuild_export.log | tail -30; exit 1; }
         ls -l build/ios/ipa
+        # Without this entitlement Apple refuses the device a push token, so do not ship such a build.
+        rm -rf /tmp/ipa && mkdir /tmp/ipa && unzip -q build/ios/ipa/*.ipa -d /tmp/ipa
+        codesign -d --entitlements /tmp/entitlements.plist --xml /tmp/ipa/Payload/SiemLess.app
+        env=$(/usr/libexec/PlistBuddy -c "Print :aps-environment" /tmp/entitlements.plist) || env=missing
+        echo "aps-environment: $env"
+        [ "$env" = production ] || { echo "The app is not signed for push notifications"; exit 1; }
 
 workflows:
   ios-simulator:
@@ -171,7 +195,7 @@ workflows:
     integrations:
       app_store_connect: SiemLess
     environment: *env
-    scripts: [*check_asc, *bundle_id, *install, *prebuild, *build_number, *archive]
+    scripts: [*check_asc, *bundle_id, *push, *install, *prebuild, *build_number, *archive]
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_*.log
@@ -183,7 +207,7 @@ workflows:
     integrations:
       app_store_connect: SiemLess
     environment: *env
-    scripts: [*need_app, *check_asc, *bundle_id, *install, *prebuild, *build_number, *archive]
+    scripts: [*need_app, *check_asc, *bundle_id, *push, *install, *prebuild, *build_number, *archive]
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/SiemLess.xcarchive/dSYMs/*.dSYM

@@ -289,6 +289,7 @@ The essentials. Every setting lives in [`backend/app/config.py`](backend/app/con
 | `SYSLOG_PORT` | `5514` | UDP/TCP syslog listener |
 | `THREAT_INTEL_ABUSEIPDB_KEY`, `THREAT_INTEL_VIRUSTOTAL_KEY` | - | enrichment |
 | `SLACK_WEBHOOK_URL`, `SMTP_HOST`, `ALERT_EMAIL` | - | notifications |
+| `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY` | - | push to the iOS app ([docs/ios-push.md](docs/ios-push.md)) |
 
 ## Development
 

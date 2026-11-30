@@ -320,15 +320,20 @@ async def mobile_refresh(body: MobileRefreshRequest) -> dict:
 
 @router.post("/mobile/logout", summary="Revoke a native app session")
 async def mobile_logout(body: MobileRefreshRequest) -> dict:
+    from sqlalchemy import delete
     from app.database import AsyncSessionLocal
     from app.models.mobile_session import MobileSession
+    from app.models.push_device import PushDevice
+    from app.services import tenancy
     token_hash = hashlib.sha256(body.refresh_token.encode()).hexdigest()
-    async with AsyncSessionLocal() as db:
-        session = (await db.execute(select(MobileSession).where(MobileSession.refresh_hash == token_hash)
-                                    .with_for_update())).scalar_one_or_none()
-        if session and session.revoked_at is None:
-            session.revoked_at = datetime.now(timezone.utc)
-            await db.commit()
+    with tenancy.scope(None):
+        async with AsyncSessionLocal() as db:
+            session = (await db.execute(select(MobileSession).where(MobileSession.refresh_hash == token_hash)
+                                        .with_for_update())).scalar_one_or_none()
+            if session and session.revoked_at is None:
+                session.revoked_at = datetime.now(timezone.utc)
+                await db.execute(delete(PushDevice).where(PushDevice.session_id == session.id))
+                await db.commit()
     return {"detail": "Logged out"}
 
 

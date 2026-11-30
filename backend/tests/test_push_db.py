@@ -312,3 +312,31 @@ async def test_deleting_the_account_removes_the_device(api, apns):  # noqa: F811
     assert (await api["anon"].post("/api/v1/auth/account/delete", headers=h, json={"password": PW})).status_code == 200
     async with api["Session"]() as db:
         assert (await db.execute(select(func.count()).select_from(PushDevice))).scalar() == 0
+
+
+@db_only
+async def test_ended_sessions_leave_no_token_behind(api, apns):  # noqa: F811
+    from sqlalchemy import select, update
+    from app.models.mobile_session import MobileSession
+    from app.models.push_device import PushDevice
+    _, service = apns
+
+    async def stored():
+        async with api["Session"]() as db:
+            return set((await db.execute(select(PushDevice.token))).scalars())
+
+    user, _ = await sign_in(api, "analyst", "leaving")
+    session = (await api["anon"].post("/api/v1/auth/mobile/login", json={"username": user, "password": PW})).json()
+    signed_out = await register(api, {"Authorization": "Bearer " + session["access_token"]})
+    r = await api["anon"].post("/api/v1/auth/mobile/logout", json={"refresh_token": session["refresh_token"]})
+    assert r.status_code == 200 and signed_out not in await stored()
+
+    other, h = await sign_in(api, "analyst", "revoked")
+    revoked = await register(api, h)
+    async with api["Session"]() as db:
+        await db.execute(update(MobileSession).where(MobileSession.username == other)
+                         .values(revoked_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await _alert(api)
+    await service.deliver("alert_push", (await queued(api, "alert_push"))[-1])
+    assert revoked not in await stored()

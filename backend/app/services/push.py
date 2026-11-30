@@ -21,7 +21,7 @@ from typing import Optional
 
 import httpx
 import jwt
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from app.config import settings
 from app.models.alert import Alert
@@ -171,6 +171,10 @@ class PushService:
         now = datetime.now(timezone.utc)
         with tenancy.scope(None):
             async with AsyncSessionLocal() as db:
+                # Sessions ended elsewhere (password change, deactivation, expiry) leave no token behind.
+                await db.execute(delete(PushDevice).where(PushDevice.session_id.in_(select(MobileSession.id).where(
+                    or_(MobileSession.revoked_at.isnot(None), MobileSession.expires_at < now)))))
+                await db.commit()
                 if kind == "alert_push":
                     alert = await db.get(Alert, uuid.UUID(str(payload["alert_id"])))
                     if alert is None or alert.status in ("resolved", "false_positive") or now - alert.created_at > STALE:

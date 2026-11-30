@@ -7,16 +7,22 @@
   "privacyPolicyUrl": "https://github.com/mrnickrushing/SiemLess/blob/main/docs/ios-privacy.md",
   "supportUrl": "https://github.com/mrnickrushing/SiemLess/issues",
   "copyright": "2026 Rushing Technologies",
-  "promotionalText": "Check open alerts, cases and event volume on your own SiemLess server from your iPhone or iPad. Try the read-only demo without an account.",
+  "promotionalText": "Triage alerts, work cases and approve response actions on your own SiemLess server from your iPhone or iPad. Try the read-only demo without an account.",
   "keywords": "security,siem,alerts,incident,soc,detection,logs,cases,monitoring,threat,analyst,self-hosted",
   "description": [
     "SiemLess is the mobile companion to the open-source SiemLess SIEM. Connect it to the server your team runs and check on your security operations from anywhere.",
     "",
-    "WHAT YOU CAN SEE",
-    "- Overview: open alerts, events today, critical events in the last hour and active detection rules",
-    "- Alerts: severity, status, affected users and source addresses, and MITRE ATT&CK mapping",
-    "- Cases: status, owner and details of each investigation",
-    "- Sources: the state of your cloud log connectors (for accounts with access)",
+    "WHAT YOU CAN DO",
+    "- Alerts: acknowledge, assign, resolve or mark false alarms, add notes, and see the events and related alerts behind each one",
+    "- Cases: open one from an alert, assign it, tick off tasks, comment and change its status",
+    "- Approvals: review response actions proposed by the AI agent, with their evidence, then approve or reject them",
+    "- AI triage: read draft reports and accept or discard them",
+    "- Search: query your events and open any of them",
+    "- Assets: look up a host with its software and known vulnerabilities",
+    "- Overview and sources: open alerts, event volume and the state of your cloud log connectors",
+    "- Notifications: be told about new alerts and approvals, if your server's administrator has set them up. Details stay off your lock screen unless you turn them on",
+    "",
+    "What you can change depends on your role on the server; read-only accounts can only look.",
     "",
     "SIGN IN TO YOUR OWN SERVER",
     "- Works with your SiemLess deployment over HTTPS",
@@ -29,7 +35,7 @@
     "TRY IT FIRST",
     "Tap Explore the demo to open a read-only demo with scripted sample data. No account needed.",
     "",
-    "The app is for viewing. Responding to alerts and changing configuration is done in the SiemLess web console. A SiemLess server is required for your own data; it is free and open source."
+    "Detection rules, dashboards and connectors are managed in the SiemLess web console. A SiemLess server is required for your own data; it is free and open source."
   ],
   "ageRating": {},
   "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
@@ -51,16 +57,18 @@
   },
   "review": {
     "notes": [
-      "SiemLess is a viewer for a self-hosted security monitoring (SIEM) server.",
+      "SiemLess is the mobile client of a self-hosted security monitoring (SIEM) server.",
       "",
-      "HOW TO REVIEW WITHOUT AN ACCOUNT: on the first screen tap Explore the demo. It opens a public read-only demo server with scripted sample data. Overview, Alerts and Cases are available; the Sources tab is hidden in the demo because connector configuration is restricted there.",
+      "HOW TO REVIEW WITHOUT AN ACCOUNT: on the first screen tap Explore the demo. It opens a public read-only demo server with scripted sample data. Every screen can be opened, but the buttons that change data are hidden there, Sources is hidden because connector configuration is restricted, and the demo sends no notifications.",
       "",
       "ACCOUNTS: an account belongs to one self-hosted server. Creating one needs a one-time invite code from that server's administrator, because every account can read the organization's security data; nothing is sold or unlocked by it. ACCOUNT DELETION: tap the account icon at the top right, then Delete account, and confirm with the password.",
+      "",
+      "NOTIFICATIONS are optional, off until the user turns them on under More, and sent by the user's own server through Apple.",
       "",
       "The app has no purchases, ads, tracking or third-party analytics. It uses only standard HTTPS encryption."
     ]
   },
   "beta": {
-    "description": "SiemLess is a viewer for a self-hosted SIEM. Tap Explore the demo to look around without an account. Please report anything that looks wrong or crashes."
+    "description": "SiemLess is the mobile client of a self-hosted SIEM. Tap Explore the demo to look around without an account. Please report anything that looks wrong or crashes."
   }
 }
