@@ -9,7 +9,7 @@ import ssl
 from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Optional
+from typing import Iterable, Optional
 
 import httpx
 
@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 
 class AlertNotificationError(RuntimeError):
     """At least one configured notification channel failed delivery."""
+
+    def __init__(self, message: str, delivered: Iterable[str] = ()) -> None:
+        super().__init__(message)
+        # Channels that already have this alert, so a retry does not send it to them again.
+        self.delivered = sorted(delivered)
 
 
 def _format_alert_dict(alert: Alert, rule: Optional[CorrelationRule] = None) -> dict:
@@ -58,17 +63,19 @@ class AlertService:
         if self._http_client and not self._http_client.is_closed:
             await self._http_client.aclose()
 
-    async def send_alert(self, alert: Alert, rule: Optional[CorrelationRule] = None) -> None:
+    async def send_alert(self, alert: Alert, rule: Optional[CorrelationRule] = None,
+                         skip: Iterable[str] = ()) -> None:
         """Dispatch alert notifications concurrently to all configured channels."""
         tasks = []
+        skip = set(skip)
 
-        if settings.ALERT_EMAIL and settings.SMTP_HOST:
+        if settings.ALERT_EMAIL and settings.SMTP_HOST and "email" not in skip:
             tasks.append(("email", self.send_email(alert, rule)))
 
-        if settings.SLACK_WEBHOOK_URL:
+        if settings.SLACK_WEBHOOK_URL and "slack" not in skip:
             tasks.append(("slack", self.send_slack(alert, rule)))
 
-        if settings.ALERT_WEBHOOK_URL:
+        if settings.ALERT_WEBHOOK_URL and "webhook" not in skip:
             tasks.append(("webhook", self.send_webhook(alert, rule)))
 
         if not tasks:
@@ -76,12 +83,15 @@ class AlertService:
 
         results = await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
         failures = []
+        delivered = set(skip)
         for (channel, _), res in zip(tasks, results):
             if isinstance(res, Exception):
                 logger.error("Failed to send %s alert for alert %s: %s", channel, alert.id, res)
                 failures.append(f"{channel}: {type(res).__name__}")
+            else:
+                delivered.add(channel)
         if failures:
-            raise AlertNotificationError("Alert delivery failed for " + ", ".join(failures))
+            raise AlertNotificationError("Alert delivery failed for " + ", ".join(failures), delivered)
 
     async def send_email(self, alert: Alert, rule: Optional[CorrelationRule] = None) -> None:
         """Send alert via SMTP email."""

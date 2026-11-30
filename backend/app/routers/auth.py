@@ -179,7 +179,11 @@ async def mobile_login(body: MobileLoginRequest, request: Request) -> dict:
         if not result.ok:
             if not shared_limits or not await _record_shared_failure(body.username, client_ip):
                 _record_failure(body.username)
-            detail = "Invalid MFA code" if result.reason == "mfa_invalid" else "Invalid credentials"
+            logger.warning("Failed mobile login for user %s from %s (%s)", _safe(body.username), client_ip,
+                           result.reason)
+            detail = ("This username belongs to multiple organizations. Enter your organization slug and try again."
+                      if result.reason == "tenant_required" else
+                      "Invalid MFA code" if result.reason == "mfa_invalid" else "Invalid credentials")
             raise HTTPException(status_code=401, detail=detail,
                                 headers={"X-MFA-Required": "1"} if result.reason == "mfa_invalid" else None)
         if not shared_limits or not await _clear_shared_rate_limit(body.username):
@@ -197,7 +201,7 @@ async def mobile_login(body: MobileLoginRequest, request: Request) -> dict:
 async def mobile_refresh(body: MobileRefreshRequest) -> dict:
     from app.database import AsyncSessionLocal
     from app.models.mobile_session import MobileSession
-    from app.services.accounts import is_deactivated
+    from app.services.accounts import is_deactivated, session_still_valid
     now = datetime.now(timezone.utc)
     old_hash = hashlib.sha256(body.refresh_token.encode()).hexdigest()
     new_refresh = secrets.token_urlsafe(48)
@@ -205,7 +209,9 @@ async def mobile_refresh(body: MobileRefreshRequest) -> dict:
         session = (await db.execute(select(MobileSession).where(
             MobileSession.refresh_hash == old_hash, MobileSession.revoked_at.is_(None),
             MobileSession.expires_at > now).with_for_update())).scalar_one_or_none()
-        if session is None or await is_deactivated(session.username, session.tenant_id):
+        # The account may have been deleted, moved or deactivated since sign-in.
+        if (session is None or await is_deactivated(session.username, session.tenant_id)
+                or not await session_still_valid(db, session.username, session.tenant_id)):
             raise HTTPException(status_code=401, detail="Refresh token is invalid or expired")
         username, tenant_id = session.username, session.tenant_id
         session.refresh_hash = hashlib.sha256(new_refresh.encode()).hexdigest()

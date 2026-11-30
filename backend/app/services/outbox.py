@@ -78,7 +78,8 @@ class OutboxWorker:
                 rule = (await db.execute(
                     select(CorrelationRule).where(CorrelationRule.id == alert.rule_id)
                 )).scalar_one_or_none() if alert.rule_id else None
-                await alert_service.send_alert(alert, rule)
+                delivered = payload.get("delivered")  # channels an earlier attempt reached
+                await alert_service.send_alert(alert, rule, **({"skip": delivered} if delivered else {}))
             elif kind == "alert_playbook":
                 from app.services.playbook_engine import playbook_engine
                 await playbook_engine.evaluate_alert(db, alert)
@@ -100,6 +101,9 @@ class OutboxWorker:
                     OUTBOX_DELIVERIES.labels(kind=row.kind, result="failed").inc()
                     row.attempts += 1
                     row.last_error = str(exc)[:4000]
+                    delivered = getattr(exc, "delivered", None)
+                    if delivered:
+                        row.payload = {**(row.payload or {}), "delivered": list(delivered)}
                     row.status = "failed" if row.attempts >= 12 else "pending"
                     row.available_at = datetime.now(timezone.utc) + timedelta(
                         seconds=min(3600, 2 ** min(row.attempts, 11))
