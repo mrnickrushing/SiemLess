@@ -21,6 +21,8 @@ cases and playbook runs while you watch.
 
 ![Security overview](docs/images/demo-dashboard.png)
 
+**Native iOS app:** see [iOS setup and build instructions](docs/ios-app.md) for the secure mobile client.
+
 ## In numbers
 
 | | |

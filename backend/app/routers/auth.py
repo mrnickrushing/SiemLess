@@ -1,11 +1,15 @@
 import logging
 import hashlib
+import secrets
 import time
+import uuid
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.config import settings
 from app.deps import create_access_token, get_current_user, require_human
@@ -140,6 +144,87 @@ class LoginRequest(BaseModel):
 
 class LoginResponse(BaseModel):
     username: str
+
+
+class MobileLoginRequest(LoginRequest):
+    device_name: Optional[str] = None
+
+
+class MobileRefreshRequest(BaseModel):
+    refresh_token: str
+
+
+def _mobile_token_pair(username: str, tenant_id: Optional[str], refresh_token: str) -> dict:
+    return {"access_token": create_access_token(username, tenant_id=tenant_id, expires_minutes=15),
+            "refresh_token": refresh_token, "token_type": "bearer", "expires_in": 900,
+            "username": username}
+
+
+@router.post("/mobile/login", summary="Create a native app session")
+async def mobile_login(body: MobileLoginRequest, request: Request) -> dict:
+    if settings.ADMIN_PASSWORD is None:
+        raise HTTPException(status_code=500, detail="Server misconfiguration: ADMIN_PASSWORD not set")
+    client_ip = request.client.host if request.client else "unknown"
+    shared_limits = await _check_shared_rate_limit(body.username, client_ip)
+    if not shared_limits:
+        _check_rate_limit(body.username, client_ip)
+    request.state.login_username = body.username[:255]
+    from app.database import AsyncSessionLocal
+    from app.models.mobile_session import MobileSession
+    from app.services.accounts import authenticate
+    async with AsyncSessionLocal() as db:
+        result = await authenticate(db, body.username, body.password, body.otp, body.organization)
+        if result.reason == "mfa_required":
+            raise HTTPException(status_code=401, detail="MFA code required", headers={"X-MFA-Required": "1"})
+        if not result.ok:
+            if not shared_limits or not await _record_shared_failure(body.username, client_ip):
+                _record_failure(body.username)
+            detail = "Invalid MFA code" if result.reason == "mfa_invalid" else "Invalid credentials"
+            raise HTTPException(status_code=401, detail=detail,
+                                headers={"X-MFA-Required": "1"} if result.reason == "mfa_invalid" else None)
+        if not shared_limits or not await _clear_shared_rate_limit(body.username):
+            _clear_rate_limit(body.username)
+        refresh = secrets.token_urlsafe(48)
+        db.add(MobileSession(id=str(uuid.uuid4()), username=body.username, tenant_id=result.tenant_id,
+                             refresh_hash=hashlib.sha256(refresh.encode()).hexdigest(),
+                             device_name=(body.device_name or "iOS")[:255],
+                             expires_at=datetime.now(timezone.utc) + timedelta(days=30)))
+        await db.commit()
+    return _mobile_token_pair(body.username, result.tenant_id, refresh)
+
+
+@router.post("/mobile/refresh", summary="Rotate a native app refresh token")
+async def mobile_refresh(body: MobileRefreshRequest) -> dict:
+    from app.database import AsyncSessionLocal
+    from app.models.mobile_session import MobileSession
+    from app.services.accounts import is_deactivated
+    now = datetime.now(timezone.utc)
+    old_hash = hashlib.sha256(body.refresh_token.encode()).hexdigest()
+    new_refresh = secrets.token_urlsafe(48)
+    async with AsyncSessionLocal() as db:
+        session = (await db.execute(select(MobileSession).where(
+            MobileSession.refresh_hash == old_hash, MobileSession.revoked_at.is_(None),
+            MobileSession.expires_at > now).with_for_update())).scalar_one_or_none()
+        if session is None or await is_deactivated(session.username, session.tenant_id):
+            raise HTTPException(status_code=401, detail="Refresh token is invalid or expired")
+        username, tenant_id = session.username, session.tenant_id
+        session.refresh_hash = hashlib.sha256(new_refresh.encode()).hexdigest()
+        await db.commit()
+    return _mobile_token_pair(username, tenant_id, new_refresh)
+
+
+@router.post("/mobile/logout", summary="Revoke a native app session")
+async def mobile_logout(body: MobileRefreshRequest) -> dict:
+    from app.database import AsyncSessionLocal
+    from app.models.mobile_session import MobileSession
+    token_hash = hashlib.sha256(body.refresh_token.encode()).hexdigest()
+    async with AsyncSessionLocal() as db:
+        session = (await db.execute(select(MobileSession).where(MobileSession.refresh_hash == token_hash)
+                                    .with_for_update())).scalar_one_or_none()
+        if session and session.revoked_at is None:
+            session.revoked_at = datetime.now(timezone.utc)
+            await db.commit()
+    return {"detail": "Logged out"}
 
 
 @router.post("/login", response_model=LoginResponse, summary="Obtain session cookie")

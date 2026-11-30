@@ -104,6 +104,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("Playbook library sync failed: %s", exc)
 
+    # Alert-triggered playbook runs are durably queued before their outbox row
+    # is acknowledged. Reclaim queued/expired-lease runs after a process restart.
+    try:
+        from app.services.soar.engine import engine as _soar_engine
+        await _soar_engine.recover_queued_runs()
+    except Exception as exc:
+        logger.warning("Queued playbook recovery failed to start: %s", exc)
+
     # Content packs: install PACKS_AUTO_INSTALL, then keep this process's parser registry in step
     # with the installed set (installs on another replica arrive within a minute).
     packs_task = None

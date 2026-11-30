@@ -15,7 +15,7 @@ import {
   generateComplianceReport,
   downloadComplianceCSV,
 } from '../api/compliance';
-import type { ComplianceFramework, ComplianceReport } from '../types';
+import type { ComplianceFramework } from '../types';
 
 const FRAMEWORKS: { id: ComplianceFramework; label: string; description: string }[] = [
   { id: 'pci_dss', label: 'PCI DSS', description: 'Payment Card Industry Data Security Standard' },

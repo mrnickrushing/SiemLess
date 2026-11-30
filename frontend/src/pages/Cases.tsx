@@ -30,7 +30,7 @@ import {
   createCaseTask,
   updateCaseTask,
 } from '../api/cases';
-import type { Case, CaseCreate, Severity, CaseStatus } from '../types';
+import type { CaseCreate, Severity, CaseStatus } from '../types';
 
 const SEVERITY_COLORS: Record<Severity, string> = {
   critical: 'text-red-400 bg-red-400/10 border-red-400/30',

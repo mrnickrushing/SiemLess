@@ -66,7 +66,7 @@ class PlaybookRun(TenantMixin, Base):
     )
     status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="running"
-    )  # running/waiting_approval/completed/failed/aborted
+    )  # queued/running/waiting_approval/completed/failed/aborted
     step_results: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
@@ -76,6 +76,8 @@ class PlaybookRun(TenantMixin, Base):
     playbook_snapshot: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     state: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # executor RunState (resumable)
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_owner: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:
         return f"<PlaybookRun id={self.id} status={self.status}>"

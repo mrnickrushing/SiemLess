@@ -41,7 +41,7 @@ import { StatusBadge } from '../components/shared/StatusBadge';
 import { TableSkeleton, LoadingSpinner } from '../components/shared/LoadingSpinner';
 import EmptyState from '../components/shared/EmptyState';
 import Pagination from '../components/shared/Pagination';
-import type { Alert, AlertFilters, AlertStatus, Severity, AlertUpdateData } from '../types';
+import type { AlertFilters, AlertStatus, Severity, AlertUpdateData } from '../types';
 
 const STATUSES: AlertStatus[] = ['open', 'investigating', 'resolved', 'false_positive'];
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -401,7 +401,6 @@ const Alerts: React.FC = () => {
   useEffect(() => {
     const fromUrl = searchParams.get('alert');
     if (fromUrl !== selectedAlertId) setSelectedAlertIdState(fromUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
