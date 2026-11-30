@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.event import SecurityEvent
 from app.models.rule import CorrelationRule
+from app.models.rule_version import CorrelationRuleVersion
 from app.schemas.rule import (
     CorrelationRuleCreate,
     CorrelationRuleList,
@@ -33,6 +34,32 @@ def _sync_primary_technique(rule: CorrelationRule) -> None:
         techs.insert(0, rule.mitre_technique)
     rule.mitre_techniques = techs or None
     rule.mitre_technique = techs[0] if techs else None
+
+
+_VERSIONED_FIELDS = (
+    "name", "description", "enabled", "severity", "category", "condition",
+    "threshold", "time_window", "mitre_tactic", "mitre_technique",
+    "mitre_techniques", "rule_uid", "source", "source_document",
+    "alert_title_template", "alert_description_template", "tags",
+)
+
+
+def _rule_snapshot(rule: CorrelationRule) -> dict:
+    return {field: getattr(rule, field) for field in _VERSIONED_FIELDS}
+
+
+async def _record_rule_version(
+    db: AsyncSession, rule: CorrelationRule, actor: str, reason: str | None = None
+) -> None:
+    latest = await db.scalar(
+        select(func.max(CorrelationRuleVersion.version)).where(
+            CorrelationRuleVersion.rule_id == rule.id
+        )
+    )
+    db.add(CorrelationRuleVersion(
+        rule_id=rule.id, version=(latest or 0) + 1,
+        snapshot=_rule_snapshot(rule), actor=actor, change_reason=reason,
+    ))
 logger = logging.getLogger(__name__)
 
 
@@ -73,6 +100,7 @@ async def list_rules(
 async def create_rule(
     rule_data: CorrelationRuleCreate,
     db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
 ) -> CorrelationRule:
     import uuid
 
@@ -89,6 +117,8 @@ async def create_rule(
     rule = CorrelationRule(id=uuid.uuid4(), source="custom", **rule_data.model_dump())
     _sync_primary_technique(rule)
     db.add(rule)
+    await db.flush()
+    await _record_rule_version(db, rule, username, "created")
     await db.commit()
     await db.refresh(rule)
 
@@ -115,8 +145,11 @@ async def update_rule(
     rule_id: UUID,
     update_data: CorrelationRuleUpdate,
     db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
 ) -> CorrelationRule:
-    result = await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))
+    result = await db.execute(
+        select(CorrelationRule).where(CorrelationRule.id == rule_id).with_for_update()
+    )
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
@@ -141,12 +174,66 @@ async def update_rule(
 
     rule.updated_at = datetime.now(timezone.utc)
     db.add(rule)
+    await _record_rule_version(db, rule, username)
     await db.commit()
     await db.refresh(rule)
 
     # Reload rules in correlation engine
     await correlation_engine.load_rules(db)
 
+    return rule
+
+
+@router.get("/{rule_id}/versions", summary="List rule versions")
+async def list_rule_versions(rule_id: UUID, db: AsyncSession = Depends(get_db)) -> dict:
+    if await db.get(CorrelationRule, rule_id) is None:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    rows = (await db.execute(
+        select(CorrelationRuleVersion)
+        .where(CorrelationRuleVersion.rule_id == rule_id)
+        .order_by(CorrelationRuleVersion.version.desc())
+        .limit(100)
+    )).scalars().all()
+    return {"items": [
+        {"id": row.id, "version": row.version, "actor": row.actor,
+         "change_reason": row.change_reason, "created_at": row.created_at,
+         "snapshot": row.snapshot}
+        for row in rows
+    ]}
+
+
+@router.post("/{rule_id}/rollback/{version}", response_model=CorrelationRuleRead, summary="Restore a prior rule version")
+async def rollback_rule(
+    rule_id: UUID, version: int, db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
+) -> CorrelationRule:
+    rule = (await db.execute(
+        select(CorrelationRule).where(CorrelationRule.id == rule_id).with_for_update()
+    )).scalar_one_or_none()
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    prior = (await db.execute(select(CorrelationRuleVersion).where(
+        CorrelationRuleVersion.rule_id == rule_id,
+        CorrelationRuleVersion.version == version,
+    ))).scalar_one_or_none()
+    if prior is None:
+        raise HTTPException(status_code=404, detail="Rule version not found")
+    snapshot = prior.snapshot
+    if snapshot.get("name") != rule.name:
+        conflict = await db.scalar(select(CorrelationRule.id).where(
+            CorrelationRule.name == snapshot.get("name"), CorrelationRule.id != rule_id,
+        ))
+        if conflict:
+            raise HTTPException(status_code=409, detail="Cannot restore version: another rule uses that name")
+    for field in _VERSIONED_FIELDS:
+        setattr(rule, field, snapshot.get(field))
+    _sync_primary_technique(rule)
+    rule.updated_at = datetime.now(timezone.utc)
+    await db.flush()
+    await _record_rule_version(db, rule, username, f"rollback to version {version}")
+    await db.commit()
+    await db.refresh(rule)
+    await correlation_engine.load_rules(db)
     return rule
 
 
@@ -173,14 +260,19 @@ async def toggle_rule(
     rule_id: UUID,
     body: CorrelationRuleUpdate,
     db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
 ) -> CorrelationRule:
-    result = await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))
+    result = await db.execute(
+        select(CorrelationRule).where(CorrelationRule.id == rule_id).with_for_update()
+    )
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
     if body.enabled is not None:
-        rule.enabled = body.enabled
-        rule.updated_at = datetime.now(timezone.utc)
+        if rule.enabled != body.enabled:
+            rule.enabled = body.enabled
+            rule.updated_at = datetime.now(timezone.utc)
+            await _record_rule_version(db, rule, username, "enabled state changed")
     await db.commit()
     await db.refresh(rule)
     await correlation_engine.load_rules(db)

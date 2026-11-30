@@ -27,6 +27,7 @@ is not restarted.
 | `siemless_last_event_received_timestamp_seconds` | when the last event was stored (ingest freshness) |
 | `siemless_alerts_total{severity,kind}` | alerts created (`new`) and re-fired (`dedup`) |
 | `siemless_correlation_errors_total` | rule evaluation failures |
+| `siemless_outbox_deliveries_total{kind,result}` | durable alert notification and playbook work delivered or retried |
 | `siemless_playbook_runs_total{status,mode}` | finished playbook runs |
 | `siemless_ai_tokens_total{feature}` | LLM tokens used (copilot, triage) |
 | `siemless_http_request_duration_seconds{method,route,status}` | API latency by route template |
