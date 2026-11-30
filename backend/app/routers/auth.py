@@ -197,6 +197,102 @@ async def mobile_login(body: MobileLoginRequest, request: Request) -> dict:
     return _mobile_token_pair(body.username, result.tenant_id, refresh)
 
 
+class RegisterRequest(BaseModel):
+    code: str
+    username: str
+    password: str
+    device_name: Optional[str] = None
+
+
+async def _limit_registration(client_ip: str) -> bool:
+    """Bound guesses at invite codes per address, with the same counters as sign-in."""
+    shared = await _check_shared_rate_limit(f"register:{client_ip}", client_ip)
+    if not shared:
+        _check_rate_limit(f"register:{client_ip}", client_ip)
+    return shared
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED, summary="Create an account with an invite code")
+async def register(body: RegisterRequest, request: Request) -> dict:
+    from app.database import AsyncSessionLocal
+    from app.models.mobile_session import MobileSession
+    from app.services.registration import RegistrationError, register as _register
+
+    client_ip = request.client.host if request.client else "unknown"
+    shared = await _limit_registration(client_ip)
+    request.state.login_username = body.username[:255]  # for the audit log
+    async with AsyncSessionLocal() as db:
+        try:
+            user = await _register(db, body.code, body.username, body.password)
+        except RegistrationError as exc:
+            if not shared or not await _record_shared_failure(f"register:{client_ip}", client_ip):
+                _record_failure(f"register:{client_ip}")
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        except ValueError as exc:  # password rules
+            raise HTTPException(status_code=422, detail=str(exc).capitalize() + ".") from None
+        refresh = secrets.token_urlsafe(48)
+        db.add(MobileSession(id=str(uuid.uuid4()), username=user.username, tenant_id=user.org_id,
+                             refresh_hash=hashlib.sha256(refresh.encode()).hexdigest(),
+                             device_name=(body.device_name or "iOS")[:255],
+                             expires_at=datetime.now(timezone.utc) + timedelta(days=30)))
+        await db.commit()
+    logger.info("Account %s registered from %s", _safe(user.username), client_ip)
+    return _mobile_token_pair(user.username, user.org_id, refresh)
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str
+
+
+@router.post("/account/delete", summary="Delete my own account")
+async def delete_account(body: DeleteAccountRequest, request: Request,
+                         username: str = Depends(require_human)) -> dict:
+    """Needs the password again. The bootstrap admin is configured on the server and cannot be deleted here."""
+    from sqlalchemy import delete as _delete
+
+    from app.database import AsyncSessionLocal
+    from app.models.mobile_session import MobileSession
+    from app.models.rbac import APIToken, OrgUser
+    from app.services import tenancy
+    from app.services.accounts import verify_password_async
+
+    if username == settings.ADMIN_USERNAME:
+        raise HTTPException(status_code=409, detail="This account is configured on the server and can only be removed there.")
+    principal = getattr(request.state, "principal", None)
+    if principal is not None and principal.token_id:
+        raise HTTPException(status_code=403, detail="Sign in with your password to delete your account.")
+    client_ip = request.client.host if request.client else "unknown"
+    key = f"delete:{username}"
+    shared = await _check_shared_rate_limit(key, client_ip)
+    if not shared:
+        _check_rate_limit(key, client_ip)
+    identity = tenancy.identity_tenant()
+    with tenancy.scope(None):
+        async with AsyncSessionLocal() as db:
+            query = select(OrgUser).where(OrgUser.username == username, OrgUser.deleted_at.is_(None))
+            if identity:
+                query = query.where(OrgUser.org_id == identity)
+            users = (await db.execute(query.limit(2))).scalars().all()
+            user = users[0] if len(users) == 1 else None
+            if not await verify_password_async(body.password, user.password_hash if user else None):
+                if not shared or not await _record_shared_failure(key, client_ip):
+                    _record_failure(key)
+                raise HTTPException(status_code=403, detail="That password is not correct.")
+            names = [username, f"agent:{username}"]
+            tokens = _delete(APIToken).where(APIToken.username.in_(names))
+            sessions = _delete(MobileSession).where(MobileSession.username == username)
+            if identity:
+                tokens = tokens.where((APIToken.tenant_id == identity) | APIToken.tenant_id.is_(None))
+                sessions = sessions.where((MobileSession.tenant_id == identity) | MobileSession.tenant_id.is_(None))
+            await db.execute(tokens)
+            await db.execute(sessions)
+            await db.delete(user)
+            await db.commit()
+    tenancy.forget(username)
+    logger.info("Account %s deleted by its owner", _safe(username))
+    return {"detail": "Account deleted"}
+
+
 @router.post("/mobile/refresh", summary="Rotate a native app refresh token")
 async def mobile_refresh(body: MobileRefreshRequest) -> dict:
     from app.database import AsyncSessionLocal

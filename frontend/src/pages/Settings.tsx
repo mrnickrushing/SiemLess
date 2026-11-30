@@ -389,7 +389,7 @@ const UsersSection: React.FC = () => {
                 onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}>
                 <option value="analyst">Analyst</option>
                 <option value="admin">Admin</option>
-                <option value="read_only">Read Only</option>
+                <option value="readonly">Read Only</option>
               </select>
             </div>
           </div>
@@ -421,10 +421,75 @@ const UsersSection: React.FC = () => {
             >
               <option value="analyst">Analyst</option>
               <option value="admin">Admin</option>
-              <option value="read_only">Read Only</option>
+              <option value="readonly">Read Only</option>
             </select>
             <button onClick={() => confirm(`Remove user "${user.username}"?`) && deleteMutation.mutate(user.username)}
               className="text-cyber-muted hover:text-cyber-danger">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ─── Registration invites section ──────────────────────────────────────────
+
+interface Invite { id: string; role: string; note: string | null; expires_at: string; used_at: string | null; used_by: string | null }
+
+const InvitesSection: React.FC = () => {
+  const qc = useQueryClient();
+  const [role, setRole] = useState('analyst');
+  const [code, setCode] = useState('');
+  const { data: invites } = useQuery<Invite[]>({
+    queryKey: ['invites'],
+    queryFn: async () => (await client.get('/admin/invites')).data,
+  });
+  const create = useMutation({
+    mutationFn: async () => (await client.post('/admin/invites', { role })).data as Invite & { code: string },
+    onSuccess: (data) => { setCode(data.code); qc.invalidateQueries({ queryKey: ['invites'] }); },
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => { await client.delete(`/admin/invites/${id}`); },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['invites'] }),
+  });
+
+  return (
+    <div className="cyber-card overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-cyber-border bg-cyber-bg/30">
+        <div className="flex items-center gap-2.5">
+          <Users className="w-4 h-4 text-cyber-muted" />
+          <h2 className="text-sm font-semibold text-cyber-text uppercase tracking-wider">Registration Invites</h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <select aria-label="Invite role" className="cyber-input text-xs" value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="analyst">Analyst</option>
+            <option value="readonly">Read Only</option>
+          </select>
+          <button onClick={() => create.mutate()} disabled={create.isPending} className="cyber-btn-secondary text-xs px-2.5 py-1.5">
+            <Plus className="w-3.5 h-3.5 mr-1" /> New Code
+          </button>
+        </div>
+      </div>
+      {code && (
+        <div className="p-4 border-b border-cyber-border bg-cyber-border/5">
+          <p className="text-xs text-cyber-muted mb-1">Share this code privately. It is shown once, works once and expires in 7 days.</p>
+          <code className="text-sm text-cyber-accent select-all">{code}</code>
+        </div>
+      )}
+      {create.isError && <p className="text-xs text-cyber-danger px-5 py-2">Could not create a code.</p>}
+      <div className="divide-y divide-cyber-border/30">
+        {!invites?.length && <p className="text-xs text-cyber-muted text-center py-6">No invites yet. People register in the mobile app with a code.</p>}
+        {invites?.map((i) => (
+          <div key={i.id} className="flex items-center gap-4 px-5 py-3">
+            <p className="flex-1 text-sm text-cyber-text">
+              {i.role === 'readonly' ? 'Read Only' : 'Analyst'}
+              <span className="text-xs text-cyber-muted ml-2">
+                {i.used_by ? `used by ${i.used_by}` : new Date(i.expires_at) < new Date() ? 'expired' : `expires ${new Date(i.expires_at).toLocaleDateString()}`}
+              </span>
+            </p>
+            <button aria-label="Remove invite" onClick={() => remove.mutate(i.id)} className="text-cyber-muted hover:text-cyber-danger">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -1060,6 +1125,7 @@ const Settings: React.FC = () => {
         <MfaSection />
         <SSOSection />
         <UsersSection />
+        <InvitesSection />
         <APITokensSection />
         <IntegrationsSection />
         <ThreatFeedsSection />
