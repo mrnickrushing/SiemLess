@@ -303,6 +303,9 @@ def _():
     have = call("GET", "/v1/appStoreVersions/%s/appStoreReviewDetail" % VERSION["id"], ok404=True)
     if have and have.get("data"):
         rid = have["data"]["id"]
+        if not contact():  # Apple takes the first version without a contact, but no later change
+            print("  left as it is: contact MISSING (set %s)" % ", ".join(REVIEW_ENV))
+            return
         call("PATCH", "/v1/appStoreReviewDetails/" + rid, {"data": {"type": "appStoreReviewDetails", "id": rid, "attributes": attrs}})
     else:
         call("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs, "relationships": {
