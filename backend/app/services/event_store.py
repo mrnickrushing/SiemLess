@@ -25,6 +25,7 @@ from app.models.alert import Alert
 from app.models.event import SecurityEvent
 from app.models.outbox import OutboxMessage
 from app.models.watchlist import WatchlistEntry
+from app.services.alerting import alert_service  # shared singleton; also used by post-commit worker
 from app.services.correlation import correlation_engine
 from app.services.threat_intel import threat_intel_service
 
