@@ -83,8 +83,8 @@ class CaseList(BaseModel):
 
 
 class CaseCommentCreate(BaseModel):
-    author: str
-    body: str
+    author: Optional[str] = None  # ignored: the author is whoever is signed in
+    body: str = Field(min_length=1, max_length=20000)
 
 
 class CaseCommentRead(BaseModel):

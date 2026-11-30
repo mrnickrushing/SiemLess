@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     SLACK_WEBHOOK_URL: Optional[str] = None
     ALERT_WEBHOOK_URL: Optional[str] = None
 
+    # Push notifications to the iOS app, sent straight to Apple (docs/ios-push.md). Off until all three are set.
+    APNS_TEAM_ID: Optional[str] = None
+    APNS_KEY_ID: Optional[str] = None
+    APNS_PRIVATE_KEY: Optional[str] = None        # contents of AuthKey_XXXX.p8 (PEM, \n-escaped or base64)
+    APNS_TOPIC: str = "com.rushingtechnologies.siemless"
+
     # GeoIP
     GEOIP_DB_PATH: Optional[str] = "/data/GeoLite2-City.mmdb"
 

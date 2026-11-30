@@ -154,8 +154,9 @@ class MobileRefreshRequest(BaseModel):
     refresh_token: str
 
 
-def _mobile_token_pair(username: str, tenant_id: Optional[str], refresh_token: str) -> dict:
-    return {"access_token": create_access_token(username, tenant_id=tenant_id, expires_minutes=15),
+def _mobile_token_pair(username: str, tenant_id: Optional[str], refresh_token: str, session_id: str) -> dict:
+    return {"access_token": create_access_token(username, tenant_id=tenant_id, expires_minutes=15,
+                                                session_id=session_id),
             "refresh_token": refresh_token, "token_type": "bearer", "expires_in": 900,
             "username": username}
 
@@ -189,12 +190,13 @@ async def mobile_login(body: MobileLoginRequest, request: Request) -> dict:
         if not shared_limits or not await _clear_shared_rate_limit(body.username):
             _clear_rate_limit(body.username)
         refresh = secrets.token_urlsafe(48)
-        db.add(MobileSession(id=str(uuid.uuid4()), username=body.username, tenant_id=result.tenant_id,
+        session_id = str(uuid.uuid4())
+        db.add(MobileSession(id=session_id, username=body.username, tenant_id=result.tenant_id,
                              refresh_hash=hashlib.sha256(refresh.encode()).hexdigest(),
                              device_name=(body.device_name or "iOS")[:255],
                              expires_at=datetime.now(timezone.utc) + timedelta(days=30)))
         await db.commit()
-    return _mobile_token_pair(body.username, result.tenant_id, refresh)
+    return _mobile_token_pair(body.username, result.tenant_id, refresh, session_id)
 
 
 class RegisterRequest(BaseModel):
@@ -231,13 +233,14 @@ async def register(body: RegisterRequest, request: Request) -> dict:
         except ValueError as exc:  # password rules
             raise HTTPException(status_code=422, detail=str(exc).capitalize() + ".") from None
         refresh = secrets.token_urlsafe(48)
-        db.add(MobileSession(id=str(uuid.uuid4()), username=user.username, tenant_id=user.org_id,
+        session_id = str(uuid.uuid4())
+        db.add(MobileSession(id=session_id, username=user.username, tenant_id=user.org_id,
                              refresh_hash=hashlib.sha256(refresh.encode()).hexdigest(),
                              device_name=(body.device_name or "iOS")[:255],
                              expires_at=datetime.now(timezone.utc) + timedelta(days=30)))
         await db.commit()
     logger.info("Account %s registered from %s", _safe(user.username), client_ip)
-    return _mobile_token_pair(user.username, user.org_id, refresh)
+    return _mobile_token_pair(user.username, user.org_id, refresh, session_id)
 
 
 class DeleteAccountRequest(BaseModel):
@@ -309,10 +312,10 @@ async def mobile_refresh(body: MobileRefreshRequest) -> dict:
         if (session is None or await is_deactivated(session.username, session.tenant_id)
                 or not await session_still_valid(db, session.username, session.tenant_id)):
             raise HTTPException(status_code=401, detail="Refresh token is invalid or expired")
-        username, tenant_id = session.username, session.tenant_id
+        username, tenant_id, session_id = session.username, session.tenant_id, session.id
         session.refresh_hash = hashlib.sha256(new_refresh.encode()).hexdigest()
         await db.commit()
-    return _mobile_token_pair(username, tenant_id, new_refresh)
+    return _mobile_token_pair(username, tenant_id, new_refresh, session_id)
 
 
 @router.post("/mobile/logout", summary="Revoke a native app session")
@@ -413,9 +416,15 @@ async def logout(response: Response) -> dict:
 
 @router.get("/me", summary="Current user info")
 async def me(request: Request, username: str = Depends(get_current_user)) -> dict:
+    from app.database import AsyncSessionLocal
+    from app.services.rbac import rbac_service
+
     principal = getattr(request.state, "principal", None)
+    async with AsyncSessionLocal() as db:
+        role = await rbac_service.get_role(db, username)
     return {
         "username": username,
+        "role": role,
         "scope": principal.scope if principal else "full",
         "demo": settings.DEMO_MODE,
         "multi_tenant": settings.MULTI_TENANT,

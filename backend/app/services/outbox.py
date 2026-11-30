@@ -61,6 +61,10 @@ class OutboxWorker:
             if row is None:
                 return
             kind, payload = row.kind, dict(row.payload or {})
+        if kind in ("alert_push", "action_push"):
+            from app.services.push import push_service
+            await push_service.deliver(kind, payload)
+            return
         alert_id = payload.get("alert_id")
         if not alert_id:
             raise ValueError("Outbox payload is missing alert_id")
