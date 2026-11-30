@@ -13,9 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_analyst
 from app.models.alert import Alert
 from app.schemas.alert import AlertCreate, AlertList, AlertRead, AlertUpdate
+from app.services import push
 
 router = APIRouter(prefix="/alerts", tags=["alerts"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ async def list_alerts(
 async def create_alert(
     alert_data: AlertCreate,
     db: AsyncSession = Depends(get_db),
+    _analyst: str = Depends(require_analyst),
 ) -> Alert:
     import uuid
     alert = Alert(
@@ -96,6 +98,8 @@ async def create_alert(
         assigned_to=alert_data.assigned_to,
     )
     db.add(alert)
+    await db.flush()
+    push.enqueue_alert(db, alert)
     await db.commit()
     await db.refresh(alert)
     return alert
@@ -134,6 +138,7 @@ async def update_alert(
     alert_id: UUID,
     update_data: AlertUpdate,
     db: AsyncSession = Depends(get_db),
+    _analyst: str = Depends(require_analyst),
 ) -> Alert:
     result = await db.execute(select(Alert).where(Alert.id == alert_id))
     alert = result.scalar_one_or_none()
@@ -153,6 +158,8 @@ async def update_alert(
     # Auto-set resolved_at when status becomes resolved or false_positive
     if update_data.status in ("resolved", "false_positive") and not alert.resolved_at:
         alert.resolved_at = datetime.now(timezone.utc)
+    elif update_data.status in ("open", "investigating") and "resolved_at" not in update_dict:
+        alert.resolved_at = None  # reopened
 
     db.add(alert)
     await db.commit()
@@ -168,6 +175,7 @@ async def update_alert(
 async def delete_alert(
     alert_id: UUID,
     db: AsyncSession = Depends(get_db),
+    _analyst: str = Depends(require_analyst),
 ) -> None:
     result = await db.execute(select(Alert).where(Alert.id == alert_id))
     alert = result.scalar_one_or_none()

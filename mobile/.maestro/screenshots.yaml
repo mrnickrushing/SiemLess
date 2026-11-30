@@ -36,15 +36,41 @@ appId: com.rushingtechnologies.siemless
     text: "View .*"
     index: 0
 - extendedWaitUntil:
-    visible: "Close details"
+    visible: "Details"
     timeout: 30000
+- assertVisible: "The demo is read-only."
+- assertNotVisible: "Acknowledge"
 - takeScreenshot: 3-alert-detail
-- tapOn: "Close details"
+- tapOn: "Back|Home"
 - tapOn: "Cases"
 - extendedWaitUntil:
     visible: "View .*"
     timeout: 60000
 - takeScreenshot: 5-cases
+- tapOn:
+    text: "View .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Details"
+    timeout: 30000
+- takeScreenshot: 10-case-detail
+- tapOn: "Back|Home"
+- tapOn: "Search"
+- extendedWaitUntil:
+    visible: "View .*"
+    timeout: 60000
+- takeScreenshot: 8-search
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Assets, .*"
+    timeout: 20000
+- assertNotVisible: "Sources, .*"
+- takeScreenshot: 9-more
+- tapOn: "Notifications, .*"
+- extendedWaitUntil:
+    visible: "The demo does not send.*"
+    timeout: 20000
+- tapOn: "Back|Home"
 - tapOn: "Account"
 - tapOn: "Leave the demo"
 - extendedWaitUntil:

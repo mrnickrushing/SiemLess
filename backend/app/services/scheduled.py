@@ -87,6 +87,9 @@ async def _raise_alert(db: AsyncSession, search: ScheduledSearch, result: dict) 
                               f"({search.comparator} {search.threshold}). Query: {search.query}",
                   mitre_technique=search.mitre_technique, hit_count=1, dedup_key=dedup, event_ids=[])
     db.add(alert)
+    await db.flush()
+    from app.services import push
+    push.enqueue_alert(db, alert)
     await db.commit()
     return str(alert.id)
 

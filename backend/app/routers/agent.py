@@ -21,10 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.deps import get_current_user, get_principal, require_human, require_human_viewer
+from app.deps import get_current_user, get_principal, require_analyst, require_human, require_human_viewer
 from app.models.agent import AgentAction, AgentAuditLog, AgentTriageReport
 from app.models.alert import Alert
 from app.models.event import SecurityEvent
+from app.services import push
 from app.services.scopes import Principal
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,7 @@ async def decide_triage(
     body: DecisionIn = DecisionIn(),
     db: AsyncSession = Depends(get_db),
     username: str = Depends(require_human),
+    _analyst: str = Depends(require_analyst),
 ) -> dict:
     reviewed_at = datetime.now(timezone.utc)
     claimed = (await db.execute(
@@ -247,6 +249,8 @@ async def propose_action(
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.AGENT_ACTION_TTL_MINUTES),
     )
     db.add(action)
+    await db.flush()
+    push.enqueue_action(db, action)
     await db.commit()
     await db.refresh(action)
     logger.warning("Containment proposed by %s: %s %s (awaiting approval)",
@@ -327,6 +331,7 @@ async def decide_action(
     body: DecisionIn = DecisionIn(),
     db: AsyncSession = Depends(get_db),
     username: str = Depends(require_human),
+    _analyst: str = Depends(require_analyst),
 ) -> dict:
     now = datetime.now(timezone.utc)
     # Atomically claim the proposal (compare-and-set on status) and commit the

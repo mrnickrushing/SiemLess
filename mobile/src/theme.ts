@@ -6,10 +6,11 @@ export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 export const glow = (color: string, radius = 12): TextStyle => ({ textShadowColor: color + '99', textShadowRadius: radius, textShadowOffset: { width: 0, height: 0 } });
 
 export function severityColor(value: string): string {
-  if (['critical', 'error'].includes(value)) return C.red;
+  if (['critical', 'error', 'failed', 'true_positive'].includes(value)) return C.red;
   if (value === 'high') return C.pink;
-  if (['medium', 'stale', 'never_polled'].includes(value)) return C.amber;
-  if (['healthy', 'resolved', 'closed', 'completed'].includes(value)) return C.green;
+  if (['medium', 'stale', 'never_polled', 'pending_approval', 'investigating', 'needs_review', 'draft'].includes(value)) return C.amber;
+  if (['healthy', 'resolved', 'closed', 'completed', 'contained', 'executed', 'approved', 'accepted', 'benign'].includes(value)) return C.green;
+  if (['rejected', 'expired', 'discarded', 'false_positive'].includes(value)) return C.muted;
   return C.cyan;
 }
 
@@ -22,3 +23,7 @@ export function ago(iso?: string): string {
   if (s < 7 * 86400) return Math.floor(s / 86400) + ' d ago';
   return new Date(iso).toLocaleDateString();
 }
+
+export const words = (v?: string | null) => { const t = String(v || '').replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+export const when = (v?: string | null) => (v ? new Date(v).toLocaleString() : '');
+export const list = (v: any) => (Array.isArray(v) ? v.map(String).join(', ') : '');

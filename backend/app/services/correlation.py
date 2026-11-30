@@ -400,6 +400,8 @@ class CorrelationEngine:
         await self._record_trigger(db, rule)
 
         await db.flush()
+        from app.services import push
+        push.enqueue_alert(db, alert)  # new alerts only: a repeat hit does not ring again
         logger.info("Created alert '%s' from rule '%s'", title, rule.name)
         from app.services import metrics
         metrics.ALERTS_CREATED.labels(severity=rule.severity or "unknown", kind="new").inc()

@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, require_analyst
 from app.models.case import Case, CaseAlert, CaseArtifact, CaseComment, CaseEvent, CaseTask
 from app.schemas.case import (
     CaseArtifactCreate,
@@ -80,7 +80,7 @@ async def list_cases(
 async def create_case(
     payload: CaseCreate,
     db: AsyncSession = Depends(get_db),
-    username: str = Depends(get_current_user),
+    username: str = Depends(require_analyst),
 ) -> CaseRead:
     case = Case(
         id=str(uuid.uuid4()),
@@ -102,7 +102,7 @@ async def create_case_from_alert(
     alert_id: str,
     payload: dict | None = None,
     db: AsyncSession = Depends(get_db),
-    username: str = Depends(get_current_user),
+    username: str = Depends(require_analyst),
 ) -> dict:
     """
     Groups the alert with every unresolved alert that shares a source IP or
@@ -159,7 +159,7 @@ async def update_case(
     case_id: str,
     payload: CaseUpdate,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> CaseRead:
     result = await db.execute(select(Case).where(Case.id == case_id))
     case = result.scalar_one_or_none()
@@ -206,7 +206,7 @@ async def create_case_task(
     case_id: str,
     payload: CaseTaskCreate,
     db: AsyncSession = Depends(get_db),
-    username: str = Depends(get_current_user),
+    username: str = Depends(require_analyst),
 ) -> CaseTaskRead:
     case = await db.get(Case, case_id)
     if case is None:
@@ -226,7 +226,7 @@ async def update_case_task(
     task_id: str,
     payload: CaseTaskUpdate,
     db: AsyncSession = Depends(get_db),
-    username: str = Depends(get_current_user),
+    username: str = Depends(require_analyst),
 ) -> CaseTaskRead:
     result = await db.execute(select(CaseTask).where(CaseTask.id == task_id, CaseTask.case_id == case_id))
     task = result.scalar_one_or_none()
@@ -249,7 +249,7 @@ async def update_case_task(
 async def delete_case(
     case_id: str,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> None:
     result = await db.execute(select(Case).where(Case.id == case_id))
     case = result.scalar_one_or_none()
@@ -264,7 +264,7 @@ async def link_events(
     case_id: str,
     payload: LinkEventsRequest,
     db: AsyncSession = Depends(get_db),
-    username: str = Depends(get_current_user),
+    username: str = Depends(require_analyst),
 ) -> dict:
     result = await db.execute(select(Case).where(Case.id == case_id))
     if result.scalar_one_or_none() is None:
@@ -298,7 +298,7 @@ async def link_alerts(
     case_id: str,
     payload: LinkAlertsRequest,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> dict:
     result = await db.execute(select(Case).where(Case.id == case_id))
     if result.scalar_one_or_none() is None:
@@ -343,13 +343,13 @@ async def add_comment(
     case_id: str,
     payload: CaseCommentCreate,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    username: str = Depends(require_analyst),
 ) -> CaseCommentRead:
     result = await db.execute(select(Case).where(Case.id == case_id))
     if result.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Case not found")
 
-    comment = CaseComment(id=str(uuid.uuid4()), case_id=case_id, **payload.model_dump())
+    comment = CaseComment(id=str(uuid.uuid4()), case_id=case_id, author=username, body=payload.body)
     db.add(comment)
     await db.commit()
     await db.refresh(comment)
@@ -361,7 +361,7 @@ async def delete_comment(
     case_id: str,
     comment_id: str,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> None:
     result = await db.execute(
         select(CaseComment).where(CaseComment.id == comment_id, CaseComment.case_id == case_id)
@@ -390,7 +390,7 @@ async def add_artifact(
     case_id: str,
     payload: CaseArtifactCreate,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> CaseArtifactRead:
     result = await db.execute(select(Case).where(Case.id == case_id))
     if result.scalar_one_or_none() is None:
@@ -408,7 +408,7 @@ async def delete_artifact(
     case_id: str,
     artifact_id: str,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> None:
     result = await db.execute(
         select(CaseArtifact).where(
@@ -476,7 +476,7 @@ async def create_ticket_from_case(
     case_id: str,
     payload: dict,
     db: AsyncSession = Depends(get_db),
-    _username: str = Depends(get_current_user),
+    _username: str = Depends(require_analyst),
 ) -> dict:
     result = await db.execute(select(Case).where(Case.id == case_id))
     case = result.scalar_one_or_none()

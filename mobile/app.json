@@ -59,7 +59,13 @@
           "faceIDPermission": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "mode": "production"
+        }
+      ]
     ],
     "icon": "./assets/icon.png",
     "backgroundColor": "#05060F"

@@ -132,4 +132,6 @@ async def _alert(db: AsyncSession, ind: Optional[ThreatIndicator], itype: str, v
                   hit_count=match["events"], dedup_key=key, tenant_id=tenant)
     db.add(alert)
     await db.flush()
+    from app.services import push
+    push.enqueue_alert(db, alert)
     return str(alert.id)

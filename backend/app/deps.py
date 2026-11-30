@@ -10,13 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.database import get_db
 from app.services.scopes import SCOPES, Principal, scope_allows
 
 _bearer = HTTPBearer(auto_error=False)
 
 
 def create_access_token(subject: str, scope: str = "full", expires_minutes: Optional[int] = None,
-                        tenant_id: Optional[str] = None) -> str:
+                        tenant_id: Optional[str] = None, session_id: Optional[str] = None) -> str:
     """
     Issue a session JWT. ``scope`` is carried as a claim and enforced exactly
     like an API token's scope, so a ``readonly`` demo session stays read-only
@@ -28,6 +29,8 @@ def create_access_token(subject: str, scope: str = "full", expires_minutes: Opti
     claims = {"sub": subject, "exp": expire}
     if tenant_id:
         claims["tenant_id"] = tenant_id
+    if session_id:
+        claims["sid"] = session_id  # the native app session it belongs to
     if scope != "full":
         claims["scope"] = scope
     return jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
@@ -115,6 +118,7 @@ async def get_current_user(
             )
         principal = Principal(username=claims["sub"], scope=scope)
         token_tenant = claims.get("tenant_id")
+        request.state.session_id = claims.get("sid")
     else:
         # Fall back to API token lookup (DB hit, only when JWT decode fails)
         row = await _lookup_api_token(raw_token)
@@ -191,6 +195,21 @@ async def require_human(principal: Principal = Depends(get_principal)) -> str:
             detail="This action requires a human analyst session",
         )
     return principal.username
+
+
+async def require_analyst(
+    username: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    """Only analysts and admins may change alerts and cases or decide proposals; everyone else may look."""
+    from app.services.rbac import rbac_service
+
+    if not await rbac_service.has_role(db, username, "analyst"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is read-only",
+        )
+    return username
 
 
 async def require_human_viewer(principal: Principal = Depends(get_principal)) -> str:

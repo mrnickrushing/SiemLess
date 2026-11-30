@@ -17,7 +17,7 @@ from app.models import event, alert, rule, threat_intel, saved_search, watchlist
 from app.models import sso, case, compliance, ueba, connector, retention  # noqa: F401
 from app.models import soar, asset, rbac, integration, threat_feed, agent, ai  # noqa: F401
 from app.models import outbox, rule_version  # noqa: F401
-from app.models import mobile_session, registration_invite  # noqa: F401
+from app.models import mobile_session, push_device, registration_invite  # noqa: F401
 
 # this is the Alembic Config object
 config = context.config

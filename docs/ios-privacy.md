@@ -3,7 +3,7 @@
 Publisher: Rushing Technologies. Last updated 30 November 2026.
 
 **The app has no analytics, advertising or tracking, and does not contact any service other than the server you
-sign in to, or the demo server if you open the demo.**
+sign in to, the demo server if you open the demo, and Apple if you turn on notifications.**
 
 * **Your server.** The server address, username, password and one-time code you enter are sent over HTTPS to the
   SiemLess server you name, which your organization runs and controls. Its operator decides what it stores and logs.
@@ -13,6 +13,10 @@ sign in to, or the demo server if you open the demo.**
 * **The demo.** "Explore the demo" opens a read-only demo server operated by Rushing Technologies. It shows sample
   data and asks for no personal information. Like most web servers it writes the address requests come from to
   its operational logs, which are used only to run and protect the service.
+* **Notifications.** Off unless you turn them on. The app then sends your device's push token to your server, which
+  keeps it with your notification settings and sends notifications to you through Apple. They leave out what the
+  alert is about unless you turn on "Show details". Turning them off
+  deletes the token, and signing out asks your server to.
 * **Accounts.** You can register on your server with an invite code from its administrator. The app sends the code,
   the username and the password you choose to that server only. "Delete account" in the app removes your account, its
   API tokens and its sessions from that server; records of past activity in the organization's audit log, and any
