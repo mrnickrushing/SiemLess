@@ -34,8 +34,20 @@
   "ageRating": {},
   "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
   "screenshots": {
-    "APP_IPHONE_67": [],
-    "APP_IPAD_PRO_3GEN_129": []
+    "APP_IPHONE_67": [
+      "iphone-1-overview.png",
+      "iphone-2-alerts.png",
+      "iphone-3-alert-detail.png",
+      "iphone-5-cases.png",
+      "iphone-4-welcome.png"
+    ],
+    "APP_IPAD_PRO_3GEN_129": [
+      "ipad-1-overview.png",
+      "ipad-2-alerts.png",
+      "ipad-3-alert-detail.png",
+      "ipad-5-cases.png",
+      "ipad-4-welcome.png"
+    ]
   },
   "review": {
     "notes": [
