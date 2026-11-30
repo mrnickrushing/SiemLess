@@ -1,4 +1,5 @@
 import logging
+import hashlib
 import time
 from collections import defaultdict
 from typing import Optional
@@ -84,10 +85,57 @@ def _clear_rate_limit(username: str) -> None:
     _lockout_until.pop(username, None)
 
 
+def _limit_key(kind: str, value: str) -> str:
+    digest = hashlib.sha256(value.strip().lower().encode()).hexdigest()
+    return f"siemless:auth:{kind}:{digest}"
+
+
+async def _check_shared_rate_limit(username: str, client_ip: str) -> bool:
+    """Use shared Redis counters when available; return False to use local fallback."""
+    from app.services.redis_client import redis_client
+    if not await redis_client.available():
+        return False
+    lock = await redis_client.get(_limit_key("lock", username))
+    if lock:
+        retry_after = max(1, int(float(lock) - time.time()))
+        raise HTTPException(status_code=429, detail=f"Account temporarily locked. Try again in {retry_after} seconds.",
+                            headers={"Retry-After": str(retry_after)})
+    account_count = int(await redis_client.get(_limit_key("fail-user", username)) or 0)
+    ip_count = int(await redis_client.get(_limit_key("fail-ip", client_ip)) or 0)
+    if account_count >= _LOGIN_MAX_FAILURES:
+        await redis_client.setex(_limit_key("lock", username), _LOGIN_LOCKOUT_DURATION,
+                                 str(time.time() + _LOGIN_LOCKOUT_DURATION))
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again in 15 minutes.",
+                            headers={"Retry-After": str(_LOGIN_LOCKOUT_DURATION)})
+    if ip_count >= 50:
+        raise HTTPException(status_code=429, detail="Too many login attempts from this address. Try again later.",
+                            headers={"Retry-After": str(_LOGIN_FAILURE_WINDOW)})
+    return True
+
+
+async def _record_shared_failure(username: str, client_ip: str) -> bool:
+    from app.services.redis_client import redis_client
+    if not await redis_client.available():
+        return False
+    script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n"
+    account = await redis_client.eval(script, 1, _limit_key("fail-user", username), _LOGIN_FAILURE_WINDOW)
+    source = await redis_client.eval(script, 1, _limit_key("fail-ip", client_ip), _LOGIN_FAILURE_WINDOW)
+    return account is not None and source is not None
+
+
+async def _clear_shared_rate_limit(username: str) -> bool:
+    from app.services.redis_client import redis_client
+    if not await redis_client.available():
+        return False
+    await redis_client.delete(_limit_key("fail-user", username), _limit_key("lock", username))
+    return True
+
+
 class LoginRequest(BaseModel):
     username: str
     password: str
     otp: Optional[str] = None  # TOTP or recovery code, when the account has MFA enabled
+    organization: Optional[str] = None  # organization slug or ID when usernames are not globally unique
 
 
 class LoginResponse(BaseModel):
@@ -105,27 +153,33 @@ async def login(body: LoginRequest, request: Request, response: Response) -> Log
     client_ip = request.client.host if request.client else "unknown"
 
     # Rate-limit check BEFORE credential evaluation to prevent timing oracle
-    _check_rate_limit(body.username, client_ip)
+    shared_limits = await _check_shared_rate_limit(body.username, client_ip)
+    if not shared_limits:
+        _check_rate_limit(body.username, client_ip)
 
     request.state.login_username = body.username[:255]  # for the audit log
     from app.database import AsyncSessionLocal
     from app.services.accounts import authenticate
 
     async with AsyncSessionLocal() as db:
-        result = await authenticate(db, body.username, body.password, body.otp)
+        result = await authenticate(db, body.username, body.password, body.otp, body.organization)
     if result.reason == "mfa_required":
         # Password was right: ask for the second factor without counting a failure.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="MFA code required",
                             headers={"X-MFA-Required": "1"})
     if not result.ok:
-        _record_failure(body.username)
+        if not shared_limits or not await _record_shared_failure(body.username, client_ip):
+            _record_failure(body.username)
         logger.warning("Failed login for user %s from %s (%s)", _safe(body.username), client_ip, result.reason)
-        detail = "Invalid MFA code" if result.reason == "mfa_invalid" else "Invalid credentials"
+        detail = ("This username belongs to multiple organizations. Enter your organization slug and try again."
+                  if result.reason == "tenant_required" else
+                  "Invalid MFA code" if result.reason == "mfa_invalid" else "Invalid credentials")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail,
                             headers={"X-MFA-Required": "1"} if result.reason == "mfa_invalid" else None)
 
-    _clear_rate_limit(body.username)
-    token = create_access_token(body.username)
+    if not shared_limits or not await _clear_shared_rate_limit(body.username):
+        _clear_rate_limit(body.username)
+    token = create_access_token(body.username, tenant_id=result.tenant_id)
     response.set_cookie(
         key="access_token",
         value=token,

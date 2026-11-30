@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 ALL = "*"
 DEFAULT = "default"
 CURRENT: ContextVar[Optional[str]] = ContextVar("siemless_tenant", default=None)
+IDENTITY_TENANT: ContextVar[Optional[str]] = ContextVar("siemless_identity_tenant", default=None)
 
 
 def write_tenant() -> str:

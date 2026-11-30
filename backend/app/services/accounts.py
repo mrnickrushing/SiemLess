@@ -28,7 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.models.rbac import OrgUser
+from app.models.rbac import OrgUser, Organization
 from app.services import totp
 
 MIN_PASSWORD_LENGTH = 12
@@ -80,10 +80,15 @@ class SignIn:
     username: str
     reason: str = ""           # "invalid" | "mfa_required" | "mfa_invalid" | "inactive"
     user: Optional[OrgUser] = None
+    tenant_id: Optional[str] = None
 
 
-async def _user(db: AsyncSession, username: str) -> Optional[OrgUser]:
-    return (await db.execute(select(OrgUser).where(OrgUser.username == username).limit(1))).scalars().first()
+async def _user(db: AsyncSession, username: str, tenant_id: Optional[str] = None) -> Optional[OrgUser]:
+    query = select(OrgUser).where(OrgUser.username == username, OrgUser.deleted_at.is_(None))
+    if tenant_id:
+        query = query.where(OrgUser.org_id == tenant_id)
+    users = (await db.execute(query.limit(2))).scalars().all()
+    return users[0] if len(users) == 1 else None
 
 
 async def _lock(db: AsyncSession, user: OrgUser) -> OrgUser:
@@ -92,8 +97,28 @@ async def _lock(db: AsyncSession, user: OrgUser) -> OrgUser:
                              .execution_options(populate_existing=True))).scalar_one()
 
 
-async def authenticate(db: AsyncSession, username: str, password: str, otp: Optional[str]) -> SignIn:
-    user = await _user(db, username)
+async def authenticate(db: AsyncSession, username: str, password: str, otp: Optional[str],
+                       organization: Optional[str] = None) -> SignIn:
+    tenant_id = None
+    if organization:
+        org = (await db.execute(select(Organization).where(
+            (Organization.id == organization) | (Organization.slug == organization.lower())
+        ))).scalars().first()
+        if org is None:
+            await verify_password_async(password, None)
+            return SignIn(False, username, "invalid")
+        tenant_id = org.id
+    if username == settings.ADMIN_USERNAME and settings.ADMIN_PASSWORD:
+        user = None
+    else:
+        query = select(OrgUser).where(OrgUser.username == username, OrgUser.deleted_at.is_(None))
+        if tenant_id:
+            query = query.where(OrgUser.org_id == tenant_id)
+        matches = (await db.execute(query.limit(2))).scalars().all()
+        if not organization and len(matches) > 1:
+            await verify_password_async(password, None)
+            return SignIn(False, username, "tenant_required")
+        user = matches[0] if matches else None
     if username == settings.ADMIN_USERNAME and settings.ADMIN_PASSWORD:
         await verify_password_async(password, None)  # equal work on every path
         ok = hmac.compare_digest(password.encode(), settings.ADMIN_PASSWORD.encode())
@@ -105,17 +130,21 @@ async def authenticate(db: AsyncSession, username: str, password: str, otp: Opti
         return SignIn(False, username, "inactive")
     if user is not None and user.mfa_enabled:
         if not otp:
-            return SignIn(False, username, "mfa_required", user)
+            return SignIn(False, username, "mfa_required", user, user.org_id)
         # Lock the row before checking and consuming the code, so two concurrent logins cannot
         # both spend the same TOTP step or recovery code.
         user = await _lock(db, user)
         if not _check_second_factor(user, otp):
             await db.commit()
-            return SignIn(False, username, "mfa_invalid", user)
+            return SignIn(False, username, "mfa_invalid", user, user.org_id)
     if user is not None:
         user.last_login_at = datetime.now(timezone.utc)
         await db.commit()
-    return SignIn(True, username, user=user)
+    if username == settings.ADMIN_USERNAME and settings.ADMIN_PASSWORD:
+        tenant_id = settings.PROVIDER_TENANT if settings.MULTI_TENANT else None
+    elif user is not None:
+        tenant_id = user.org_id
+    return SignIn(True, username, user=user, tenant_id=tenant_id)
 
 
 def _check_second_factor(user: OrgUser, otp: str) -> bool:
@@ -190,12 +219,12 @@ async def disable_mfa(db: AsyncSession, username: str, code: Optional[str], admi
 # --- deactivated users, checked on every authenticated request -------------------------------
 
 _INACTIVE_TTL = 30.0
-_inactive: frozenset[str] = frozenset()
+_inactive: frozenset[tuple[str, str]] = frozenset()
 _inactive_loaded_at = 0.0
 _inactive_lock = asyncio.Lock()
 
 
-async def is_deactivated(username: str) -> bool:
+async def is_deactivated(username: str, tenant_id: Optional[str] = None) -> bool:
     global _inactive, _inactive_loaded_at
     if time.monotonic() - _inactive_loaded_at > _INACTIVE_TTL:
         async with _inactive_lock:
@@ -203,13 +232,13 @@ async def is_deactivated(username: str) -> bool:
                 try:
                     from app.database import AsyncSessionLocal
                     async with AsyncSessionLocal() as db:
-                        rows = await db.execute(select(OrgUser.username).where(
+                        rows = await db.execute(select(OrgUser.org_id, OrgUser.username).where(
                             (OrgUser.active == False) | (OrgUser.deleted_at.is_not(None))))  # noqa: E712
-                        _inactive = frozenset(rows.scalars())
+                        _inactive = frozenset((row[0], row[1]) for row in rows)
                 except Exception:
                     pass  # keep the previous set if the database is briefly unavailable
                 _inactive_loaded_at = time.monotonic()
-    return username in _inactive
+    return (tenant_id, username) in _inactive if tenant_id else any(name == username for _, name in _inactive)
 
 
 def invalidate_deactivated_cache() -> None:

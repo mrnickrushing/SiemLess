@@ -13,6 +13,7 @@ import {
   Send,
   Tag,
   RefreshCw,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   getCases,
@@ -25,6 +26,9 @@ import {
   getCaseArtifacts,
   addCaseArtifact,
   getCaseLinkedAlerts,
+  getCaseTasks,
+  createCaseTask,
+  updateCaseTask,
 } from '../api/cases';
 import type { Case, CaseCreate, Severity, CaseStatus } from '../types';
 
@@ -39,6 +43,7 @@ const SEVERITY_COLORS: Record<Severity, string> = {
 const STATUS_COLORS: Record<CaseStatus, string> = {
   open: 'text-cyber-accent bg-cyber-accent/10 border-cyber-accent/30',
   investigating: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30',
+  contained: 'text-orange-400 bg-orange-400/10 border-orange-400/30',
   resolved: 'text-green-400 bg-green-400/10 border-green-400/30',
   closed: 'text-gray-400 bg-gray-400/10 border-gray-400/30',
 };
@@ -179,7 +184,7 @@ const CreateCaseModal: React.FC<{
   );
 };
 
-type DetailTab = 'timeline' | 'comments' | 'artifacts' | 'alerts';
+type DetailTab = 'timeline' | 'tasks' | 'comments' | 'artifacts' | 'alerts';
 
 const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
   const qc = useQueryClient();
@@ -187,6 +192,9 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
   const [commentText, setCommentText] = useState('');
   const [artifactForm, setArtifactForm] = useState({ type: 'ip', value: '', description: '' });
   const [showArtifactForm, setShowArtifactForm] = useState(false);
+  const [taskForm, setTaskForm] = useState({ title: '', description: '', assigned_to: '', due_at: '' });
+  const [resolutionReason, setResolutionReason] = useState('');
+  const [pendingStatus, setPendingStatus] = useState<CaseStatus | null>(null);
 
   const { data: c, isLoading } = useQuery({
     queryKey: ['case', caseId],
@@ -197,6 +205,12 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
     queryKey: ['case-timeline', caseId],
     queryFn: () => getCaseTimeline(caseId),
     enabled: activeTab === 'timeline',
+  });
+
+  const { data: tasks } = useQuery({
+    queryKey: ['case-tasks', caseId],
+    queryFn: () => getCaseTasks(caseId),
+    enabled: activeTab === 'tasks',
   });
 
   const { data: comments } = useQuery({
@@ -218,8 +232,33 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
   });
 
   const statusMutation = useMutation({
-    mutationFn: (status: string) => updateCase(caseId, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['case', caseId] }),
+    mutationFn: ({ status, reason }: { status: CaseStatus; reason?: string }) =>
+      updateCase(caseId, { status, ...(reason ? { resolution_reason: reason } : {}) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['case', caseId] });
+      qc.invalidateQueries({ queryKey: ['cases'] });
+      setPendingStatus(null);
+      setResolutionReason('');
+    },
+  });
+
+  const addTaskMutation = useMutation({
+    mutationFn: () => createCaseTask(caseId, {
+      title: taskForm.title.trim(),
+      description: taskForm.description.trim() || undefined,
+      assigned_to: taskForm.assigned_to.trim() || undefined,
+      due_at: taskForm.due_at ? new Date(taskForm.due_at).toISOString() : undefined,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['case-tasks', caseId] });
+      setTaskForm({ title: '', description: '', assigned_to: '', due_at: '' });
+    },
+  });
+
+  const taskCompletionMutation = useMutation({
+    mutationFn: ({ taskId, completed }: { taskId: string; completed: boolean }) =>
+      updateCaseTask(caseId, taskId, { completed }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['case-tasks', caseId] }),
   });
 
   const commentMutation = useMutation({
@@ -252,6 +291,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
 
   const tabs: { id: DetailTab; label: string; icon: React.ReactNode }[] = [
     { id: 'timeline', label: 'Timeline', icon: <Clock className="w-4 h-4" /> },
+    { id: 'tasks', label: 'Tasks', icon: <ClipboardCheck className="w-4 h-4" /> },
     { id: 'comments', label: 'Comments', icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'artifacts', label: 'Artifacts', icon: <Paperclip className="w-4 h-4" /> },
     { id: 'alerts', label: 'Linked Alerts', icon: <Link2 className="w-4 h-4" /> },
@@ -271,10 +311,14 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
               <select
                 className="text-xs rounded-full border px-2 py-0.5 font-medium bg-transparent cursor-pointer focus:outline-none"
                 value={c.status}
-                onChange={(e) => statusMutation.mutate(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value as CaseStatus;
+                  if (next === 'resolved' || next === 'closed' || next === 'contained') setPendingStatus(next);
+                  else statusMutation.mutate({ status: next });
+                }}
                 style={{ borderColor: 'transparent' }}
               >
-                {(['open', 'investigating', 'resolved', 'closed'] as CaseStatus[]).map((s) => (
+                {(['open', 'investigating', 'contained', 'resolved', 'closed'] as CaseStatus[]).map((s) => (
                   <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
                 ))}
               </select>
@@ -287,9 +331,38 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
         {c.description && (
           <p className="text-sm text-cyber-muted mt-2 leading-relaxed">{c.description}</p>
         )}
-        {(c.tags ?? []).length > 0 && (
+        {pendingStatus && (
+          <div className="cyber-card mt-3 p-3 space-y-2">
+            <label htmlFor="case-resolution-reason" className="block text-xs font-medium text-cyber-text">
+              Why is this case {pendingStatus}?
+            </label>
+            <textarea
+              id="case-resolution-reason"
+              className="cyber-input w-full min-h-16 resize-y text-sm"
+              value={resolutionReason}
+              onChange={(e) => setResolutionReason(e.target.value)}
+              placeholder="Record the outcome and supporting evidence…"
+              maxLength={4000}
+            />
+            <div className="flex justify-end gap-2">
+              <button className="cyber-btn-secondary px-3 py-1.5 text-xs" onClick={() => {
+                setPendingStatus(null);
+                setResolutionReason('');
+              }}>Cancel</button>
+              <button
+                className="cyber-btn px-3 py-1.5 text-xs"
+                disabled={!resolutionReason.trim() || statusMutation.isPending}
+                onClick={() => statusMutation.mutate({ status: pendingStatus, reason: resolutionReason.trim() })}
+              >{statusMutation.isPending ? 'Saving…' : `Set status to ${pendingStatus}`}</button>
+            </div>
+          </div>
+        )}
+        {c.resolution_reason && !pendingStatus && (
+          <p className="text-xs text-cyber-muted mt-2"><span className="text-cyber-text font-medium">Resolution:</span> {c.resolution_reason}</p>
+        )}
+        {Array.isArray(c.tags) && c.tags.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-2">
-            {(c.tags ?? []).map((tag) => (
+            {c.tags.map((tag) => (
               <span key={tag} className="text-xs px-2 py-0.5 rounded-full bg-cyber-border/40 text-cyber-muted">{tag}</span>
             ))}
           </div>
@@ -336,6 +409,80 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
                 </span>
               </div>
             ))}
+          </div>
+        )}
+
+        {activeTab === 'tasks' && (
+          <div className="space-y-4">
+            <div className="cyber-card p-3">
+              <p className="text-xs text-cyber-muted mb-3">
+                {tasks?.filter((task) => task.completed).length ?? 0} of {tasks?.length ?? 0} response steps complete
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <input
+                  className="cyber-input text-sm"
+                  aria-label="Response task title"
+                  value={taskForm.title}
+                  onChange={(e) => setTaskForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="Response step (required)"
+                  maxLength={500}
+                />
+                <input
+                  className="cyber-input text-sm"
+                  aria-label="Task owner"
+                  value={taskForm.assigned_to}
+                  onChange={(e) => setTaskForm((f) => ({ ...f, assigned_to: e.target.value }))}
+                  placeholder="Owner (optional)"
+                  maxLength={255}
+                />
+                <input
+                  className="cyber-input text-sm"
+                  aria-label="Task due date"
+                  type="datetime-local"
+                  value={taskForm.due_at}
+                  onChange={(e) => setTaskForm((f) => ({ ...f, due_at: e.target.value }))}
+                />
+                <button
+                  className="cyber-btn text-sm"
+                  disabled={!taskForm.title.trim() || addTaskMutation.isPending}
+                  onClick={() => addTaskMutation.mutate()}
+                >{addTaskMutation.isPending ? 'Adding…' : 'Add response task'}</button>
+              </div>
+              <input
+                className="cyber-input w-full text-sm mt-2"
+                aria-label="Task details"
+                value={taskForm.description}
+                onChange={(e) => setTaskForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="Instructions or evidence to collect (optional)"
+                maxLength={4000}
+              />
+            </div>
+
+            {!tasks?.length && <p className="text-xs text-cyber-muted text-center py-6">No response tasks yet.</p>}
+            {tasks?.map((task) => {
+              const overdue = !task.completed && task.due_at && new Date(task.due_at).getTime() < Date.now();
+              return (
+                <div key={task.id} className={`cyber-card p-3 flex items-start gap-3 ${task.completed ? 'opacity-70' : ''}`}>
+                  <input
+                    type="checkbox"
+                    className="mt-1 accent-emerald-400"
+                    checked={task.completed}
+                    aria-label={`${task.completed ? 'Reopen' : 'Complete'} task: ${task.title}`}
+                    disabled={taskCompletionMutation.isPending}
+                    onChange={(e) => taskCompletionMutation.mutate({ taskId: task.id, completed: e.target.checked })}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-sm font-medium ${task.completed ? 'line-through text-cyber-muted' : 'text-cyber-text'}`}>{task.title}</p>
+                    {task.description && <p className="text-xs text-cyber-muted mt-1 whitespace-pre-wrap">{task.description}</p>}
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-cyber-muted mt-2">
+                      {task.assigned_to && <span>Owner: @{task.assigned_to}</span>}
+                      {task.due_at && <span className={overdue ? 'text-red-400' : ''}>{overdue ? 'Overdue · ' : 'Due · '}{formatDate(task.due_at)}</span>}
+                      {task.completed_at && <span>Completed by @{task.completed_by ?? 'unknown'} · {formatDate(task.completed_at)}</span>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 

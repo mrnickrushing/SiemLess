@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.case import Case, CaseAlert, CaseArtifact, CaseComment, CaseEvent
+from app.models.case import Case, CaseAlert, CaseArtifact, CaseComment, CaseEvent, CaseTask
 from app.schemas.case import (
     CaseArtifactCreate,
     CaseArtifactRead,
@@ -20,6 +20,9 @@ from app.schemas.case import (
     CaseList,
     CaseRead,
     CaseTimelineItem,
+    CaseTaskCreate,
+    CaseTaskRead,
+    CaseTaskUpdate,
     CaseUpdate,
     LinkAlertsRequest,
     LinkEventsRequest,
@@ -168,12 +171,78 @@ async def update_case(
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(case, field, value)
 
-    if payload.status in ("resolved", "contained") and case.closed_at is None:
-        case.closed_at = datetime.now(timezone.utc)
+    if payload.status in ("resolved", "contained", "closed"):
+        if not case.resolution_reason or not case.resolution_reason.strip():
+            raise HTTPException(status_code=422, detail="A resolution reason is required before closing a case")
+        if case.closed_at is None:
+            case.closed_at = datetime.now(timezone.utc)
+    elif payload.status in ("open", "investigating"):
+        case.closed_at = None
+        if "resolution_reason" not in payload.model_fields_set:
+            case.resolution_reason = None
 
     await db.commit()
     await db.refresh(case)
     return CaseRead.model_validate(case)
+
+
+@router.get("/{case_id}/tasks", response_model=list[CaseTaskRead], summary="List case response tasks")
+async def list_case_tasks(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    _username: str = Depends(get_current_user),
+) -> list[CaseTaskRead]:
+    case = await db.get(Case, case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    result = await db.execute(select(CaseTask).where(CaseTask.case_id == case_id)
+                              .order_by(CaseTask.completed, CaseTask.due_at, CaseTask.created_at))
+    return [CaseTaskRead.model_validate(task) for task in result.scalars().all()]
+
+
+@router.post("/{case_id}/tasks", response_model=CaseTaskRead, status_code=status.HTTP_201_CREATED,
+             summary="Add a response task to a case")
+async def create_case_task(
+    case_id: str,
+    payload: CaseTaskCreate,
+    db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
+) -> CaseTaskRead:
+    case = await db.get(Case, case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    task = CaseTask(id=str(uuid.uuid4()), case_id=case_id, tenant_id=case.tenant_id,
+                    title=payload.title.strip(), description=payload.description,
+                    assigned_to=payload.assigned_to, due_at=payload.due_at, created_by=username)
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+    return CaseTaskRead.model_validate(task)
+
+
+@router.patch("/{case_id}/tasks/{task_id}", response_model=CaseTaskRead, summary="Update a case response task")
+async def update_case_task(
+    case_id: str,
+    task_id: str,
+    payload: CaseTaskUpdate,
+    db: AsyncSession = Depends(get_db),
+    username: str = Depends(get_current_user),
+) -> CaseTaskRead:
+    result = await db.execute(select(CaseTask).where(CaseTask.id == task_id, CaseTask.case_id == case_id))
+    task = result.scalar_one_or_none()
+    if task is None:
+        raise HTTPException(status_code=404, detail="Case task not found")
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(task, field, value)
+    if payload.completed is True and task.completed_at is None:
+        task.completed_at = datetime.now(timezone.utc)
+        task.completed_by = username
+    elif payload.completed is False:
+        task.completed_at = None
+        task.completed_by = None
+    await db.commit()
+    await db.refresh(task)
+    return CaseTaskRead.model_validate(task)
 
 
 @router.delete("/{case_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete case")

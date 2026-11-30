@@ -32,7 +32,7 @@ class AnomalyDetector:
         if not event.user:
             return None
 
-        profile = await self._get_profile(db, event.user)
+        profile = await self._get_profile(db, event.user, event.tenant_id)
         if not profile or not profile.baseline_computed_at:
             return None  # No baseline yet
 
@@ -88,6 +88,7 @@ class AnomalyDetector:
 
         anomaly = UEBAAnomaly(
             id=str(uuid.uuid4()),
+            tenant_id=event.tenant_id,
             username=event.user,
             event_id=str(event.id),
             anomaly_type=anomaly_type or "composite",
@@ -109,7 +110,7 @@ class AnomalyDetector:
         return anomaly
 
     async def _get_profile(
-        self, db: AsyncSession, username: str
+        self, db: AsyncSession, username: str, tenant_id: str
     ) -> Optional[UserBehaviorProfile]:
         """
         Fetches the UserBehaviorProfile for the specified username.
@@ -121,7 +122,10 @@ class AnomalyDetector:
             UserBehaviorProfile | None: The matching profile if found, `None` otherwise.
         """
         result = await db.execute(
-            select(UserBehaviorProfile).where(UserBehaviorProfile.username == username)
+            select(UserBehaviorProfile).where(
+                UserBehaviorProfile.username == username,
+                UserBehaviorProfile.tenant_id == tenant_id,
+            )
         )
         return result.scalar_one_or_none()
 

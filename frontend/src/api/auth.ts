@@ -47,8 +47,12 @@ export class MfaRequiredError extends Error {
 }
 
 /** Sign in. Throws MfaRequiredError when the account has MFA and no (or a wrong) code was given. */
-export async function login(username: string, password: string, otp?: string): Promise<string> {
-  const res = await client.post('/auth/login', { username, password, ...(otp ? { otp } : {}) }, {
+export async function login(username: string, password: string, otp?: string, organization?: string): Promise<string> {
+  const res = await client.post('/auth/login', {
+    username, password,
+    ...(otp ? { otp } : {}),
+    ...(organization?.trim() ? { organization: organization.trim() } : {}),
+  }, {
     validateStatus: (s) => s === 200 || s === 401 || s === 429,
   });
   if (res.status === 200) return res.data.username;

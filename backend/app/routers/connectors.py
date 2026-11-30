@@ -1,6 +1,7 @@
 """Cloud connector router."""
 import logging
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -260,6 +261,19 @@ def _row_to_dict(c: CloudConnector) -> dict:
             else:
                 safe_config[k] = v
 
+    if not c.enabled:
+        health = "disabled"
+    elif c.last_error:
+        health = "error"
+    elif c.last_polled_at is None:
+        health = "never_polled"
+    else:
+        last_polled = c.last_polled_at
+        if last_polled.tzinfo is None:
+            last_polled = last_polled.replace(tzinfo=timezone.utc)
+        freshness_limit = max(c.poll_interval_seconds * 2, 600)
+        health = "stale" if (datetime.now(timezone.utc) - last_polled).total_seconds() > freshness_limit else "healthy"
+
     return {
         "id": c.id,
         "name": c.name,
@@ -268,6 +282,8 @@ def _row_to_dict(c: CloudConnector) -> dict:
         "enabled": c.enabled,
         "last_polled_at": c.last_polled_at.isoformat() if c.last_polled_at else None,
         "last_error": c.last_error,
+        "health_status": health,
+        "freshness_limit_seconds": max(c.poll_interval_seconds * 2, 600),
         "poll_interval_seconds": c.poll_interval_seconds,
         "events_ingested_total": c.events_ingested_total,
         "events_ingested": c.events_ingested_total,

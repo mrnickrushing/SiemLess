@@ -230,7 +230,7 @@ export interface AlertUpdateData {
 }
 
 // ── Case Management ──────────────────────────────────────────────
-export type CaseStatus = 'open' | 'investigating' | 'resolved' | 'closed';
+export type CaseStatus = 'open' | 'investigating' | 'contained' | 'resolved' | 'closed';
 
 export interface Case {
   id: string;
@@ -243,7 +243,8 @@ export interface Case {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
-  tags: string[] | null;
+  resolution_reason: string | null;
+  tags: string[] | Record<string, unknown> | null;
   linked_alert_count: number;
   linked_event_count: number;
 }
@@ -271,6 +272,21 @@ export interface CaseTimelineItem {
   kind: 'event' | 'alert' | 'comment' | 'artifact';
   id: string;
   summary: string;
+}
+
+export interface CaseTask {
+  id: string;
+  case_id: string;
+  title: string;
+  description: string | null;
+  assigned_to: string | null;
+  due_at: string | null;
+  completed: boolean;
+  completed_at: string | null;
+  completed_by: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface CaseCreate {
@@ -330,6 +346,8 @@ export interface CloudConnector {
   enabled: boolean;
   last_polled_at: string | null;
   last_error: string | null;
+  health_status: 'disabled' | 'error' | 'never_polled' | 'stale' | 'healthy';
+  freshness_limit_seconds: number;
   events_ingested: number;
   created_at: string;
 }

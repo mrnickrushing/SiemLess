@@ -29,7 +29,7 @@ from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.tenant_mixin import ALL, CURRENT, DEFAULT, TenantMixin, write_tenant  # noqa: F401
+from app.models.tenant_mixin import ALL, CURRENT, DEFAULT, IDENTITY_TENANT, TenantMixin, write_tenant  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,10 @@ class TenantError(PermissionError):
 
 def current() -> Optional[str]:
     return CURRENT.get()
+
+
+def identity_tenant() -> Optional[str]:
+    return IDENTITY_TENANT.get()
 
 
 @contextmanager
@@ -71,9 +75,13 @@ async def _org_of(username: str) -> Optional[str]:
                     Endpoint.id == username.split(":", 1)[1]))).scalar_one_or_none()
             else:
                 from app.models.rbac import OrgUser
-                org = (await db.execute(select(OrgUser.org_id).where(
-                    OrgUser.username == username, OrgUser.deleted_at.is_(None)))).scalars().first()
-    _cache[username] = (time.monotonic() + _CACHE_SECONDS, org)
+                matches = (await db.execute(select(OrgUser.org_id).where(
+                    OrgUser.username == username, OrgUser.deleted_at.is_(None)).limit(2))).scalars().all()
+                # Legacy JWTs contain only a username. Fail closed when it is
+                # ambiguous across organizations instead of assigning the first one.
+                org = matches[0] if len(set(matches)) == 1 else None
+    if org is not None:
+        _cache[username] = (time.monotonic() + _CACHE_SECONDS, org)
     return org
 
 
