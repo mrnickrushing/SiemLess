@@ -1,0 +1,52 @@
+{
+  "locale": "en-US",
+  "name": "SiemLess",
+  "subtitle": "Self-hosted SIEM on the go",
+  "primaryCategory": "BUSINESS",
+  "secondaryCategory": "UTILITIES",
+  "privacyPolicyUrl": "https://github.com/mrnickrushing/SiemLess/blob/main/docs/ios-privacy.md",
+  "supportUrl": "https://github.com/mrnickrushing/SiemLess/issues",
+  "copyright": "2026 Rushing Technologies",
+  "promotionalText": "Check open alerts, cases and event volume on your own SiemLess server from your iPhone or iPad. Try the read-only demo without an account.",
+  "keywords": "security,siem,alerts,incident,soc,detection,logs,cases,monitoring,threat,analyst,self-hosted",
+  "description": [
+    "SiemLess is the mobile companion to the open-source SiemLess SIEM. Connect it to the server your team runs and check on your security operations from anywhere.",
+    "",
+    "WHAT YOU CAN SEE",
+    "- Overview: open alerts, events today, critical events in the last hour and active detection rules",
+    "- Alerts: severity, status, affected users and source addresses, and MITRE ATT&CK mapping",
+    "- Cases: status, owner and details of each investigation",
+    "- Sources: the state of your cloud log connectors (for accounts with access)",
+    "",
+    "SIGN IN TO YOUR OWN SERVER",
+    "- Works with your SiemLess deployment over HTTPS",
+    "- Supports multi-factor codes and recovery codes",
+    "- Supports servers that host several organizations",
+    "- Session tokens are kept in the iOS Keychain and can be revoked by signing out",
+    "",
+    "TRY IT FIRST",
+    "Tap Explore the demo to open a read-only demo with scripted sample data. No account needed.",
+    "",
+    "The app is for viewing. Responding to alerts and changing configuration is done in the SiemLess web console. A SiemLess server is required for your own data; it is free and open source."
+  ],
+  "ageRating": {},
+  "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "screenshots": {
+    "APP_IPHONE_67": [],
+    "APP_IPAD_PRO_3GEN_129": []
+  },
+  "review": {
+    "notes": [
+      "SiemLess is a viewer for a self-hosted security monitoring (SIEM) server.",
+      "",
+      "HOW TO REVIEW WITHOUT AN ACCOUNT: on the sign-in screen tap EXPLORE THE DEMO. It opens a public read-only demo server with scripted sample data. Overview, Alerts and Cases are available; the Sources tab is hidden in the demo because connector configuration is restricted there.",
+      "",
+      "ACCOUNTS: the app cannot create accounts. Accounts belong to the organization that runs the server and are managed there, so there is no in-app account deletion.",
+      "",
+      "The app has no purchases, ads, tracking or third-party analytics. It uses only standard HTTPS encryption."
+    ]
+  },
+  "beta": {
+    "description": "SiemLess is a viewer for a self-hosted SIEM. Tap Explore the demo to look around without an account. Please report anything that looks wrong or crashes."
+  }
+}

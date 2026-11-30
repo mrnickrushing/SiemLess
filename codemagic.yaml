@@ -1,18 +1,16 @@
 # Codemagic: SiemLess for iOS (mobile/).
 #
-# The App Store Connect API key comes from the Codemagic variable group `ios_credentials`
-# (APP_STORE_CONNECT_PRIVATE_KEY, APP_STORE_CONNECT_KEY_IDENTIFIER, APP_STORE_CONNECT_ISSUER_ID; the key
-# needs the Admin role). Nothing secret lives in this repository. Signing is automatic: the archive is built
+# The App Store Connect API key comes from the Codemagic Developer Portal integration named `Code` (the key
+# needs the Admin role), which sets APP_STORE_CONNECT_*. Nothing secret lives in this repository. Signing is automatic: the archive is built
 # unsigned and the export signs it with an Apple cloud-managed certificate and profile.
 #
 #   ios-simulator   needs no credentials: builds for the simulator, drives the demo and takes screenshots.
 #   ios-check       archives and signs, no upload. Works before the App Store Connect app record exists.
+#   asc-listing     fills in the store listing from mobile/appstore (after ios-testflight).
 #   ios-testflight  the same, then uploads to TestFlight. Needs the app record. Never submits for review.
 
 definitions:
   env: &env
-    groups:
-      - ios_credentials
     vars:
       BUNDLE_ID: com.rushingtechnologies.siemless
       APPLE_TEAM_ID: PH4AKDQ4Q7
@@ -28,7 +26,7 @@ definitions:
         for v in APP_STORE_CONNECT_PRIVATE_KEY APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID; do
           [ -n "${!v:-}" ] || missing="$missing $v"
         done
-        [ -z "$missing" ] || { echo "Missing in variable group ios_credentials:$missing"; exit 1; }
+        [ -z "$missing" ] || { echo "The App Store Connect integration did not provide:$missing"; exit 1; }
     - &install
       name: Install, typecheck and check dependencies
       script: |
@@ -44,6 +42,12 @@ definitions:
         cd mobile
         npx expo prebuild --platform ios --clean --no-install
         cd ios && pod install
+    - &bundle_id
+      name: Register the bundle ID if needed
+      script: |
+        app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --strict-match-identifier 2>/dev/null | grep -q "$BUNDLE_ID" \
+          || app-store-connect bundle-ids create --name "SiemLess" --platform IOS "$BUNDLE_ID" \
+          || echo "Could not register it here; automatic signing will"
     - &build_number
       name: Build number after the latest one on App Store Connect
       script: |
@@ -137,12 +141,31 @@ workflows:
       - /tmp/xcodebuild_sim.log
       - /tmp/maestro/**/*
 
+  asc-listing:
+    name: App Store listing (texts, screenshots, build; never submits)
+    max_build_duration: 15
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Code
+    environment:
+      vars:
+        BUNDLE_ID: com.rushingtechnologies.siemless
+    scripts:
+      - *check_asc
+      - name: Fill in the listing
+        script: |
+          set -euo pipefail
+          python3 -m venv /tmp/asc && /tmp/asc/bin/pip install -q pyjwt cryptography
+          /tmp/asc/bin/python mobile/appstore/listing.py
+
   ios-check:
     name: iOS build check (signs, no upload)
     max_build_duration: 60
     instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Code
     environment: *env
-    scripts: [*check_asc, *install, *prebuild, *build_number, *archive]
+    scripts: [*check_asc, *bundle_id, *install, *prebuild, *build_number, *archive]
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_*.log
@@ -151,17 +174,17 @@ workflows:
     name: iOS → TestFlight
     max_build_duration: 60
     instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Code
     environment: *env
-    scripts: [*check_asc, *install, *prebuild, *build_number, *archive]
+    scripts: [*check_asc, *bundle_id, *install, *prebuild, *build_number, *archive]
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/SiemLess.xcarchive/dSYMs/*.dSYM
       - /tmp/xcodebuild_*.log
     publishing:
       app_store_connect:
-        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        auth: integration
         # Upload only. Beta review and App Store review are separate, deliberate steps.
         submit_to_testflight: false
         submit_to_app_store: false

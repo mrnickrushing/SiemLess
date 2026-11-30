@@ -20,7 +20,7 @@ npx expo install --check
 npm run export:ios
 ```
 
-App Store builds run on Codemagic (`codemagic.yaml`): `ios-check` archives and signs without uploading, and `ios-testflight` also uploads to TestFlight. Both need the `ios_credentials` variable group with an App Store Connect API key. This repository does not contain signing credentials.
+App Store builds run on Codemagic (`codemagic.yaml`): `ios-check` archives and signs without uploading, and `ios-testflight` also uploads to TestFlight. Both use the App Store Connect key of the Codemagic Developer Portal integration. This repository does not contain signing credentials.
 
 **Explore the demo** on the sign-in screen opens the read-only public demo, without an account. Set `EXPO_PUBLIC_SIEMLESS_DEMO_URL` to use another demo server.
 
