@@ -8,6 +8,7 @@ import { Account } from './account';
 import { Auth } from './auth';
 import { MeContext, UUID } from './data';
 import { navRef, Routes } from './nav';
+import { useAutoUpdates } from './ota';
 import { clearNotifications, onOpened, refreshDevice, Target } from './push';
 import { AlertScreen } from './screens/alert';
 import { CaseScreen } from './screens/case';
@@ -15,6 +16,7 @@ import { ApprovalScreen, AssetScreen, EventScreen, SourceScreen, TriageScreen } 
 import { Home } from './screens/home';
 import { ApprovalsScreen, AssetsScreen, SourcesScreen, TriageListScreen } from './screens/lists';
 import { NotificationsScreen } from './screens/notifications';
+import { UpdatesScreen } from './screens/updates';
 import { C } from './theme';
 
 const Stack = createNativeStackNavigator<Routes>();
@@ -22,6 +24,7 @@ const theme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: C.bg, c
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null), [ready, setReady] = useState(false), [exit, setExit] = useState<{ notice?: string; start?: 'welcome' | 'signin' }>({});
+  useAutoUpdates();
   useEffect(() => { restore().then(setSession).finally(() => setReady(true)); }, []);
   const enter = useCallback((next: Session) => { setExit({}); setSession(next); }, []);
   const ended = useCallback((notice: string, start: 'welcome' | 'signin' = notice ? 'signin' : 'welcome') => { clearNotifications(); setExit({ notice, start }); setSession(null); }, []);
@@ -70,6 +73,7 @@ function Main({ session, onEnded }: { session: Session; onEnded: (message: strin
         <Stack.Screen name="Sources" component={SourcesScreen} />
         <Stack.Screen name="Source" component={SourceScreen} options={{ title: 'Data source' }} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="Updates" component={UpdatesScreen} />
       </Stack.Navigator>
     </NavigationContainer>
     <Account visible={account} session={session} onClose={() => setAccount(false)} onSignOut={leave} onEnded={ended} />

@@ -44,8 +44,11 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
 const post = (url: string, body?: unknown) =>
   send(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body ?? {}) });
 
+/** Something answered, but not with data: not a SiemLess server, or one from before this address existed. */
+export class NotData extends Error {}
+
 async function json(r: Response): Promise<any> {
-  try { return await r.json(); } catch { throw new Error('This address did not answer like a SiemLess server.'); }
+  try { return await r.json(); } catch { throw new NotData('This address did not answer like a SiemLess server.'); }
 }
 
 function reason(body: any, fallback: string): string {

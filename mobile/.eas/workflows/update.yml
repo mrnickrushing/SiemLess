@@ -1,0 +1,16 @@
+# Publishes the app's JavaScript to installed builds with the same native code. Put what changed in `extra.updateNotes`
+# in app.json first: the app shows it. Reaches every phone on the production channel, so run it deliberately.
+name: Over-the-air update
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  update:
+    name: Publish to production
+    type: update
+    environment: production
+    params:
+      channel: production
+      platform: ios
+      message: Manual update
