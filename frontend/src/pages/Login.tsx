@@ -22,6 +22,7 @@ interface Props {
 export default function Login({ onSuccess }: Props) {
   const navigate = useNavigate();
   const [username, setUsername] = useState('admin');
+  const [organization, setOrganization] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState('');
@@ -58,7 +59,7 @@ export default function Login({ onSuccess }: Props) {
     setError('');
     setLoading(true);
     try {
-      const user = await login(username, password, needOtp ? otp : undefined);
+      const user = await login(username, password, needOtp ? otp : undefined, organization);
       onSuccess?.(user, 'full');
       navigate('/');
     } catch (err: unknown) {
@@ -141,6 +142,20 @@ export default function Login({ onSuccess }: Props) {
                 autoComplete="username"
                 className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#2dd4aa] transition-colors"
               />
+            </div>
+
+            <div>
+              <label htmlFor="organization" className="block text-gray-400 text-sm mb-1.5">Organization <span className="text-gray-600">(if needed)</span></label>
+              <input
+                id="organization"
+                type="text"
+                value={organization}
+                onChange={(e) => setOrganization(e.target.value)}
+                autoComplete="organization"
+                placeholder="Organization slug"
+                className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#2dd4aa] transition-colors"
+              />
+              <p className="mt-1 text-xs text-gray-500">Only required when the same username exists in more than one organization.</p>
             </div>
 
             <div>

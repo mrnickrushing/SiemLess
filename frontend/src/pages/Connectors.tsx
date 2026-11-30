@@ -167,6 +167,11 @@ const Connectors: React.FC = () => {
     queryFn: () => getConnectors({ page_size: 50 }),
   });
 
+  const healthCounts = (data?.items ?? []).reduce((counts, connector) => {
+    counts[connector.health_status] = (counts[connector.health_status] ?? 0) + 1;
+    return counts;
+  }, {} as Record<string, number>);
+
   const createMutation = useMutation({
     mutationFn: createConnector,
     onSuccess: () => {
@@ -208,6 +213,23 @@ const Connectors: React.FC = () => {
           <Plus className="w-4 h-4" />
           Add Connector
         </button>
+
+      {!isLoading && Boolean(data?.items?.length) && (
+        <section aria-label="Data source health" className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          {([
+            ['healthy', 'Healthy', 'text-emerald-400'],
+            ['stale', 'Delayed', 'text-amber-400'],
+            ['error', 'Errors', 'text-red-400'],
+            ['never_polled', 'Awaiting first poll', 'text-amber-400'],
+            ['disabled', 'Disabled', 'text-cyber-muted'],
+          ] as const).map(([key, label, color]) => (
+            <div key={key} className="cyber-card px-4 py-3">
+              <p className={`text-2xl font-semibold ${color}`}>{healthCounts[key] ?? 0}</p>
+              <p className="text-xs text-cyber-muted mt-1">{label} sources</p>
+            </div>
+          ))}
+        </section>
+      )}
       </div>
 
       {/* Connectors List */}
@@ -238,10 +260,12 @@ const Connectors: React.FC = () => {
                     {/* Status indicator */}
                     <div
                       className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
-                        connector.enabled
-                          ? connector.last_error
-                            ? 'bg-red-400'
-                            : 'bg-cyber-accent animate-pulse-slow'
+                        connector.health_status === 'healthy'
+                          ? 'bg-emerald-400'
+                          : connector.health_status === 'error'
+                          ? 'bg-red-400'
+                          : connector.health_status === 'stale' || connector.health_status === 'never_polled'
+                          ? 'bg-amber-400'
                           : 'bg-cyber-muted/30'
                       }`}
                     />
@@ -272,12 +296,14 @@ const Connectors: React.FC = () => {
                             Error
                           </span>
                         )}
-                        {connector.enabled && !connector.last_error && connector.last_polled_at && (
+                        {connector.health_status === 'healthy' && (
                           <span className="flex items-center gap-1 text-xs text-cyber-accent">
                             <CheckCircle className="w-3 h-3" />
-                            OK
+                            Healthy
                           </span>
                         )}
+                        {connector.health_status === 'stale' && <span className="text-xs text-amber-400">Delayed</span>}
+                        {connector.health_status === 'never_polled' && <span className="text-xs text-amber-400">Awaiting first poll</span>}
                       </div>
                     </div>
 
@@ -323,12 +349,20 @@ const Connectors: React.FC = () => {
                 </div>
 
                 {/* Expanded error details */}
-                {isExpanded && connector.last_error && (
+                {isExpanded && (connector.last_error || connector.health_status === 'stale' || connector.health_status === 'never_polled') && (
                   <div className="px-5 pb-4 bg-red-400/5 border-t border-cyber-border/30">
-                    <p className="text-xs font-medium text-red-400 mb-1">Last Error</p>
-                    <pre className="text-xs text-cyber-muted font-mono whitespace-pre-wrap break-all">
-                      {connector.last_error}
-                    </pre>
+                    {connector.last_error ? (
+                      <>
+                        <p className="text-xs font-medium text-red-400 mb-1">Last Error</p>
+                        <pre className="text-xs text-cyber-muted font-mono whitespace-pre-wrap break-all">{connector.last_error}</pre>
+                      </>
+                    ) : (
+                      <p className="text-xs text-amber-300">
+                        {connector.health_status === 'never_polled'
+                          ? 'This source has not completed a poll yet.'
+                          : 'No recent poll completed within the expected freshness window.'}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

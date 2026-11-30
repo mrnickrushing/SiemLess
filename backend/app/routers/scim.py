@@ -289,4 +289,6 @@ async def delete_user(uid: str, db: AsyncSession = Depends(get_db)) -> Response:
 
 def _invalidate() -> None:
     from app.services.accounts import invalidate_deactivated_cache
+    from app.services import tenancy
     invalidate_deactivated_cache()
+    tenancy.forget()

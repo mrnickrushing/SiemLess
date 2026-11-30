@@ -27,6 +27,8 @@ Each of these rows carries a `tenant_id`:
 - purple-team runs;
 - playbook runs and approvals;
 - dashboards, scheduled searches and saved searches.
+- UEBA profiles and anomalies. Profiles are unique per tenant and username;
+  anomalies inherit the tenant of the event that produced them.
 
 ### Shared content
 
@@ -76,7 +78,11 @@ curl -X POST $SIEMLESS/api/v1/admin/users -H "Authorization: Bearer $TOKEN" -H "
 
 The customer's admin can then add their own users and mint their own
 ingest and enroll tokens. Every event those tokens send is stored in the
-customer's tenant. Usernames are unique across tenants.
+customer's tenant. Usernames may repeat across organizations; when a username
+is ambiguous, sign in with the organization's slug or ID. Session JWTs retain
+the resolved tenant so later requests cannot silently switch to another
+same-name identity. Legacy username-only tokens fail closed if the username is
+ambiguous.
 
 ## Limits
 

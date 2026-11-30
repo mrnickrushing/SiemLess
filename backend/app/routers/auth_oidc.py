@@ -273,14 +273,21 @@ async def oidc_callback(
         )
 
     # Issue SiemLess JWT cookie
-    siemless_token = create_access_token(subject=username)
+    from app.services import tenancy
+    tenant_id = await tenancy._org_of(username) if settings.MULTI_TENANT else None
+    if settings.MULTI_TENANT and tenant_id is None and username not in (
+        settings.ADMIN_USERNAME, settings.DEMO_USERNAME
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="This identity is missing a unique organization assignment")
+    siemless_token = create_access_token(subject=username, tenant_id=tenant_id)
     redirect = RedirectResponse(url="/", status_code=302)
     redirect.set_cookie(
         key="access_token",
         value=siemless_token,
         httponly=True,
         samesite="lax",
-        secure=False,  # Set True in production behind HTTPS
+        secure=not settings.DEBUG,
         max_age=3600,
     )
     logger.info("OIDC login successful: user=%s provider=%s", username, provider)

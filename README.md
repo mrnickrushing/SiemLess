@@ -66,7 +66,7 @@ cases and playbook runs while you watch.
 - Audit log of every change and sign-in, with NDJSON export; credentials encrypted at rest
 - Prometheus `/metrics`, readiness probe, alert rules, tested backup/restore scripts ([runbook](docs/operations.md))
 - Day-partitioned event storage with whole-partition retention; optional ClickHouse store for long history
-- **Multi-tenant (MSSP)** mode: one install for many customers, isolated by PostgreSQL row-level security ([docs](docs/multi-tenancy.md))
+- **Multi-tenant (MSSP)** mode: one install for many customers, isolated by PostgreSQL row-level security across events, alerts, cases, assets, endpoints, and UEBA ([docs](docs/multi-tenancy.md))
 - Runs on Docker Compose, Kubernetes (Helm), Railway, or as a **Linux/Windows desktop app** ([desktop](desktop/README.md))
 
 ## Architecture

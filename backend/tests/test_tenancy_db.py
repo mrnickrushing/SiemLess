@@ -61,6 +61,7 @@ async def mt(monkeypatch):
     from app.models.case import Case
     from app.models.event import SecurityEvent
     from app.models.rbac import APIToken, Organization, OrgUser
+    from app.models.ueba import UEBAAnomaly, UserBehaviorProfile
     from app.services import tenancy
 
     monkeypatch.setattr(settings, "MULTI_TENANT", True)
@@ -79,7 +80,10 @@ async def mt(monkeypatch):
             await db.flush()
             db.add_all([OrgUser(id=str(uuid.uuid4()), org_id=acme, username=f"ana-{tag}", role="analyst"),
                         OrgUser(id=str(uuid.uuid4()), org_id=acme, username=f"adm-{tag}", role="admin"),
-                        OrgUser(id=str(uuid.uuid4()), org_id=globex, username=f"gus-{tag}", role="analyst")])
+                        OrgUser(id=str(uuid.uuid4()), org_id=globex, username=f"gus-{tag}", role="analyst"),
+                        OrgUser(id=str(uuid.uuid4()), org_id=acme, username=f"shared-{tag}", role="analyst"),
+                        OrgUser(id=str(uuid.uuid4()), org_id=globex, username=f"shared-{tag}", role="admin"),
+                        OrgUser(id=str(uuid.uuid4()), org_id="default", username=f"shared-{tag}", role="analyst")])
             for tenant in (acme, globex, "default"):
                 for _ in range(3 if tenant == acme else 2):
                     db.add(SecurityEvent(id=uuid.uuid4(), timestamp=now, log_source=f"mt-{tag}", log_type="ssh",
@@ -90,6 +94,17 @@ async def mt(monkeypatch):
                 c = Case(id=str(uuid.uuid4()), title=f"mt-{tag} {tenant}", severity="high", status="open",
                          tenant_id=tenant) if hasattr(Case, "status") else None
                 db.add(a)
+                if tenant in (acme, globex):
+                    db.add(UserBehaviorProfile(
+                        id=str(uuid.uuid4()), tenant_id=tenant, username=f"shared-{tag}",
+                        baseline_login_hours=[tenant == acme and 8 or 17],
+                        baseline_source_ips=[f"192.0.2.{3 if tenant == acme else 4}"],
+                    ))
+                    db.add(UEBAAnomaly(
+                        id=str(uuid.uuid4()), tenant_id=tenant, username=f"shared-{tag}",
+                        event_id=None, anomaly_type="new_source_ip", score=70,
+                        details={"tenant_marker": tenant},
+                    ))
                 if c is not None:
                     db.add(c)
                 ids[tenant] = {"alert": str(a.id), "case": str(c.id) if c is not None else None}
@@ -108,6 +123,8 @@ async def mt(monkeypatch):
             await db.execute(delete(SecurityEvent).where(SecurityEvent.log_source == f"mt-{tag}"))
             await db.execute(delete(Alert).where(Alert.title.like(f"mt-{tag}%")))
             await db.execute(delete(Case).where(Case.title.like(f"mt-{tag}%")))
+            await db.execute(delete(UEBAAnomaly).where(UEBAAnomaly.username == f"shared-{tag}"))
+            await db.execute(delete(UserBehaviorProfile).where(UserBehaviorProfile.username == f"shared-{tag}"))
             await db.execute(delete(APIToken).where(APIToken.tenant_id.in_([acme, globex])))
             await db.execute(delete(OrgUser).where(OrgUser.org_id.in_([acme, globex])))
             await db.execute(delete(OrgUser).where(OrgUser.username.like(f"%-{tag}")))
@@ -246,3 +263,46 @@ async def test_deleted_or_orgless_identities_never_become_provider(mt):
         assert r.status_code == 201
     async with mt.client(token=r.json()["raw_token"]) as c:
         assert (await c.get("/auth/me")).json()["tenant"] == "*"
+
+
+@db_only
+async def test_ueba_data_and_legacy_identity_resolution_are_tenant_scoped(mt):
+    from sqlalchemy import select
+    from app.deps import create_access_token
+    from app.models.ueba import UEBAAnomaly, UserBehaviorProfile
+    from app.services import tenancy
+
+    username = f"shared-{mt.tag}"
+    tenancy.forget(username)
+    # Username-only tokens are ambiguous and must fail closed; modern tokens
+    # retain the tenant selected at authentication time.
+    async with mt.client(username) as c:
+        assert (await c.get("/auth/me")).status_code == 403
+    async with mt.client(token=create_access_token(username, tenant_id=mt.acme)) as c:
+        assert (await c.post("/ueba/baseline/refresh")).status_code == 403
+        profiles = (await c.get("/ueba/profiles")).json()
+        profile = (await c.get(f"/ueba/profiles/{username}")).json()
+        assert profile["baseline_source_ips"] == ["192.0.2.3"]
+        assert any(p["username"] == username for p in profiles["items"])
+        anomalies = (await c.get("/ueba/anomalies", params={"username": username})).json()
+        assert anomalies["total"] == 1 and anomalies["items"][0]["details"]["tenant_marker"] == mt.acme
+    # A provider analyst must not inherit admin from a same-name customer
+    # account after selecting that customer's tenant.
+    async with mt.client(token=create_access_token(username, tenant_id="default"),
+                         headers={"X-Tenant": mt.globex}) as c:
+        assert (await c.get("/admin/users")).status_code == 403
+    async with mt.client(token=create_access_token(username, tenant_id=mt.globex)) as c:
+        profiles = (await c.get("/ueba/profiles")).json()
+        profile = (await c.get(f"/ueba/profiles/{username}")).json()
+        assert profile["baseline_source_ips"] == ["192.0.2.4"]
+        assert any(p["username"] == username for p in profiles["items"])
+        anomalies = (await c.get("/ueba/anomalies", params={"username": username})).json()
+        assert anomalies["total"] == 1 and anomalies["items"][0]["details"]["tenant_marker"] == mt.globex
+    with tenancy.scope(mt.acme):
+        async with mt.Session() as db:
+            assert (await db.execute(select(UserBehaviorProfile).where(
+                UserBehaviorProfile.username == username
+            ))).scalars().all()[0].tenant_id == mt.acme
+            assert len((await db.execute(select(UEBAAnomaly).where(
+                UEBAAnomaly.username == username
+            ))).scalars().all()) == 1

@@ -108,8 +108,11 @@ async def create_user(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     org_id = _tenant() or await _check_org(db, payload.get("org_id", "default"))
-    if (await db.execute(select(OrgUser.id).where(OrgUser.username == payload["username"]))).first():
-        raise HTTPException(status_code=409, detail="username already exists")  # unique across tenants
+    if (await db.execute(select(OrgUser.id).where(
+        OrgUser.username == payload["username"], OrgUser.org_id == org_id,
+        OrgUser.deleted_at.is_(None),
+    ))).first():
+        raise HTTPException(status_code=409, detail="username already exists in this organization")
     user = OrgUser(
         id=str(uuid.uuid4()),
         org_id=org_id,
@@ -123,6 +126,8 @@ async def create_user(
     db.add(user)
     await db.commit()
     await db.refresh(user)
+    from app.services import tenancy
+    tenancy.forget(user.username)
     return _user_to_dict(user)
 
 

@@ -30,9 +30,43 @@ class RBACService:
             return None
         if username == settings.ADMIN_USERNAME:
             return "admin"
+        if settings.MULTI_TENANT:
+            from app.services import tenancy
+            identity_tenant = tenancy.identity_tenant()
+            if identity_tenant and identity_tenant != tenancy.current():
+                # Provider staff may select a customer tenant. Check the role
+                # from their home tenant in a separate RLS-scoped session.
+                from app.database import AsyncSessionLocal
+                try:
+                    with tenancy.scope(identity_tenant):
+                        async with AsyncSessionLocal() as identity_db:
+                            return await self._role_from_db(identity_db, username)
+                except Exception as exc:
+                    logger.warning("RBAC identity lookup failed; denying: %s", type(exc).__name__)
+                    return None
+        return await self._role_from_db(db, username)
+
+    async def _role_from_db(self, db: AsyncSession, username: str) -> str | None:
+        from app.config import settings
         try:
-            result = await db.execute(select(OrgUser).where(OrgUser.username == username))
-            user = result.scalars().first()
+            result = await db.execute(select(OrgUser).where(
+                OrgUser.username == username, OrgUser.deleted_at.is_(None)
+            ).limit(2))
+            scalars = result.scalars()
+            # Keep minimal async-session test doubles and adapters compatible;
+            # real SQLAlchemy results expose all() so duplicate identities are
+            # still detected and rejected.
+            if hasattr(scalars, "all"):
+                users = scalars.all()
+            else:
+                first = scalars.first()
+                users = [first] if first else []
+            # Unscoped legacy credentials can resolve across organizations.
+            # Never inherit privileges from whichever same-name account sorts first.
+            if len(users) > 1:
+                logger.warning("Ambiguous RBAC identity %s; denying role lookup", str(username)[:255])
+                return None
+            user = users[0] if users else None
         except Exception as exc:
             safe_user = str(username)[:255].replace("\r", "\\r").replace("\n", "\\n")
             logger.warning("RBAC lookup failed for %s, denying: %s", safe_user, type(exc).__name__)

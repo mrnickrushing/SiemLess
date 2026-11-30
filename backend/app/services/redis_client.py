@@ -74,6 +74,9 @@ class _NoopRedis:
         """
         pass
 
+    async def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> None:
+        return None
+
     async def publish(self, channel: str, message: str) -> None:
         pass
 
@@ -123,6 +126,9 @@ class RedisClient:
                 self._available = False
                 return _NoopRedis()
         return self._client
+
+    async def available(self) -> bool:
+        return not isinstance(await self._get_client(), _NoopRedis)
 
     async def ping(self) -> bool:
         try:
@@ -197,6 +203,17 @@ class RedisClient:
             await client.delete(*keys)
         except Exception as exc:
             logger.debug("Redis DELETE failed: %s", exc)
+
+    async def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> Optional[int]:
+        """Run an atomic Redis script; return None when Redis is unavailable."""
+        try:
+            client = await self._get_client()
+            if isinstance(client, _NoopRedis):
+                return None
+            return int(await client.eval(script, numkeys, *keys_and_args))
+        except Exception as exc:
+            logger.debug("Redis EVAL failed: %s", exc)
+            return None
 
     async def publish(self, channel: str, message: str) -> None:
         """Publish a message to a Redis pub/sub channel."""

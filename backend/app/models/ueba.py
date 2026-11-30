@@ -3,19 +3,20 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Float, JSON, String, func
+from sqlalchemy import DateTime, Float, JSON, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.models.tenant_mixin import TenantMixin
 
 
-class UserBehaviorProfile(Base):
+class UserBehaviorProfile(TenantMixin, Base):
     __tablename__ = "user_behavior_profiles"
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
-    username: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     baseline_login_hours: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     baseline_source_ips: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     baseline_event_rate_per_hour: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -25,6 +26,8 @@ class UserBehaviorProfile(Base):
     last_evaluated_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_ueba_profile_tenant_username"),)
 
     def __repr__(self) -> str:
         """
@@ -36,7 +39,7 @@ class UserBehaviorProfile(Base):
         return f"<UserBehaviorProfile username={self.username!r}>"
 
 
-class UEBAAnomaly(Base):
+class UEBAAnomaly(TenantMixin, Base):
     __tablename__ = "ueba_anomalies"
 
     id: Mapped[str] = mapped_column(

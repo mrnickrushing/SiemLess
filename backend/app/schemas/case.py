@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Any, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CaseCreate(BaseModel):
@@ -10,7 +10,9 @@ class CaseCreate(BaseModel):
     description: Optional[str] = None
     severity: str = "medium"
     assigned_to: Optional[str] = None
-    tags: Optional[dict] = None
+    # Auto-grouped cases store structured metadata here; manually created
+    # cases may use ordinary string tags.
+    tags: Optional[list[str] | dict[str, Any]] = None
 
 
 class CaseUpdate(BaseModel):
@@ -19,8 +21,9 @@ class CaseUpdate(BaseModel):
     status: Optional[str] = None
     severity: Optional[str] = None
     assigned_to: Optional[str] = None
-    tags: Optional[dict] = None
+    tags: Optional[list[str] | dict[str, Any]] = None
     closed_at: Optional[datetime] = None
+    resolution_reason: Optional[str] = Field(default=None, max_length=4000)
 
 
 class CaseRead(BaseModel):
@@ -36,7 +39,40 @@ class CaseRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     closed_at: Optional[datetime] = None
-    tags: Optional[dict] = None
+    resolution_reason: Optional[str] = None
+    tags: Optional[list[str] | dict[str, Any]] = None
+
+
+class CaseTaskCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    description: Optional[str] = Field(default=None, max_length=4000)
+    assigned_to: Optional[str] = Field(default=None, max_length=255)
+    due_at: Optional[datetime] = None
+
+
+class CaseTaskUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=500)
+    description: Optional[str] = Field(default=None, max_length=4000)
+    assigned_to: Optional[str] = Field(default=None, max_length=255)
+    due_at: Optional[datetime] = None
+    completed: Optional[bool] = None
+
+
+class CaseTaskRead(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: str
+    case_id: str
+    title: str
+    description: Optional[str] = None
+    assigned_to: Optional[str] = None
+    due_at: Optional[datetime] = None
+    completed: bool
+    completed_at: Optional[datetime] = None
+    completed_by: Optional[str] = None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
 
 
 class CaseList(BaseModel):

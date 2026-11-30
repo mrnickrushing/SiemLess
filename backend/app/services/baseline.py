@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 class BaselineService:
 
     async def compute_baseline(
-        self, db: AsyncSession, username: str
+        self, db: AsyncSession, username: str, tenant_id: Optional[str] = None
     ) -> UserBehaviorProfile:
         """
         Compute and persist the 30-day behavioral baseline for the specified user.
@@ -35,9 +35,12 @@ class BaselineService:
             UserBehaviorProfile: The created or updated user profile containing the baseline fields.
         """
         since = datetime.now(timezone.utc) - timedelta(days=30)
+        from app.services import tenancy
+        tenant_id = tenant_id or tenancy.current() or tenancy.DEFAULT
 
         result = await db.execute(
             select(SecurityEvent).where(
+                SecurityEvent.tenant_id == tenant_id,
                 SecurityEvent.user == username,
                 SecurityEvent.timestamp >= since,
             )
@@ -46,7 +49,7 @@ class BaselineService:
 
         if not events:
             # Upsert empty profile
-            profile = await self._get_or_create_profile(db, username)
+            profile = await self._get_or_create_profile(db, username, tenant_id)
             profile.baseline_computed_at = datetime.now(timezone.utc)
             await db.flush()
             return profile
@@ -61,7 +64,7 @@ class BaselineService:
         total_hours = 30 * 24
         avg_rate = len(events) / total_hours
 
-        profile = await self._get_or_create_profile(db, username)
+        profile = await self._get_or_create_profile(db, username, tenant_id)
         profile.baseline_login_hours = login_hours
         profile.baseline_source_ips = source_ips
         profile.baseline_event_rate_per_hour = avg_rate
@@ -70,7 +73,7 @@ class BaselineService:
         return profile
 
     async def _get_or_create_profile(
-        self, db: AsyncSession, username: str
+        self, db: AsyncSession, username: str, tenant_id: str
     ) -> UserBehaviorProfile:
         """
         Retrieve a UserBehaviorProfile for the given username or create one if none exists.
@@ -81,13 +84,17 @@ class BaselineService:
             The existing or newly created UserBehaviorProfile instance.
         """
         result = await db.execute(
-            select(UserBehaviorProfile).where(UserBehaviorProfile.username == username)
+            select(UserBehaviorProfile).where(
+                UserBehaviorProfile.username == username,
+                UserBehaviorProfile.tenant_id == tenant_id,
+            )
         )
         profile = result.scalar_one_or_none()
         if profile is None:
             import uuid
             profile = UserBehaviorProfile(
                 id=str(uuid.uuid4()),
+                tenant_id=tenant_id,
                 username=username,
             )
             db.add(profile)
@@ -103,21 +110,29 @@ class BaselineService:
             int: Number of distinct usernames processed.
         """
         since = datetime.now(timezone.utc) - timedelta(days=30)
+        from app.services import tenancy
+        requested_tenant = tenancy.current()
+        tenant_filter = requested_tenant if requested_tenant not in (None, tenancy.ALL) else None
         distinct_users = await db.execute(
-            select(SecurityEvent.user).where(
+            select(SecurityEvent.tenant_id, SecurityEvent.user).where(
                 SecurityEvent.timestamp >= since,
                 SecurityEvent.user.isnot(None),
+                *([SecurityEvent.tenant_id == tenant_filter] if tenant_filter else []),
             ).distinct()
         )
-        usernames = [row[0] for row in distinct_users if row[0]]
-        for username in usernames:
-            try:
-                await self.compute_baseline(db, username)
-            except Exception as exc:
-                logger.warning("Baseline computation failed for %s: %s", username, exc)
+        identities = [(row[0], row[1]) for row in distinct_users if row[0] and row[1]]
+        # End the discovery transaction before switching RLS tenant context.
         await db.commit()
-        logger.info("Updated baselines for %d users", len(usernames))
-        return len(usernames)
+        for tenant_id, username in identities:
+            try:
+                with tenancy.scope(tenant_id):
+                    await self.compute_baseline(db, username, tenant_id)
+                    await db.commit()
+            except Exception as exc:
+                await db.rollback()
+                logger.warning("Baseline computation failed for tenant %s user %s: %s", tenant_id, username, exc)
+        logger.info("Updated baselines for %d tenant users", len(identities))
+        return len(identities)
 
     async def start_baseline_loop(self) -> None:
         """

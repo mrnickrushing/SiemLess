@@ -13,6 +13,16 @@ from app.models.ueba import UEBAAnomaly, UserBehaviorProfile
 
 router = APIRouter(prefix="/ueba", tags=["ueba"])
 logger = logging.getLogger(__name__)
+_refresh_task: Optional[object] = None
+
+
+def _tenant_query(query, model):
+    """Apply an explicit tenant predicate in addition to PostgreSQL RLS."""
+    from app.services import tenancy
+    tenant = tenancy.current()
+    if tenant not in (None, tenancy.ALL):
+        query = query.where(model.tenant_id == tenant)
+    return query
 
 
 @router.get("/profiles", summary="List user behavior profiles")
@@ -48,11 +58,12 @@ async def list_profiles(
     """
     from sqlalchemy import func
 
-    total_result = await db.execute(select(func.count()).select_from(UserBehaviorProfile))
+    total_query = _tenant_query(select(func.count()).select_from(UserBehaviorProfile), UserBehaviorProfile)
+    total_result = await db.execute(total_query)
     total = total_result.scalar() or 0
     offset = (page - 1) * page_size
     result = await db.execute(
-        select(UserBehaviorProfile).offset(offset).limit(page_size)
+        _tenant_query(select(UserBehaviorProfile), UserBehaviorProfile).offset(offset).limit(page_size)
     )
     profiles = result.scalars().all()
     return {
@@ -100,7 +111,9 @@ async def get_profile(
     from fastapi import HTTPException
 
     result = await db.execute(
-        select(UserBehaviorProfile).where(UserBehaviorProfile.username == username)
+        _tenant_query(select(UserBehaviorProfile), UserBehaviorProfile).where(
+            UserBehaviorProfile.username == username
+        )
     )
     profile = result.scalar_one_or_none()
     if profile is None:
@@ -159,8 +172,8 @@ async def list_anomalies(
     """
     from sqlalchemy import func
 
-    query = select(UEBAAnomaly)
-    count_query = select(func.count()).select_from(UEBAAnomaly)
+    query = _tenant_query(select(UEBAAnomaly), UEBAAnomaly)
+    count_query = _tenant_query(select(func.count()).select_from(UEBAAnomaly), UEBAAnomaly)
 
     if username:
         query = query.where(UEBAAnomaly.username == username)
@@ -207,6 +220,7 @@ async def list_anomalies(
 
 @router.post("/baseline/refresh", status_code=status.HTTP_202_ACCEPTED, summary="Trigger baseline refresh")
 async def refresh_baselines(
+    db: AsyncSession = Depends(get_db),
     _username: str = Depends(get_current_user),
 ) -> dict:
     """
@@ -218,6 +232,13 @@ async def refresh_baselines(
         result (dict): Dictionary containing a confirmation message: `{'message': 'Baseline refresh triggered in background'}`.
     """
     import asyncio
+    from fastapi import HTTPException
+    from app.services.rbac import rbac_service
+    if not await rbac_service.has_role(db, _username, "admin"):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    global _refresh_task
+    if _refresh_task is not None and not _refresh_task.done():
+        raise HTTPException(status_code=409, detail="A baseline refresh is already running")
     from app.database import AsyncSessionLocal
     from app.services.baseline import baseline_service
 
@@ -231,5 +252,5 @@ async def refresh_baselines(
             count = await baseline_service.run_nightly_update(db)
             logger.info("Manual baseline refresh complete for %d users", count)
 
-    asyncio.create_task(_run())
+    _refresh_task = asyncio.create_task(_run(), name="siemless-ueba-manual-refresh")
     return {"message": "Baseline refresh triggered in background"}

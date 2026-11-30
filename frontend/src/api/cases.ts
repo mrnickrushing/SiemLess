@@ -1,5 +1,5 @@
 import client from './client';
-import type { Case, CaseComment, CaseArtifact, CaseTimelineItem, CaseCreate, Alert, PaginatedResponse } from '../types';
+import type { Case, CaseComment, CaseArtifact, CaseTask, CaseTimelineItem, CaseCreate, Alert, PaginatedResponse } from '../types';
 
 /**
  * Fetches a paginated list of cases, optionally filtered by status, severity, or assignee.
@@ -60,10 +60,26 @@ export async function createCase(data: CaseCreate): Promise<Case> {
  */
 export async function updateCase(
   id: string,
-  data: Partial<CaseCreate & { status: string }>
+  data: Partial<CaseCreate & { status: string; resolution_reason: string | null }>
 ): Promise<Case> {
   const res = await client.patch<Case>(`/cases/${id}`, data);
   return res.data;
+}
+
+export async function getCaseTasks(id: string): Promise<CaseTask[]> {
+  return (await client.get<CaseTask[]>(`/cases/${id}/tasks`)).data;
+}
+
+export async function createCaseTask(id: string, data: {
+  title: string; description?: string; assigned_to?: string; due_at?: string;
+}): Promise<CaseTask> {
+  return (await client.post<CaseTask>(`/cases/${id}/tasks`, data)).data;
+}
+
+export async function updateCaseTask(id: string, taskId: string, data: Partial<{
+  title: string; description: string | null; assigned_to: string | null; due_at: string | null; completed: boolean;
+}>): Promise<CaseTask> {
+  return (await client.patch<CaseTask>(`/cases/${id}/tasks/${taskId}`, data)).data;
 }
 
 /**
