@@ -18,6 +18,8 @@ import urllib.request
 
 import jwt
 
+from asc_key import pem  # next to this file
+
 BUNDLE_ID = "com.rushingtechnologies.siemless"
 API = "https://api.appstoreconnect.apple.com"
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +31,7 @@ LEAVE = {"kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRat
 
 
 def token():
-    key = os.environ["APP_STORE_CONNECT_PRIVATE_KEY"].replace("\\n", "\n")
+    key = pem(os.environ["APP_STORE_CONNECT_PRIVATE_KEY"])[0]
     now = int(time.time())
     return jwt.encode({"iss": os.environ["APP_STORE_CONNECT_ISSUER_ID"], "iat": now, "exp": now + 1100,
                        "aud": "appstoreconnect-v1"}, key, algorithm="ES256",

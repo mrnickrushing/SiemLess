@@ -30,6 +30,7 @@ definitions:
           [ -n "${!v:-}" ] || missing="$missing $v"
         done
         [ -z "$missing" ] || { echo "The App Store Connect integration did not provide:$missing"; exit 1; }
+        python3 mobile/appstore/asc_key.py /tmp/asc_key_check.p8 && rm -f /tmp/asc_key_check.p8
     - &install
       name: Install, typecheck and check dependencies
       script: |
@@ -71,9 +72,8 @@ definitions:
       script: |
         set -euo pipefail
         KEY="/tmp/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
-        printf "%b" "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY"
-        chmod 600 "$KEY"
         trap 'rm -f "$KEY"' EXIT
+        python3 mobile/appstore/asc_key.py "$KEY"
         AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
               -authenticationKeyID "$APP_STORE_CONNECT_KEY_IDENTIFIER" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID")
         xcodebuild -workspace mobile/ios/SiemLess.xcworkspace -scheme SiemLess -configuration Release \
