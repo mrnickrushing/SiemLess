@@ -65,6 +65,10 @@ class OutboxWorker:
             from app.services.push import push_service
             await push_service.deliver(kind, payload)
             return
+        if kind == "push_receipts":
+            from app.services.push import push_service
+            await push_service.check_receipts(payload)
+            return
         alert_id = payload.get("alert_id")
         if not alert_id:
             raise ValueError("Outbox payload is missing alert_id")

@@ -75,6 +75,7 @@ services:
       # SMTP_PASS: ""
       # ALERT_EMAIL: ""
       # iOS push notifications (docs/ios-push.md)
+      # EXPO_PUSH: "true"
       # APNS_TEAM_ID: ""
       # APNS_KEY_ID: ""
       # APNS_PRIVATE_KEY: ""

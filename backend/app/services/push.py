@@ -1,12 +1,15 @@
 """
-Push notifications to the iOS app, sent straight to Apple's APNs.
+Push notifications to the iOS app, through Expo's push service or straight to Apple's APNs.
 
-* Off unless APNS_TEAM_ID, APNS_KEY_ID and APNS_PRIVATE_KEY are set. Nothing is queued while off.
+* Off unless EXPO_PUSH is on (Expo), or APNS_TEAM_ID, APNS_KEY_ID and APNS_PRIVATE_KEY are set (Apple). Nothing is
+  queued while off. The two use different device tokens: a device registered for the other one is left alone until
+  the app registers it again, which it does at its next launch.
 * A device belongs to a native app session. Only devices whose session is unrevoked and unexpired, and whose
   account still exists and is active, are notified.
-* Notifications pass through Apple, so by default they say only that there is something to look at. The alert's
+* Notifications pass through Apple (and Expo), so by default they say only that there is something to look at. The alert's
   title is included for devices that chose "show details".
 * Delivery runs in the outbox worker: it retries, and a retry skips the devices that were already reached.
+* Expo only says later whether Apple took a notification, so its receipts are read 15 minutes after sending.
 """
 from __future__ import annotations
 
@@ -35,6 +38,8 @@ SEVERITIES = ("low", "medium", "high", "critical")
 STALE = timedelta(hours=1)        # after an outage, do not ring for old alerts
 BURST, BURST_SECONDS = 20, 600    # at most this many notifications per device in this time
 _TOKEN_SECONDS = 2400             # Apple wants provider tokens renewed every 20 to 60 minutes
+_EXPO = "https://exp.host/--/api/v2/push/"
+_RECEIPTS_AFTER = timedelta(minutes=15)
 _ACTIONS = {"block_ip": "Block IP", "disable_user": "Disable user", "isolate_host": "Isolate host",
             "revoke_sessions": "Revoke sessions"}
 
@@ -47,8 +52,18 @@ class PushError(RuntimeError):
         self.delivered = sorted(delivered)
 
 
+def provider() -> Optional[str]:
+    if settings.EXPO_PUSH:
+        return "expo"
+    return "apns" if settings.APNS_TEAM_ID and settings.APNS_KEY_ID and settings.APNS_PRIVATE_KEY else None
+
+
 def enabled() -> bool:
-    return bool(settings.APNS_TEAM_ID and settings.APNS_KEY_ID and settings.APNS_PRIVATE_KEY)
+    return provider() is not None
+
+
+def token_provider(token: str) -> str:
+    return "expo" if token.startswith("Expo") else "apns"
 
 
 def enqueue_alert(db, alert: Alert) -> None:
@@ -77,11 +92,17 @@ def private_key() -> str:
     return "-----BEGIN PRIVATE KEY-----\n" + plain + "\n-----END PRIVATE KEY-----\n"
 
 
+def _expo_error(item: dict) -> str:
+    details = item.get("details")
+    return str(details.get("error") or "")[:60] if isinstance(details, dict) else ""
+
+
 class PushService:
     def __init__(self) -> None:
         self._client: Optional[httpx.AsyncClient] = None
         self._token: tuple[float, str] = (0.0, "")
         self._recent: dict[str, deque] = defaultdict(deque)
+        self._expo_slots = asyncio.Semaphore(6)  # Expo asks for few connections at a time
 
     def client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -101,8 +122,11 @@ class PushService:
         return token
 
     async def send(self, device: PushDevice, title: str, body: str, data: dict, *, key: str,
-                   urgent: bool = False) -> str:
-        """'sent', 'gone' (the device no longer accepts notifications), or PushError to retry."""
+                   urgent: bool = False, tickets: Optional[dict] = None) -> str:
+        """'sent', 'gone' (the device no longer accepts notifications), or PushError to retry.
+        Through Expo, 'sent' means accepted for delivery: `tickets` collects {receipt id: session id} to check."""
+        if token_provider(device.token) == "expo":
+            return await self._send_expo(device, title, body, data, key, urgent, {} if tickets is None else tickets)
         host = "api.sandbox.push.apple.com" if device.sandbox else "api.push.apple.com"
         aps = {"alert": {"title": title, "body": body}, "sound": "default", "thread-id": data.get("type", "siemless")}
         headers = {"authorization": "bearer " + self._provider_token(), "apns-topic": settings.APNS_TOPIC,
@@ -125,6 +149,77 @@ class PushService:
             self._token = (0.0, "")  # expired or rejected: sign a new one next time
         raise PushError(f"APNs answered {r.status_code} {reason}".strip())
 
+    async def _expo(self, path: str, body) -> dict:
+        headers = {"accept": "application/json"}
+        if settings.EXPO_ACCESS_TOKEN:
+            headers["authorization"] = "Bearer " + settings.EXPO_ACCESS_TOKEN
+        try:
+            async with self._expo_slots:
+                r = await self.client().post(_EXPO + path, json=body, headers=headers)
+        except httpx.HTTPError as exc:
+            raise PushError(f"Expo: {type(exc).__name__}") from None
+        try:
+            answer = r.json()
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict):
+            raise PushError(f"Expo answered {r.status_code}")
+        errors = answer.get("errors")
+        if r.status_code != 200 or errors:
+            code = errors[0].get("code", "") if isinstance(errors, list) and errors and isinstance(errors[0], dict) else ""
+            raise PushError(f"Expo answered {r.status_code} {str(code)[:60]}".strip())
+        return answer
+
+    async def _send_expo(self, device: PushDevice, title: str, body: str, data: dict, key: str, urgent: bool,
+                         tickets: dict) -> str:
+        answer = await self._expo("send", {
+            "to": device.token, "title": title, "body": body, "data": data, "sound": "default",
+            "priority": "high" if urgent else "normal", "ttl": int(STALE.total_seconds()), "collapseId": key[:64],
+            "threadId": data.get("type", "siemless")})
+        ticket = answer.get("data")
+        if isinstance(ticket, list):
+            ticket = ticket[0] if ticket else None
+        if not isinstance(ticket, dict):
+            raise PushError("Expo gave no answer for the notification")
+        if ticket.get("status") == "ok":
+            if ticket.get("id"):
+                tickets[str(ticket["id"])] = device.session_id
+            return "sent"
+        reason = _expo_error(ticket)
+        if reason == "DeviceNotRegistered":
+            return "gone"
+        raise PushError(f"Expo: {reason or 'the notification was refused'}")
+
+    async def receipts(self, ids) -> dict[str, str]:
+        """What became of the notifications that have a receipt: '' if Apple took it, or Expo's error."""
+        data = (await self._expo("getReceipts", {"ids": list(ids)})).get("data")
+        if not isinstance(data, dict):
+            return {}
+        return {i: "" if r.get("status") == "ok" else _expo_error(r) or "unknown"
+                for i, r in data.items() if isinstance(r, dict)}
+
+    async def check_receipts(self, payload: dict) -> None:
+        from app.database import AsyncSessionLocal
+        from app.services import tenancy
+
+        tickets = payload.get("tickets") or {}
+        if not tickets or provider() != "expo":
+            return
+        found = await self.receipts(tickets)
+        failed = [e for e in found.values() if e and e != "DeviceNotRegistered"]
+        if failed:
+            logger.error("Push: Apple did not take %d of %d notification(s): %s", len(failed), len(tickets),
+                         ", ".join(sorted(set(failed))))
+        gone = [tickets[i] for i, e in found.items() if e == "DeviceNotRegistered" and i in tickets]
+        if gone:
+            # A device registered again since then has a newer token, which the receipt says nothing about.
+            sent_at = datetime.fromisoformat(payload["sent_at"])
+            with tenancy.scope(None):
+                async with AsyncSessionLocal() as db:
+                    await db.execute(delete(PushDevice).where(PushDevice.session_id.in_(gone),
+                                                              PushDevice.updated_at <= sent_at))
+                    await db.commit()
+
     def _burst(self, session_id: str) -> bool:
         now, recent = time.monotonic(), self._recent[session_id]
         while recent and now - recent[0] > BURST_SECONDS:
@@ -145,7 +240,7 @@ class PushService:
                                                             settings.PROVIDER_TENANT}))
         out = []
         for device, session in (await db.execute(query)).all():
-            if (not await is_deactivated(session.username, session.tenant_id)
+            if (token_provider(device.token) == provider() and not await is_deactivated(session.username, session.tenant_id)
                     and await session_still_valid(db, session.username, session.tenant_id)):
                 out.append((device, session))
         return out
@@ -206,9 +301,15 @@ class PushService:
                 allowed = [d for d, _ in people if not self._burst(d.session_id)]
                 if len(allowed) < len(people):
                     logger.warning("Push: %d device(s) over the burst limit, skipped", len(people) - len(allowed))
+                tickets: dict[str, str] = {}
                 results = await asyncio.gather(
-                    *(self.send(d, *(detailed if d.show_details else plain), data, key=key, urgent=urgent)
-                      for d in allowed), return_exceptions=True)
+                    *(self.send(d, *(detailed if d.show_details else plain), data, key=key, urgent=urgent,
+                                tickets=tickets) for d in allowed), return_exceptions=True)
+                if tickets:
+                    sent_at = datetime.now(timezone.utc)
+                    db.add(OutboxMessage(kind="push_receipts", available_at=sent_at + _RECEIPTS_AFTER,
+                                         payload={"tickets": tickets, "sent_at": sent_at.isoformat()}))
+                    await db.commit()
                 gone = [d.session_id for d, r in zip(allowed, results) if r == "gone"]
                 if gone:
                     await db.execute(delete(PushDevice).where(PushDevice.session_id.in_(gone)))

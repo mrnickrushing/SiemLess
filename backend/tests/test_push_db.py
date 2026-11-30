@@ -34,6 +34,7 @@ def test_off_until_configured(monkeypatch):
     added = []
     db = type("Db", (), {"add": lambda self, x: added.append(x)})()
     alert = type("A", (), {"id": uuid.uuid4()})()
+    monkeypatch.setattr(push.settings, "EXPO_PUSH", False)
     for name in ("APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY"):
         monkeypatch.setattr(push.settings, name, None)
     push.enqueue_alert(db, alert)
@@ -76,7 +77,7 @@ async def apns(api, monkeypatch):  # noqa: F811
     async def clean():
         async with api["Session"]() as db:
             await db.execute(delete(PushDevice))
-            await db.execute(delete(OutboxMessage).where(OutboxMessage.kind.in_(["alert_push", "action_push"])))
+            await db.execute(delete(OutboxMessage).where(OutboxMessage.kind.in_(["alert_push", "action_push", "push_receipts"])))
             await db.execute(delete(MobileSession).where(MobileSession.username.like(f"%{api['tag']}%")))
             await db.commit()
     await clean()
@@ -107,7 +108,7 @@ async def queued(api, kind):  # noqa: F811
 async def test_register_read_change_and_remove(api, apns):  # noqa: F811
     _, h = await sign_in(api, "readonly")
     c = api["anon"]
-    assert (await c.get("/api/v1/push", headers=h)).json() == {"enabled": True, "device": None}
+    assert (await c.get("/api/v1/push", headers=h)).json() == {"enabled": True, "provider": "apns", "device": None}
     token = await register(api, h)
     got = (await c.get("/api/v1/push", headers=h)).json()["device"]
     assert got == {"min_severity": "critical", "approvals": True, "show_details": False}
@@ -340,3 +341,151 @@ async def test_ended_sessions_leave_no_token_behind(api, apns):  # noqa: F811
     await _alert(api)
     await service.deliver("alert_push", (await queued(api, "alert_push"))[-1])
     assert revoked not in await stored()
+
+
+class Expo:
+    """Answers like Expo's push service: accepts everything unless told otherwise per device token or receipt."""
+
+    def __init__(self):
+        self.sent, self.answers, self.receipts, self.status, self.auth = [], {}, {}, 200, None
+
+    def __call__(self, request):
+        assert request.url.host == "exp.host"
+        self.auth = request.headers.get("authorization")
+        body = json.loads(request.content)
+        if self.status != 200:
+            return httpx.Response(self.status, json={"errors": [{"code": "TOO_MANY_REQUESTS", "message": "x"}]})
+        if request.url.path.endswith("/getReceipts"):
+            return httpx.Response(200, json={"data": {i: self.receipts[i] for i in body["ids"] if i in self.receipts}})
+        error = self.answers.get(body["to"])
+        if error:
+            return httpx.Response(200, json={"data": {"status": "error", "message": "x", "details": {"error": error}}})
+        self.sent.append(body)
+        return httpx.Response(200, json={"data": {"status": "ok", "id": "r-" + body["to"]}})
+
+    def rang(self, token):
+        return [b for b in self.sent if b["to"] == token]
+
+
+def failed(error):
+    return {"status": "error", "message": "x", "details": {"error": error}}
+
+
+@pytest.fixture
+async def expo(apns, monkeypatch):
+    import app.routers.push as router
+    _, service = apns
+    server = Expo()
+    service._client = httpx.AsyncClient(transport=httpx.MockTransport(server))
+    monkeypatch.setattr(push.settings, "EXPO_PUSH", True)  # wins over the Apple key, which is set too
+    monkeypatch.setattr(router, "_RECEIPT_WAIT", 0)
+    return server, service
+
+
+async def expo_register(api, headers, **prefs):  # noqa: F811
+    token = f"ExponentPushToken[{uuid.uuid4().hex[:22]}Aa]"
+    r = await api["anon"].put("/api/v1/push/device", headers=headers, json={"token": token, **prefs})
+    assert r.status_code == 200, r.text
+    return token
+
+
+async def has_device(api, headers):  # noqa: F811
+    return (await api["anon"].get("/api/v1/push", headers=headers)).json()["device"] is not None
+
+
+@db_only
+async def test_expo_hides_details_unless_asked_and_keeps_the_token_as_given(api, expo, monkeypatch):  # noqa: F811
+    server, service = expo
+    _, a = await sign_in(api, "analyst", "a")
+    _, b = await sign_in(api, "analyst", "b")
+    assert (await api["anon"].get("/api/v1/push", headers=a)).json()["provider"] == "expo"
+    quiet, chatty = await expo_register(api, a), await expo_register(api, b, show_details=True)
+    r = await api["admin"].post("/api/v1/alerts", json={"title": f"Secret host dc01 {api['tag']}", "severity": "critical"})
+    monkeypatch.setattr(push.settings, "EXPO_ACCESS_TOKEN", "tok")
+    await service.deliver("alert_push", (await queued(api, "alert_push"))[-1])
+    got = server.rang(quiet)[0]
+    assert "Secret" not in json.dumps(got) and got["data"] == {"type": "alert", "id": r.json()["id"]}
+    assert got["priority"] == "high" and got["ttl"] == 3600 and server.auth == "Bearer tok"
+    assert "Secret host dc01" in server.rang(chatty)[0]["body"]
+
+
+@db_only
+async def test_expo_and_apple_tokens_are_not_mixed_up(api, expo, monkeypatch):  # noqa: F811
+    server, service = expo
+    _, h = await sign_in(api, "analyst")
+    c = api["anon"]
+    r = await c.put("/api/v1/push/device", headers=h, json={"token": device_token()})
+    assert r.status_code == 409 and "Update the app" in r.json()["detail"]
+    for bad in ("ExponentPushToken[]", "ExponentPushToken[a b c d e f g h]", "ExponentPushToken[" + "a" * 300 + "]"):
+        assert (await c.put("/api/v1/push/device", headers=h, json={"token": bad})).status_code == 422
+    token = await expo_register(api, h)
+    monkeypatch.setattr(push.settings, "EXPO_PUSH", False)  # the operator goes back to sending straight to Apple
+    await service.deliver("alert_push", {"alert_id": await _alert(api)})
+    assert not server.rang(token) and await has_device(api, h)
+    assert (await c.post("/api/v1/push/test", headers=h)).status_code == 409
+
+
+@db_only
+async def test_expo_errors_drop_dead_devices_and_retry_the_rest(api, expo):  # noqa: F811
+    server, service = expo
+    tokens, heads = {}, {}
+    for name in ("ok", "dead", "busy"):
+        _, heads[name] = await sign_in(api, "analyst", name)
+        tokens[name] = await expo_register(api, heads[name])
+    server.answers = {tokens["dead"]: "DeviceNotRegistered", tokens["busy"]: "MessageRateExceeded"}
+    payload = {"alert_id": await _alert(api)}
+    with pytest.raises(push.PushError) as err:
+        await service.deliver("alert_push", payload)
+    assert not await has_device(api, heads["dead"])
+    server.answers = {}
+    await service.deliver("alert_push", {**payload, "delivered": err.value.delivered})
+    assert len(server.rang(tokens["ok"])) == 1 and len(server.rang(tokens["busy"])) == 1
+    server.status = 429
+    with pytest.raises(push.PushError, match="429 TOO_MANY_REQUESTS"):
+        await service.deliver("alert_push", {"alert_id": await _alert(api)})
+
+
+@db_only
+async def test_expo_receipts_are_read_later_and_drop_dead_devices(api, expo, caplog):  # noqa: F811
+    from sqlalchemy import select, update
+    from app.models.outbox import OutboxMessage
+    from app.models.push_device import PushDevice
+    server, service = expo
+    tokens, heads = {}, {}
+    for name in ("ok", "dead", "again", "creds"):
+        _, heads[name] = await sign_in(api, "analyst", name)
+        tokens[name] = await expo_register(api, heads[name])
+    await service.deliver("alert_push", {"alert_id": await _alert(api)})
+    async with api["Session"]() as db:
+        row = (await db.execute(select(OutboxMessage).where(OutboxMessage.kind == "push_receipts"))).scalar_one()
+        assert row.available_at > datetime.now(timezone.utc) + timedelta(minutes=14)
+        payload = row.payload
+        await db.execute(update(PushDevice).where(PushDevice.token == tokens["again"])
+                         .values(updated_at=datetime.now(timezone.utc) + timedelta(minutes=1)))
+        await db.commit()
+    assert len(payload["tickets"]) == 4
+    server.receipts = {"r-" + tokens["ok"]: {"status": "ok"}, "r-" + tokens["dead"]: failed("DeviceNotRegistered"),
+                       "r-" + tokens["again"]: failed("DeviceNotRegistered"),
+                       "r-" + tokens["creds"]: failed("InvalidCredentials")}
+    await service.check_receipts(payload)
+    assert [n for n in tokens if await has_device(api, heads[n])] == ["ok", "again", "creds"]
+    assert "InvalidCredentials" in caplog.text and tokens["creds"] not in caplog.text
+
+
+@db_only
+async def test_expo_test_notification_reports_what_the_receipt_says(api, expo):  # noqa: F811
+    server, _ = expo
+    _, h = await sign_in(api, "analyst")
+    token = await expo_register(api, h)
+
+    async def test():
+        return await api["anon"].post("/api/v1/push/test", headers=h)
+
+    assert (await test()).status_code == 200  # no receipt yet
+    server.receipts = {"r-" + token: {"status": "ok"}}
+    assert (await test()).status_code == 200
+    server.receipts = {"r-" + token: failed("InvalidCredentials")}
+    r = await test()
+    assert r.status_code == 502 and "InvalidCredentials" in r.json()["detail"] and await has_device(api, h)
+    server.receipts = {"r-" + token: failed("DeviceNotRegistered")}
+    assert (await test()).status_code == 410 and not await has_device(api, h)
