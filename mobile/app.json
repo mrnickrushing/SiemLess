@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "SiemLess",
+    "slug": "siemless-mobile",
+    "scheme": "siemless",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "platforms": [
+      "ios"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rushingtechnologies.siemless"
+    },
+    "plugins": ["expo-secure-store"],
+    "extra": {
+      "apiUrl": ""
+    }
+  }
+}

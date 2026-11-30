@@ -20,6 +20,10 @@ from app.models.rule import CorrelationRule
 logger = logging.getLogger(__name__)
 
 
+class AlertNotificationError(RuntimeError):
+    """At least one configured notification channel failed delivery."""
+
+
 def _format_alert_dict(alert: Alert, rule: Optional[CorrelationRule] = None) -> dict:
     """Return a structured dict representation of an alert for notifications."""
     return {
@@ -59,22 +63,25 @@ class AlertService:
         tasks = []
 
         if settings.ALERT_EMAIL and settings.SMTP_HOST:
-            tasks.append(self.send_email(alert, rule))
+            tasks.append(("email", self.send_email(alert, rule)))
 
         if settings.SLACK_WEBHOOK_URL:
-            tasks.append(self.send_slack(alert, rule))
+            tasks.append(("slack", self.send_slack(alert, rule)))
 
         if settings.ALERT_WEBHOOK_URL:
-            tasks.append(self.send_webhook(alert, rule))
+            tasks.append(("webhook", self.send_webhook(alert, rule)))
 
         if not tasks:
             return
 
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        for i, res in enumerate(results):
+        results = await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
+        failures = []
+        for (channel, _), res in zip(tasks, results):
             if isinstance(res, Exception):
-                channel = ["email", "slack", "webhook"][i] if i < 3 else f"channel[{i}]"
                 logger.error("Failed to send %s alert for alert %s: %s", channel, alert.id, res)
+                failures.append(f"{channel}: {type(res).__name__}")
+        if failures:
+            raise AlertNotificationError("Alert delivery failed for " + ", ".join(failures))
 
     async def send_email(self, alert: Alert, rule: Optional[CorrelationRule] = None) -> None:
         """Send alert via SMTP email."""

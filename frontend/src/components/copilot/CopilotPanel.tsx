@@ -154,7 +154,6 @@ const CopilotPanel: React.FC = () => {
       abortRef.current = null;
       qc.invalidateQueries({ queryKey: ['ai', 'conversations'] });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, conversationId, location.pathname, location.search, selection]);
 
   // "Explain this alert" buttons elsewhere prefill a question.

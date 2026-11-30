@@ -467,3 +467,42 @@ async def export_audit(
 
     return StreamingResponse(lines(), media_type="application/x-ndjson",
                              headers={"Content-Disposition": 'attachment; filename="siemless-audit.ndjson"'})
+
+
+@router.get("/outbox/failed", summary="Inspect failed notification and playbook jobs")
+async def list_failed_outbox(
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    _req_username: str = Depends(_require_admin),
+) -> list[dict]:
+    from app.models.outbox import OutboxMessage
+
+    rows = (await db.execute(select(OutboxMessage).where(OutboxMessage.status == "failed")
+                             .order_by(OutboxMessage.created_at.desc()).limit(limit))).scalars().all()
+    return [{"id": row.id, "kind": row.kind, "payload": row.payload, "attempts": row.attempts,
+             "last_error": row.last_error, "created_at": row.created_at.isoformat(),
+             "available_at": row.available_at.isoformat()} for row in rows]
+
+
+@router.post("/outbox/{message_id}/retry", summary="Retry a failed notification or playbook job")
+async def retry_failed_outbox(
+    message_id: str,
+    db: AsyncSession = Depends(get_db),
+    _req_username: str = Depends(_require_admin),
+) -> dict:
+    from app.models.outbox import OutboxMessage
+
+    row = (await db.execute(select(OutboxMessage).where(OutboxMessage.id == message_id)
+                            .with_for_update())).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Outbox job not found")
+    if row.status != "failed":
+        raise HTTPException(status_code=409, detail="Only failed outbox jobs can be retried")
+    row.status = "pending"
+    row.attempts = 0
+    row.available_at = datetime.now(timezone.utc)
+    row.locked_until = None
+    row.completed_at = None
+    row.last_error = None
+    await db.commit()
+    return {"id": row.id, "status": row.status}

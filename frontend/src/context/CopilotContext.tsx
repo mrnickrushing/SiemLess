@@ -64,6 +64,5 @@ export function useCopilotSelection(sel: CopilotSelection): void {
     if (!v) return;
     v.setSelection(JSON.parse(key));
     return () => v.setSelection({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 }

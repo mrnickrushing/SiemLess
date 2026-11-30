@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -76,25 +77,122 @@ async def alert_context(db: AsyncSession, alert: Optional[Alert]) -> tuple[dict,
 class PlaybookEngine:
     """Facade used by event ingestion, the API and the demo."""
 
+    def __init__(self) -> None:
+        self._worker_id = f"{os.getpid()}-{uuid.uuid4().hex[:16]}"
+        self._queued_tasks: set[asyncio.Task] = set()
+
     # ------------------------------------------------------------------
     # Matching
     # ------------------------------------------------------------------
     async def evaluate_alert(self, db: AsyncSession, alert: Alert) -> list[str]:
-        """Start a run for every enabled playbook whose trigger matches. Never raises."""
+        """Durably enqueue every matching playbook run before acknowledging its outbox row."""
         started: list[str] = []
-        try:
-            alert_dict, rule = await alert_context(db, alert)
-            for pb in (await db.execute(select(Playbook).where(Playbook.enabled == True))).scalars():  # noqa: E712
-                if not self.matches(pb, alert_dict, rule):
-                    continue
-                if await self._in_cooldown(db, pb, str(alert.id)):
-                    continue
-                run_id = str(uuid.uuid4())
-                asyncio.create_task(self._safe_start(pb.id, str(alert.id), "system", run_id))
-                started.append(run_id)
-        except Exception as exc:
-            logger.warning("Playbook evaluation failed: %s", _log_safe(exc))
+        alert_dict, rule = await alert_context(db, alert)
+        playbooks = (await db.execute(select(Playbook).where(Playbook.enabled == True))).scalars().all()  # noqa: E712
+        queued: list[PlaybookRun] = []
+        now = datetime.now(timezone.utc)
+        for pb in playbooks:
+            if not self.matches(pb, alert_dict, rule):
+                continue
+            if await self._in_cooldown(db, pb, str(alert.id)):
+                continue
+            run = PlaybookRun(
+                id=str(uuid.uuid4()), playbook_id=pb.id, alert_id=str(alert.id), triggered_by="system",
+                started_at=now, updated_at=now, status="queued", mode=pb.mode or "dry_run",
+                playbook_name=pb.name, playbook_snapshot=normalise_steps(pb.steps or []),
+                state=RunState().to_dict(), tenant_id=alert.tenant_id,
+            )
+            db.add(run)
+            pb.run_count = (pb.run_count or 0) + 1
+            pb.last_triggered_at = now
+            queued.append(run)
+            started.append(run.id)
+        if queued:
+            # Persist before acknowledging the outbox row. A restart can recover queued runs.
+            await db.commit()
+            for run in queued:
+                self._schedule_queued(run.id)
         return started
+
+    def _schedule_queued(self, run_id: str) -> None:
+        task = asyncio.create_task(self._run_queued(run_id), name=f"siemless-playbook-{run_id}")
+        self._queued_tasks.add(task)
+        task.add_done_callback(self._queued_tasks.discard)
+
+    async def recover_queued_runs(self) -> int:
+        """Schedule durable queued runs and runs whose worker lease expired."""
+        from app.database import AsyncSessionLocal
+
+        now = datetime.now(timezone.utc)
+        async with AsyncSessionLocal() as db:
+            ids = (await db.execute(select(PlaybookRun.id).where(
+                or_(PlaybookRun.status == "queued",
+                    (PlaybookRun.status == "running") & PlaybookRun.lease_owner.is_not(None)
+                    & (PlaybookRun.lease_until < now))
+            ).limit(500))).scalars().all()
+        for run_id in ids:
+            self._schedule_queued(run_id)
+        return len(ids)
+
+    async def _heartbeat_queued_run(self, run_id: str) -> None:
+        from app.database import AsyncSessionLocal
+
+        while True:
+            await asyncio.sleep(20)
+            now = datetime.now(timezone.utc)
+            async with AsyncSessionLocal() as db:
+                await db.execute(update(PlaybookRun).where(
+                    PlaybookRun.id == run_id, PlaybookRun.lease_owner == self._worker_id,
+                    PlaybookRun.status == "running",
+                ).values(lease_until=now + timedelta(seconds=90), updated_at=now))
+                await db.commit()
+
+    async def _run_queued(self, run_id: str) -> None:
+        from app.database import AsyncSessionLocal
+
+        now = datetime.now(timezone.utc)
+        async with AsyncSessionLocal() as db:
+            claimed = (await db.execute(
+                update(PlaybookRun)
+                .where(PlaybookRun.id == run_id, or_(
+                    PlaybookRun.status == "queued",
+                    (PlaybookRun.status == "running") & PlaybookRun.lease_owner.is_not(None)
+                    & (PlaybookRun.lease_until < now),
+                ))
+                .values(status="running", lease_owner=self._worker_id,
+                        lease_until=now + timedelta(seconds=90), updated_at=now)
+                .returning(PlaybookRun.id)
+            )).first()
+            await db.commit()
+            if claimed is None:
+                return
+            run = await db.get(PlaybookRun, run_id)
+            pb = await db.get(Playbook, run.playbook_id) if run else None
+            if run is None:
+                return
+            heartbeat = asyncio.create_task(self._heartbeat_queued_run(run_id))
+            try:
+                await self._drive(db, run, pb)
+            except Exception as exc:
+                logger.exception("Queued playbook run %s failed", _log_safe(run_id))
+                run.status = "failed"
+                run.error_message = f"engine error: {_log_safe(exc, 2000)}"
+                run.finished_at = datetime.now(timezone.utc)
+                run.lease_owner = None
+                run.lease_until = None
+                await db.commit()
+            finally:
+                heartbeat.cancel()
+                try:
+                    await heartbeat
+                except asyncio.CancelledError:
+                    pass
+
+    async def _safe_recover_queued_runs(self) -> None:
+        try:
+            await self.recover_queued_runs()
+        except Exception:
+            logger.exception("Could not recover queued playbook runs")
 
     def matches(self, pb: Playbook, alert: dict, rule: dict) -> bool:
         cfg = pb.trigger_config or {}
@@ -215,6 +313,8 @@ class PlaybookEngine:
         run.status = state.status
         run.error_message = (state.error or "")[:2000] or None
         run.updated_at = datetime.now(timezone.utc)
+        run.lease_owner = None
+        run.lease_until = None
         if state.status in ("completed", "failed", "aborted"):
             run.finished_at = datetime.now(timezone.utc)
             from app.services import metrics
