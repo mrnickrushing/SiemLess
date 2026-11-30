@@ -1,11 +1,13 @@
 # siemless-agent
 
 The SiemLess endpoint agent is a single static Go binary for Linux (amd64 and
-arm64) and Windows, built from the standard library only. It does five jobs:
+arm64) and Windows, built from the standard library only. It does six jobs:
 - ships log files (with offsets saved across restarts, and rotation handled);
 - runs file integrity monitoring;
 - reports installed software into the asset inventory;
 - network-isolates the host on request;
+- finds and watches devices on the networks you list in its config, and no others
+  (off by default, see [docs/network.md](../docs/network.md));
 - runs purple-team tests, on lab hosts only.
 
 ## Install (Linux)
@@ -26,6 +28,7 @@ reach only:
 - its own heartbeat;
 - its command queue;
 - its inventory upload;
+- its network reports;
 - `POST /ingest/lines`.
 
 The host's token is stored in the state file with mode `0600`. Revoking the
@@ -34,7 +37,8 @@ endpoint in the UI kills that token immediately.
 ## What the server can make it do
 
 Only these commands, each implemented inside the agent. The server never
-sends a command line, a file path or an address:
+sends a command line or a file path. The two network commands name an address,
+which the agent refuses unless it lies in the `networks` of its own config:
 
 | Command | Effect |
 | --- | --- |
@@ -42,6 +46,11 @@ sends a command line, a file path or an address:
 | `unisolate` | removes the nftables table, or restores the Windows default policy |
 | `inventory` | re-sends installed packages (dpkg/rpm, or the Windows Uninstall registry keys) |
 | `atomic` | runs one purple-team test from the catalog compiled into the binary, **only if the agent was started with `--allow-atomic`** |
+| `net_scan` | looks for devices and open TCP ports on one network, **only inside the config's `networks`** (private IPv4, empty by default) |
+| `net_tool` | pings or tries TCP ports of one device **inside `networks`**, or looks up one name or address in DNS; nothing without `networks` |
+
+With `networks` set, the agent also checks once a minute the devices you chose to
+watch, again only inside `networks`, and connects to its `internet_targets`.
 
 Atomic tests (`internal/atomic`) are benign emulations that clean up after
 themselves:
@@ -56,5 +65,5 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.2.0" -o dist/ ./cmd/siemless-agent
 ```

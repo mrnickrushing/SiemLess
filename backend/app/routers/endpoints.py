@@ -7,8 +7,9 @@ Trust model
   ``endpoint``-scoped token, which reaches only ``/endpoints/self/*`` and
   ``POST /ingest/lines``. Revoking an endpoint deletes that token.
 * Commands are a fixed set (``isolate``, ``unisolate``, ``inventory``,
-  ``atomic``). The agent implements each one itself; the server never sends
-  a command line. ``atomic`` sends a test id from the agent's built-in catalog,
+  ``atomic``, ``net_scan``, ``net_tool``). The agent implements each one itself;
+  the server never sends a command line. The network ones name an address, which
+  the agent refuses unless its own config lists that network. ``atomic`` sends a test id from the agent's built-in catalog,
   and the agent refuses it unless it was started with ``--allow-atomic``.
 * Isolation is containment: humans (analyst or admin, never an AI agent
   token) or an approval-gated playbook can request it.
@@ -19,10 +20,11 @@ import hashlib
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from ipaddress import IPv4Address
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,7 +169,7 @@ async def fetch_commands(ep: Endpoint = Depends(current_endpoint), db: AsyncSess
 class ResultIn(BaseModel):
     ok: bool
     output: str = Field("", max_length=20000)
-    details: dict = Field(default_factory=dict)
+    details: Optional[dict] = None  # agents before 1.2.0 send null when there are none
 
 
 @router.post("/self/commands/{command_id}/result", summary="Report a command result (endpoint token)")
@@ -178,7 +180,7 @@ async def command_result(command_id: str, body: ResultIn, ep: Endpoint = Depends
         raise HTTPException(status_code=404, detail="no such command for this endpoint")
     c.status = "done" if body.ok else "failed"
     c.finished_at = _now()
-    c.result = {"ok": body.ok, "output": body.output[-20000:], "details": body.details}
+    c.result = {"ok": body.ok, "output": body.output[-20000:], "details": body.details or {}}
     if body.ok and c.kind == "isolate":
         ep.isolated = True
     elif body.ok and c.kind == "unisolate":
@@ -187,6 +189,65 @@ async def command_result(command_id: str, body: ResultIn, ep: Endpoint = Depends
     if c.kind == "atomic":
         from app.services.purple import record_atomic_result
         await record_atomic_result(db, c)
+    return {"ok": True}
+
+
+class OutageIn(BaseModel):
+    start: AwareDatetime
+    end: AwareDatetime
+
+
+class InternetIn(BaseModel):
+    up: bool
+    latency_ms: float = Field(0, ge=0, le=600_000)
+    outages: list[OutageIn] = Field(default_factory=list, max_length=50)
+
+
+class CheckIn(BaseModel):
+    id: str = Field(..., max_length=36)
+    up: bool
+    latency_ms: float = Field(0, ge=0, le=600_000)
+
+
+class NetworkIn(BaseModel):
+    networks: list[str] = Field(default_factory=list, max_length=16)
+    internet: Optional[InternetIn] = None
+    checks: list[CheckIn] = Field(default_factory=list, max_length=100)
+
+
+@router.post("/self/network", summary="A probe's report; answers with what to watch (endpoint token)")
+async def network_report(body: NetworkIn, ep: Endpoint = Depends(current_endpoint),
+                         db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import network_probe
+
+    return await network_probe.report(db, ep, body.networks, body.internet.model_dump() if body.internet else None,
+                                      [c.model_dump() for c in body.checks])
+
+
+class ScanHostIn(BaseModel):
+    ip: IPv4Address
+    mac: Optional[str] = Field(None, pattern=r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+    hostname: Optional[str] = Field(None, max_length=255)
+    latency_ms: float = Field(0, ge=0, le=600_000)
+    ports: list[Annotated[int, Field(ge=1, le=65535)]] = Field(default_factory=list, max_length=200)
+
+
+class ScanUpdateIn(BaseModel):
+    scanned: int = Field(0, ge=0, le=4096)
+    total: int = Field(0, ge=0, le=4096)
+    final: bool = False
+    error: Optional[str] = Field(None, max_length=2000)
+    hosts: list[ScanHostIn] = Field(default_factory=list, max_length=4096)
+
+
+@router.post("/self/network/scans/{scan_id}", summary="Progress or outcome of a network scan (endpoint token)")
+async def network_scan_update(scan_id: str, body: ScanUpdateIn, ep: Endpoint = Depends(current_endpoint),
+                              db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import network_probe
+
+    hosts = [{**h.model_dump(), "ip": str(h.ip)} for h in body.hosts]
+    if not await network_probe.scan_update(db, ep, scan_id, body.scanned, body.total, body.final, body.error, hosts):
+        raise HTTPException(status_code=404, detail="no such scan for this endpoint")
     return {"ok": True}
 
 

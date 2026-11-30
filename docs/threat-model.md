@@ -58,6 +58,16 @@ risks that are **accepted** or **open**.
 | **Runaway cost** | Daily token budgets, global and per user; bounded tool calls and output tokens per triage |
 | **Repudiation** | Agent audit middleware records every agent request; the agent-eval CI suite red-teams the guardrails |
 
+### 3a. Network probes (agents that look at their network)
+
+| Threat | Mitigation |
+| --- | --- |
+| **Elevation**: a compromised server or account using agents to scan or reach other networks | The agent checks every address against the `networks` in its own config right before contacting it, names after resolving them. Private IPv4 only, empty by default, not settable from the server. No commands, paths or payloads: connect, ping and lookup only |
+| **Elevation**: reaching internal services through the server itself | Scanning from the server is off unless `NETWORK_SCAN_FROM_SERVER`, then admin only and private ranges only (no loopback, no cloud metadata) |
+| **Tampering**: a device or a hijacked agent reporting hostile names or addresses | An agent reports only its own scans and devices, inside the scanned network. Sizes are bounded, names reduced to `A-Z a-z 0-9 . _ -`, and alert mails and Slack messages escape them |
+| **Information disclosure**: a customer seeing another's network | Row-level security on every network table; rows inherit the probe's tenant |
+| **Denial of service** | One scan at a time, 64 connections at once, networks of /20 at most, five waiting tool runs per probe |
+
 ### 3b. Identity provider → SCIM
 
 | Threat | Mitigation |

@@ -15,6 +15,7 @@ import { CaseScreen } from './screens/case';
 import { ApprovalScreen, AssetScreen, EventScreen, SourceScreen, TriageScreen } from './screens/details';
 import { Home } from './screens/home';
 import { ApprovalsScreen, AssetsScreen, SourcesScreen, TriageListScreen } from './screens/lists';
+import { DeviceScreen, NetworkScreen, NetworkToolsScreen, ProbeScreen } from './screens/network';
 import { NotificationsScreen } from './screens/notifications';
 import { UpdatesScreen } from './screens/updates';
 import { C } from './theme';
@@ -70,6 +71,10 @@ function Main({ session, onEnded }: { session: Session; onEnded: (message: strin
         <Stack.Screen name="Approvals" component={ApprovalsScreen} />
         <Stack.Screen name="TriageList" component={TriageListScreen} options={{ title: 'AI triage' }} />
         <Stack.Screen name="Assets" component={AssetsScreen} />
+        <Stack.Screen name="Network" component={NetworkScreen} />
+        <Stack.Screen name="Device" component={DeviceScreen} />
+        <Stack.Screen name="Probe" component={ProbeScreen} />
+        <Stack.Screen name="NetworkTools" component={NetworkToolsScreen} options={{ title: 'Network tools' }} />
         <Stack.Screen name="Sources" component={SourcesScreen} />
         <Stack.Screen name="Source" component={SourceScreen} options={{ title: 'Data source' }} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />

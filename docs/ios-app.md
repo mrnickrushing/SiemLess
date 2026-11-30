@@ -1,6 +1,6 @@
 # SiemLess for iOS
 
-The native client lives in `mobile/`. It uses the existing SIEM API for the overview, alerts, cases, event search, assets, AI triage, response approvals and cloud source health, and can receive push notifications ([ios-push.md](ios-push.md)). API credentials are kept in iOS Keychain through Expo SecureStore; the app stores a short-lived access token and rotates a revocable refresh token.
+The native client lives in `mobile/`. It uses the existing SIEM API for the overview, alerts, cases, event search, assets, the [network section](network.md), AI triage, response approvals and cloud source health, and can receive push notifications ([ios-push.md](ios-push.md)). API credentials are kept in iOS Keychain through Expo SecureStore; the app stores a short-lived access token and rotates a revocable refresh token.
 
 ## Run locally
 

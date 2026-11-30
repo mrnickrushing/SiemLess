@@ -19,6 +19,7 @@ const UEBA = lazy(() => import('./pages/UEBA'));
 const Connectors = lazy(() => import('./pages/Connectors'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 const Packs = lazy(() => import('./pages/Packs'));
+const Network = lazy(() => import('./pages/Network'));
 const Endpoints = lazy(() => import('./pages/Endpoints'));
 const Dashboards = lazy(() => import('./pages/Dashboards'));
 const Playbooks = lazy(() => import('./pages/Playbooks'));
@@ -94,6 +95,7 @@ const App: React.FC = () => {
                     <Route path="/connectors" element={<Connectors />} />
                     <Route path="/onboarding" element={<Onboarding />} />
                     <Route path="/packs" element={<Packs />} />
+                    <Route path="/network" element={<Network />} />
                     <Route path="/endpoints" element={<Endpoints />} />
                     <Route path="/dashboards" element={<Dashboards />} />
                     <Route path="/playbooks" element={<Playbooks />} />

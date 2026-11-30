@@ -11,13 +11,14 @@ const SEVERITIES = [['all', 'Any severity'], ['critical', 'Critical'], ['high', 
 const meta = (...parts: any[]) => parts.filter(Boolean).join('  ·  ');
 
 /** An endless list with pull to refresh and the usual states. */
-export function Feed({ path, render, empty, header, size }: { path: string; render: (row: any) => React.ReactElement; empty: React.ReactElement; header?: React.ReactElement; size?: number }) {
+export function Feed({ path, render, empty, header, top, size }: { path: string; render: (row: any) => React.ReactElement; empty: React.ReactElement; header?: React.ReactElement; top?: React.ReactElement; size?: number }) {
   const { rows, total, busy, error, reload, more } = usePaged(path, size);
   return <View style={l.fill}>{header}
     {error ? <Pressable onPress={() => void reload()} style={l.pad} accessibilityRole="button" accessibilityLabel={error + ' Try again'}><Notice text={error + ' Tap to try again.'} /></Pressable> : null}
     <FlatList data={rows || []} keyExtractor={(r, i) => String(r.id || i)} renderItem={({ item }) => render(item)} contentContainerStyle={l.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={busy && !!rows && rows.length === 0} tintColor={C.cyan} onRefresh={() => void reload()} />}
       onEndReachedThreshold={0.6} onEndReached={() => { if (rows?.length && !error) more(); }}
+      ListHeaderComponent={top}
       ListEmptyComponent={rows ? empty : error ? undefined : <Loading />}
       ListFooterComponent={!rows?.length ? undefined : busy ? <ActivityIndicator color={C.cyan} style={l.foot} /> : <Text style={l.count}>{rows.length.toLocaleString()} of {Math.max(total, rows.length).toLocaleString()}</Text>} />
   </View>;
@@ -78,7 +79,7 @@ export function Search() {
     empty={<Empty icon="search-outline" title="No events found" text="Try a longer time range, or a search such as user:alice or source_ip:10.0.0.1." />} />;
 }
 
-const Plain = ({ children }: { children: React.ReactNode }) => <View style={l.screen}><Backdrop /><View style={l.inner}>{children}</View></View>;
+export const Plain = ({ children }: { children: React.ReactNode }) => <View style={l.screen}><Backdrop /><View style={l.inner}>{children}</View></View>;
 
 export function ApprovalsScreen({ navigation }: ScreenProps<'Approvals'>) {
   const [status, setStatus] = useState<'pending_approval' | 'all'>('pending_approval');

@@ -25,6 +25,8 @@ Expo if you turn on notifications.**
   receives nothing about your server, your account or your data. "Update automatically" under More > Updates turns this
   off, and the app then contacts Expo for updates only when you press "Check for updates". Which builds exist in
   TestFlight or the App Store is asked of your own server.
+* **Network.** The app does not look at the network your phone is on. Devices, scans and checks come from your server,
+  where agents that your organization installed and configured report them.
 * **AI triage.** If your server's operator has set it up, pressing an AI triage button makes your server send that
   event and related records to Anthropic (Anthropic, PBC) to be explained. The app itself sends them nowhere.
 * **Accounts.** You can register on your server with an invite code from its administrator. The app sends the code,
