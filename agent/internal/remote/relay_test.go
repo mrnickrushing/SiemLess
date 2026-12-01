@@ -185,6 +185,7 @@ func TestRelayDeadline(t *testing.T) {
 	_ = a.SetDeadline(time.Now().Add(50 * time.Millisecond))
 	_ = a.SetDeadline(time.Time{})     // taken back
 	_ = a.SetWriteDeadline(time.Now()) // only for writing, as TLS does when it has nothing more to say
+	time.Sleep(20 * time.Millisecond)
 	if _, err := a.Write([]byte("x")); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal(err)
 	}

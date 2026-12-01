@@ -48,6 +48,30 @@ async def test_a_pipe_keeps_order_and_repeats_are_harmless():
         await p.send(6, b"x")
 
 
+async def test_of_two_readers_the_one_left_behind_gets_nothing():
+    p = rc.Pipe()
+    assert await p.send(0, b"abc")
+    first = asyncio.create_task(p.recv(3))      # waits for what comes after "abc"
+    await asyncio.sleep(0)
+    assert await p.send(3, b"def") and await p.recv(5) == b"f"
+    with pytest.raises(ValueError):
+        await first
+
+
+async def test_only_people_and_only_agents():
+    from fastapi import HTTPException
+    from app.routers.remote import _agent, _person
+    from app.services.scopes import Principal
+    for who in (Principal("admin", "full", "a-token"), Principal("agent:triage", "full"), Principal("admin", "agent"), Principal("endpoint:e", "endpoint")):
+        with pytest.raises(HTTPException) as e:
+            await _person(who, None, "admin")   # refused before anybody looks at roles
+        assert e.value.status_code == 403
+    for who in (Principal("endpoint:e", "full"), Principal("admin", "endpoint"), Principal("endpoint:e", "ingest")):
+        with pytest.raises(HTTPException) as e:
+            await _agent("u", who)
+        assert e.value.status_code == 403
+
+
 async def test_a_pipe_waits_and_is_bounded(monkeypatch):
     monkeypatch.setattr(rc, "WAIT_S", 0.05)
     p = rc.Pipe()
