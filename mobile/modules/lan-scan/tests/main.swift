@@ -38,6 +38,23 @@ case "unit":
   eq(SSDP.location(Array("HTTP/1.1 200 OK\r\nLOCATION: http://10.0.0.9:80/x\r\n\r\n".utf8), host: "10.0.0.1")?.1, nil)
   eq(SSDP.location(Array("HTTP/1.1 200 OK\r\nLOCATION: http://10.0.0.1:81/x?a=1\r\n\r\n".utf8), host: "10.0.0.1")?.1, "/x?a=1")
   eq(text(HTTP.body(Array("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n".utf8))), "abcde")
+  let home = Subnet(interface: "x", address: ipValue("10.1.2.3")!, prefix: 24)!, other = Subnet(interface: "x", address: ipValue("10.1.2.4")!, prefix: 24)!
+  func refused(_ e: Engine, _ f: (Engine) throws -> Void) -> String { do { try f(e); return "allowed" } catch { return "\(error)" } }
+  var place = [home]; let live = Engine(net: home, now: { place })
+  eq(refused(live) { try $0.ok(ipValue("10.1.2.9")!) }, "allowed")
+  for s in ["8.8.8.8", "10.1.3.1", "192.168.1.1", "10.1.2.0", "10.1.2.255"] {
+    let ip = ipValue(s)!
+    eq(refused(live) { try $0.ok(ip) }, "outside"); eq(refused(live) { try $0.connect([(ip, 80)]) { _, _, _, _ in } }, "outside"); eq(refused(live) { try $0.ping([ip]) { _, _ in } }, "outside")
+    eq(refused(live) { _ = try $0.talk(ip, 80, []) }, "outside"); eq(refused(live) { _ = try $0.ask(ip, 53, []) }, "outside"); eq(refused(live) { _ = try $0.inspect(ip, ports: [80], step: { _ in }) }, "outside")
+  }
+  place = [other]; usleep(250_000)
+  eq(refused(live) { try $0.ok() }, "moved"); place = [home]; eq(refused(live) { try $0.ok() }, "stopped")  // coming back does not resume it
+  let off = Engine(net: home, now: { [home] }); off.stop(); eq(refused(off) { try $0.ok() }, "stopped")
+  let loop: [UInt8] = [0x51, 0x53, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0xC0, 12, 0, 12, 0, 1, 0, 0, 0, 1, 0, 2, 0xC0, 12]
+  eq(DNS.records(loop).count, 0); eq(DNS.name(Bytes(loop), 12)?.1, nil)
+  eq(MDNS.types(DNS.query(MDNS.all, type: 12)), [])
+  if let p = SSDP.location(Array("HTTP/1.1 200 OK\r\nLOCATION: http://10.0.0.1/a b\r\n\r\n".utf8), host: "10.0.0.1")?.1 { eq(p, "/a%20b") }  // never a bare space, which could end the request line
+  for p in [9100, 515, 102, 502, 47808] { eq(Engine.silent.contains(p), true) }
   print("unit done"); if bad > 0 { exit(1) }
 default: break
 }

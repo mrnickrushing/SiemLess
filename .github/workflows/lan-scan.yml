@@ -35,6 +35,8 @@ jobs:
           "$RUNNER_TEMP/lan" unit
           "$RUNNER_TEMP/lan" fuzz 60
       - run: npm ci
+      - name: Expo finds the scanner
+        run: npx expo-modules-autolinking resolve -p apple --json | grep -q LanScanModule
       - name: Build the app for the simulator
         run: |
           npx expo prebuild --platform ios --no-install
