@@ -357,6 +357,26 @@ recorded: the server cannot read it. Opening a session raises a medium alert, an
 - The server must be a single process, as it is by default: both ends of a session have to reach the same one.
 - Tested on Linux with the real programs. On Windows, approvals, commands and tunnels were tested under Wine only.
 
+## Scanning from the phone
+
+The app can scan the Wi-Fi the phone is on, without an agent and without the server: **More**, **Scan with this phone**. It
+needs build 5 or later. Scan only networks that are yours or whose owner agreed.
+
+- It finds devices by pinging them and by trying a few TCP ports, then, for each device you inspect, tries about 125 ports (or
+  all 65,535) and reads what it tells anybody who asks: Bonjour, UPnP, Windows names, SNMPv3's engine, file sharing, web pages,
+  certificates, cameras, printers and the first line of other services. No passwords are tried, and ports where an unexpected line can
+  print or switch something (9100, 515, Modbus and the like) are only opened.
+- It contacts only addresses of the phone's own Wi-Fi network, if those are private, and at most 1,022 of them. Both are
+  checked in the native code for every address, and the scan ends when the phone leaves the network or the app is closed. Its
+  connections are tied to Wi-Fi, so they do not go through a VPN or the mobile network.
+- Results are kept until the app is closed. They leave the phone only if you share them. A device can claim anything.
+- **Saved networks** can be joined from the app; iOS asks first. Names and passwords are in the phone's Keychain, never on the server.
+- **Nearby Wi-Fi**: iOS gives no app that list. The app reads what Apple's AirPort Utility copies. It shows a network's name only for
+  networks joined through SiemLess, since it does not ask for your location.
+
+iOS hides hardware addresses, so one is shown only if the device tells it. Devices that answer neither pings nor ports are not
+found. Guest networks often hide devices from each other. Certificates are read over TLS 1.2, so not from servers that only speak TLS 1.3.
+
 ## Limits
 
 

@@ -240,3 +240,18 @@ async function unpairAll(of: Session): Promise<void> {
 }
 
 export const get = (path: string) => call('GET', path);
+
+// ---------------------------------------------------------------------------
+// Wi-Fi networks the person saved for scanning. They stay on this phone too.
+
+export type Saved = { ssid: string; password: string };
+const WIFI_KEY = 'wifi', MAX_WIFI = 15;
+export async function savedWifi(): Promise<Saved[]> {
+  try { const v = JSON.parse((await SecureStore.getItemAsync(WIFI_KEY)) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export async function saveWifi(ssid: string, password: string | null): Promise<Saved[]> {
+  const rest = (await savedWifi()).filter((w) => w.ssid !== ssid);
+  if (password !== null) { if (rest.length >= MAX_WIFI) throw new Error(`This phone keeps ${MAX_WIFI} networks. Remove one first.`); rest.push({ ssid, password }); }
+  await SecureStore.setItemAsync(WIFI_KEY, JSON.stringify(rest), STORE);
+  return rest;
+}

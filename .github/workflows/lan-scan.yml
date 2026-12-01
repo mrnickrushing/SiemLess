@@ -1,0 +1,47 @@
+name: Phone scanner
+
+# The only place the iOS code is compiled before a build for TestFlight. Nothing is signed or uploaded.
+on:
+  pull_request:
+    paths: ["mobile/modules/**", "mobile/app.json", "mobile/package-lock.json", ".github/workflows/lan-scan.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lan-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scanner, on its own
+        run: |
+          xcodebuild -version
+          cd modules/lan-scan
+          swiftc -swift-version 5 -O ios/Bytes.swift ios/Wire.swift ios/Engine.swift tests/main.swift -o "$RUNNER_TEMP/lan"
+          "$RUNNER_TEMP/lan" unit
+          "$RUNNER_TEMP/lan" fuzz 60
+      - run: npm ci
+      - name: Expo finds the scanner
+        run: npx expo-modules-autolinking resolve -p apple --json | grep -q LanScanModule
+      - name: Build the app for the simulator
+        run: |
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+          set -o pipefail
+          xcodebuild -workspace *.xcworkspace -scheme "$(ls -d *.xcworkspace | sed 's/.xcworkspace//')" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -40; tail -20 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E "lan-scan.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -20 || true
+          grep -A20 -i "entitlements" */*.entitlements | head -20 || true
