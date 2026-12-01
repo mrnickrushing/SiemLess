@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Share, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Lan, { Fact, Wifi } from '../../modules/lan-scan';
-import { saveWifi, Saved, savedWifi } from '../api';
-import { useAction } from '../data';
+import { call, get, saveWifi, Saved, savedWifi } from '../api';
+import { useAction, useMe } from '../data';
 import { byAddress, grouped, Near, parseNear, report, sum } from '../lan';
 import { ScreenProps } from '../nav';
 import { C, MONO, when } from '../theme';
@@ -81,10 +81,28 @@ export function PhoneDeviceScreen({ route }: ScreenProps<'PhoneDevice'>) {
   </Page>;
 }
 
+/** The Wi-Fi the computers with an agent have in reach. They find it by themselves; nothing is sent for it. */
+function Agents() {
+  const { canWrite } = useMe(), act = useAction(), [probes, setProbes] = useState<any[]>([]), [found, setFound] = useState<{ host: string; list: any[] } | null>(null), alive = useRef(true);
+  useEffect(() => { alive.current = true; get('/network').then((x) => { if (alive.current) setProbes((x.probes || []).filter((y: any) => y.wifi)); }).catch(() => {}); return () => { alive.current = false; }; }, []);
+  if (!canWrite || !probes.length) return null;
+  const ask = (p: any) => act.run(p.id, async () => {
+    let x = await call('POST', '/network/wifi', { endpoint_id: p.id });
+    while (alive.current && !['done', 'failed'].includes(x.status)) { await new Promise((ok) => setTimeout(ok, 1500)); if (alive.current) x = await get('/network/wifi/' + x.id); }
+    if (x.status === 'failed') throw new Error(x.error || 'That did not work.');
+    if (alive.current) setFound({ host: p.hostname, list: x.stations || [] });
+  });
+  return <><Section title="From a computer"><Text style={p.muted}>A computer with an agent can list the Wi-Fi around it. It shows what is near the computer, not near this phone.</Text>
+    {act.error ? <View style={p.gap}><Notice text={act.error} /></View> : null}
+    {probes.map((x) => <View key={x.id} style={p.gap}><Button title={x.hostname + (x.online ? '' : ', offline')} kind="secondary" busy={act.busy === x.id} disabled={!!act.busy || !x.online} onPress={() => void ask(x)} /></View>)}</Section>
+    {found ? <Section title={found.list.length + ' near ' + found.host}>{found.list.length ? found.list.map((x, i) => <Row key={i} title={x.ssid || 'Hidden network'} sub={x.bssid} meta={meta(x.joined && 'joined', x.signal && x.signal + '% signal', x.channel && 'channel ' + x.channel, x.security)} />) : <Text style={p.muted}>It found none.</Text>}</Section> : null}</>;
+}
+
 export function NearWifiScreen() {
   useScan();
   const [text, setText] = useState(''), [none, setNone] = useState(false);
   return <Page>
+    <Agents />
     <Text style={p.text}>iOS shows no app the Wi-Fi around you, except Apple's own AirPort Utility. SiemLess can read what that one finds.</Text>
     <Section title="How">{['Install AirPort Utility from the App Store.', 'In Settings, Apps, AirPort Utility, switch on Wi-Fi Scanner.', 'Open it, tap Wi-Fi Scan, then Scan. Stop it after a while.', 'Tap the share button, choose Copy, and paste here.'].map((t, i) => <View key={t} style={p.line}><Text style={p.number}>{i + 1}</Text><Text style={[p.text, p.grow]}>{t}</Text></View>)}</Section>
     <View style={p.gap}><Field label="Scan results" value={text} onChangeText={setText} multiline error={none ? 'No networks were found in that text.' : undefined} /></View>

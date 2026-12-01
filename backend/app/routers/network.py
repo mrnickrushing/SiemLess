@@ -18,9 +18,9 @@ from app.deps import get_current_user, require_analyst, require_human
 from app.models.alert import Alert
 from app.models.asset import Asset, NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
-from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkProbe, NetworkSample
+from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkInspection, NetworkProbe, NetworkSample
 from app.routers.endpoints import online
-from app.services import (cloud_apps, computers, network_config as config_service, network_cve, network_health as health_service,
+from app.services import (cloud_apps, computers, network_config as config_service, network_cve, network_health as health_service, network_inspect,
                           network_probe as service, network_traffic as traffic_service)
 
 router = APIRouter(prefix="/network", tags=["network"], dependencies=[Depends(get_current_user)])
@@ -38,7 +38,7 @@ def _probe_dict(p: NetworkProbe, ep: Endpoint, counts: dict, scan: Optional[Netw
     return {"id": ep.id, "hostname": ep.hostname, "online": online(ep), "isolated": ep.isolated, "networks": p.networks or [],
             "last_seen": ep.last_seen.isoformat() if ep.last_seen else None,
             "scan_interval_hours": p.scan_interval_hours, "alert_new": p.alert_new, "cve_daily": p.cve_daily,
-            **{k: bool((ep.capabilities or {}).get(k)) for k in ("snmp", "flows", "configs")}, "internet_up": p.internet_up,
+            **{k: bool((ep.capabilities or {}).get(k)) for k in ("snmp", "flows", "configs", "wifi", "inspect")}, "internet_up": p.internet_up,
             "internet_latency_ms": p.internet_latency_ms, "outages": p.outages or [], "devices": counts.get(ep.id, 0),
             "scan": service.scan_dict(scan) if scan else None}
 
@@ -215,6 +215,8 @@ async def device(device_id: str, db: AsyncSession = Depends(get_db)) -> dict:
         .order_by(Alert.created_at.desc()).limit(5))).scalars()
     h = await db.get(NetworkHealth, d.id)
     return {**service.device_dict(d), "kind": health_service.kind(d, h),
+            "inspect": bool(ep and (ep.capabilities or {}).get("inspect")),
+            "inspection": network_inspect.summary(await db.get(NetworkInspection, d.id)),
             "health": await health_service.detail(db, d, h) if h else None, "config": await config_service.detail(db, d), "probe": ep.hostname if ep else None, "probe_online": bool(ep and online(ep)),
             "history": await service.history(db, d.id),
             "asset": {"id": asset.id, "hostname": asset.hostname, "cve_count": asset.cve_count} if asset else None,
@@ -252,6 +254,17 @@ async def change_device(device_id: str, body: DeviceIn, db: AsyncSession = Depen
         d.failures, d.down_since = 0, None
     await db.commit()
     return {**service.device_dict(d), "kind": health_service.kind(d, await db.get(NetworkHealth, d.id))}
+
+
+class InspectIn(BaseModel):
+    every: bool = False  # all 65,535 ports
+
+
+@router.post("/devices/{device_id}/inspect", dependencies=WRITE, status_code=status.HTTP_202_ACCEPTED,
+             summary="Ask a device everything it tells anybody")
+async def inspect_device(device_id: str, body: InspectIn, db: AsyncSession = Depends(get_db), username: str = Depends(get_current_user)) -> dict:
+    d = await _device(db, device_id)
+    return network_inspect.summary(await _ask(network_inspect.start(db, d, body.every, username)))
 
 
 @router.delete("/devices/{device_id}", dependencies=WRITE, status_code=status.HTTP_204_NO_CONTENT, summary="Forget a device")
@@ -415,6 +428,28 @@ def _tool_dict(c: EndpointCommand) -> dict:
                 service.clean(r.get("output"), 500) or "That did not work." if c.status == "failed" else None)}
 
 
+class WifiIn(BaseModel):
+    endpoint_id: str
+
+
+def _wifi_dict(c: EndpointCommand) -> dict:
+    d = _tool_dict(c)
+    return {"id": c.id, "status": d["status"], "error": d["error"], "stations": service.stations(d["result"]) if d["result"] else None}
+
+
+@router.post("/wifi", dependencies=WRITE, status_code=status.HTTP_202_ACCEPTED, summary="The Wi-Fi routers a probe has in reach")
+async def ask_wifi(body: WifiIn, db: AsyncSession = Depends(get_db), username: str = Depends(get_current_user)) -> dict:
+    return _wifi_dict(await _ask(service.ask_wifi(db, body.endpoint_id, username)))
+
+
+@router.get("/wifi/{command_id}", dependencies=WRITE, summary="The Wi-Fi routers it found")
+async def wifi_result(command_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+    c = await db.get(EndpointCommand, command_id)
+    if c is None or c.kind != "net_tool" or (c.params or {}).get("tool") != "wifi":
+        raise HTTPException(status_code=404, detail="Not found")
+    return _wifi_dict(c)
+
+
 @router.post("/tools", dependencies=WRITE, status_code=status.HTTP_202_ACCEPTED, summary="Ping, look up or try ports from a probe")
 async def run_tool(body: ToolIn, db: AsyncSession = Depends(get_db), username: str = Depends(get_current_user)) -> dict:
     if body.tool == "port" and not body.ports:
@@ -436,6 +471,6 @@ async def run_tool(body: ToolIn, db: AsyncSession = Depends(get_db), username: s
 @router.get("/tools/{command_id}", summary="What a tool answered")
 async def tool_result(command_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     c = await db.get(EndpointCommand, command_id)
-    if c is None or c.kind != "net_tool":
+    if c is None or c.kind != "net_tool" or (c.params or {}).get("tool") == "wifi":
         raise HTTPException(status_code=404, detail="Not found")
     return _tool_dict(c)

@@ -113,10 +113,12 @@ def label(d: NetworkDevice) -> str:
 
 
 def device_dict(d: NetworkDevice) -> dict:
+    from app.services import network_inspect
+
     ports = d.open_ports or []
     return {"id": d.id, "endpoint_id": d.endpoint_id, "label": label(d), "name": d.name, "hostname": d.hostname,
             "ip_address": d.ip_address, "mac_address": d.mac_address, "private_mac": private_mac(d.mac_address),
-            "kind": kind(ports), "ports": [{"port": p, "service": SERVICES.get(p)} for p in ports],
+            "vendor": network_inspect.vendor(d.mac_address), "kind": kind(ports), "ports": [{"port": p, "service": SERVICES.get(p)} for p in ports],
             "risks": [{"port": p, "why": RISKS[p]} for p in ports if p in RISKS],
             "online": d.online, "latency_ms": d.latency_ms, "known": d.known, "watched": d.watched,
             "watch_port": d.watch_port, "down_since": d.down_since.isoformat() if d.down_since else None,
@@ -285,6 +287,37 @@ async def ready(db: AsyncSession, endpoint_id: str) -> tuple[Endpoint, NetworkPr
     if ep.isolated:
         raise Refused(f"{host_name(ep.hostname)} is isolated, so it reaches nothing.")
     return ep, await _probe(db, ep)
+
+
+async def ask_wifi(db: AsyncSession, endpoint_id: str, by: str):
+    """Asks for the Wi-Fi a probe has in reach. It tells where the probe is, so only the latest answer is kept."""
+    from app.models.endpoint import EndpointCommand
+
+    ep, _ = await ready(db, endpoint_id)
+    if not (ep.capabilities or {}).get("wifi"):
+        raise Refused(f"{host_name(ep.hostname)} does not show its Wi-Fi. It needs agent 1.8.0 and \"wifi\": true in its own config.")
+    for old in (await db.execute(select(EndpointCommand).where(
+            EndpointCommand.endpoint_id == ep.id, EndpointCommand.kind == "net_tool").order_by(
+            EndpointCommand.created_at.desc()).limit(500))).scalars():
+        if (old.params or {}).get("tool") == "wifi":
+            await db.delete(old)
+    c = EndpointCommand(id=str(uuid.uuid4()), tenant_id=ep.tenant_id, endpoint_id=ep.id, kind="net_tool", status="pending",
+                        requested_by=by[:255], created_at=now_utc(), params={"tool": "wifi", "target": "", "ports": []})
+    db.add(c)
+    await db.commit()
+    return c
+
+
+def stations(details: dict) -> list[dict]:
+    """What the agent sent, bounded: anybody in reach chooses a Wi-Fi name."""
+    def num(v, most):
+        return v if type(v) is int and 0 < v <= most else None
+
+    found = details.get("stations")
+    return [{"ssid": clean(x.get("ssid"), 32) or None, "bssid": clean(x.get("bssid"), 17), "security": clean(x.get("security"), 60),
+             "channel": num(x.get("channel"), 233), "mhz": num(x.get("mhz"), 7200), "signal": num(x.get("signal"), 100),
+             "joined": x.get("joined") is True}
+            for x in (found if isinstance(found, list) else [])[:200] if isinstance(x, dict)]
 
 
 async def start_scan(db: AsyncSession, endpoint_id: str, cidr: str, ports: Optional[list[int]], by: str) -> NetworkScan:

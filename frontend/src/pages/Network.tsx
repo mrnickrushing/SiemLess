@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Network as NetworkIcon, Search, X } from 'lucide-react';
 import {
-  changeDevice, changeProbe, forgetDevice, getDevice, getDevices, getNetwork, getProbeHistory, getTool, markAllKnown, startScan, startTool,
-  type Device, type DeviceFilter, type Probe, type Sample, type ToolRun,
+  changeDevice, changeProbe, forgetDevice, inspectDevice, getDevice, getDevices, getNetwork, getProbeHistory, getTool, markAllKnown, startScan, startTool,
+  type Device, type DeviceDetail, type DeviceFilter, type Inspection, type Probe, type Sample, type ToolRun,
 } from '../api/network';
 import { KINDS, message, when } from '../components/network/common';
 import { HealthSection } from '../components/network/Health';
@@ -119,9 +119,31 @@ const Tools: React.FC<{ probes: Probe[]; target: { ip: string } | null }> = ({ p
   );
 };
 
+/** Everything the device told the agent, as text: all of it is the device's own word. */
+const InspectionSection: React.FC<{ d: DeviceDetail; readOnly: boolean }> = ({ d, readOnly }) => {
+  const qc = useQueryClient(), i = d.inspection, waiting = i?.status === 'waiting';
+  const ask = useMutation({ mutationFn: (every: boolean) => inspectDevice(d.id, every), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['network', 'device', d.id] }); } });
+  if (!d.inspect && !i) return null;
+  const sections = new Map<string, Inspection['facts']>();
+  for (const f of i?.facts ?? []) sections.set(f.section, [...(sections.get(f.section) ?? []), f]);
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold text-cyber-text">What it says about itself</h3>
+      <Trouble text={message(ask.error) || (i?.status === 'failed' ? i.error ?? 'The last try failed.' : '')} />
+      {i?.done_at && <p className="text-xs text-cyber-muted">Asked {when(i.done_at)}{i.every ? ', every port' : ''}. Open ports: {i.ports.join(', ') || 'none of those tried'}.{!i.facts.length && ' It told nothing.'}</p>}
+      {sections.size > 0 && <details><summary className="text-xs text-cyber-accent cursor-pointer">{i?.facts.length} details</summary>
+        {[...sections].map(([name, facts]) => <div key={name} className="mt-2"><h4 className="text-xs font-mono text-cyber-muted">{name}</h4>
+          <dl className="text-xs grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1">{facts.map((f, n) => <React.Fragment key={n}><dt className="text-cyber-muted break-words">{f.label}</dt><dd className="text-cyber-text break-words">{f.value}</dd></React.Fragment>)}</dl></div>)}
+      </details>}
+      {waiting && <p className="text-xs text-cyber-muted" role="status">{i?.every ? 'Asking it, on every port. This takes up to ten minutes.' : 'Asking it. This takes about a minute.'}</p>}
+      {!readOnly && d.inspect && <div className="flex gap-2">{[false, true].map((every) => <button key={String(every)} type="button" className="cyber-btn-secondary text-xs px-3 py-1.5 disabled:opacity-40" disabled={ask.isPending || waiting || !d.probe_online} onClick={() => ask.mutate(every)}>{every ? 'Inspect every port' : 'Inspect'}</button>)}</div>}
+    </div>
+  );
+};
+
 const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: string) => void }> = ({ id, onClose, onTool }) => {
   const qc = useQueryClient(), readOnly = useReadOnly(), key = ['network', 'device', id];
-  const { data: d, error } = useQuery({ queryKey: key, queryFn: () => getDevice(id), refetchInterval: (q) => (['queued', 'checking'].includes(q.state.data?.health?.cve.state ?? '') || q.state.data?.config?.waiting ? 5000 : 30000) });
+  const { data: d, error } = useQuery({ queryKey: key, queryFn: () => getDevice(id), refetchInterval: (q) => (q.state.data?.inspection?.status === 'waiting' || ['queued', 'checking'].includes(q.state.data?.health?.cve.state ?? '') || q.state.data?.config?.waiting ? 5000 : 30000) });
   const [name, setName] = useState<string | null>(null), [sure, setSure] = useState(false);
   const box = useRef<HTMLElement>(null);
   // On a narrow screen it opens below the list.
@@ -151,11 +173,12 @@ const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: stri
         {d.watched && !readOnly && <label className="block text-xs text-cyber-muted">What to watch
           <select className="cyber-select w-full text-sm mt-1" value={d.watch_port ?? 0} disabled={change.isPending} onChange={(e) => change.mutate({ watch_port: Number(e.target.value) })}><option value={0}>The device</option>
             {[...new Set([...d.ports.map((p) => p.port), ...(d.watch_port ? [d.watch_port] : [])])].map((p) => <option key={p} value={p}>Port {p}{d.ports.find((x) => x.port === p)?.service ? `, ${d.ports.find((x) => x.port === p)?.service}` : ''}</option>)}</select></label>}
+        <InspectionSection d={d} readOnly={readOnly} />
         {d.health && <HealthSection device={d.id} h={d.health} readOnly={readOnly} />}
         {d.config && <ConfigSection device={d.id} label={d.label} b={d.config} online={d.probe_online} />}
         {(d.watched || d.history.length > 0) && <Day rows={d.history} label="Up" />}
         <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-          {([['Address', d.ip_address], ['Hardware address', d.mac_address ? d.mac_address + (d.private_mac ? ' (private)' : '') : null], ['Reports name', d.hostname], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Found by', d.probe]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text font-mono break-all">{v}</dd></React.Fragment>)}
+          {([['Address', d.ip_address], ['Hardware address', d.mac_address ? d.mac_address + (d.private_mac ? ' (private)' : '') : null], ['Maker of its network part', d.vendor], ['Reports name', d.hostname], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Found by', d.probe]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text font-mono break-all">{v}</dd></React.Fragment>)}
           <dt className="text-cyber-muted">Open ports</dt><dd className="text-cyber-text">{d.ports.length ? d.ports.map((p) => p.service ? `${p.port} (${p.service})` : p.port).join(', ') : 'none of those tried'}</dd>
         </dl>
         {d.asset && <p className="text-xs"><Link to="/assets" className="text-cyber-accent hover:underline">Asset {d.asset.hostname}</Link><span className="text-cyber-muted"> has the same name{d.asset.cve_count ? ` and ${d.asset.cve_count} vulnerabilities` : ''}</span></p>}

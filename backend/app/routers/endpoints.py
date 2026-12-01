@@ -60,7 +60,8 @@ def endpoint_dict(ep: Endpoint) -> dict:
 
 
 def command_dict(c: EndpointCommand) -> dict:
-    remote = c.kind.startswith("remote_")  # shown in /remote, to those who may see it
+    # Shown in /remote and /network/wifi, to those who may see it.
+    remote = c.kind.startswith("remote_") or (c.params or {}).get("tool") == "wifi"
     return {"id": c.id, "endpoint_id": c.endpoint_id, "kind": c.kind, "params": {} if remote else c.params or {}, "status": c.status,
             "requested_by": c.requested_by, "reason": c.reason,
             "created_at": c.created_at.isoformat() if c.created_at else None,
@@ -200,6 +201,9 @@ async def command_result(command_id: str, body: ResultIn, ep: Endpoint = Depends
         ep.isolated = True
     elif body.ok and c.kind == "unisolate":
         ep.isolated = False
+    if c.kind == "net_tool" and (c.params or {}).get("tool") == "inspect":
+        from app.services import network_inspect
+        await network_inspect.finished(db, c)
     await db.commit()
     if c.kind == "atomic":
         from app.services.purple import record_atomic_result
