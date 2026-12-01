@@ -78,7 +78,12 @@ func (h *health) device(ctx context.Context, ip netip.Addr, cred snmp.Credential
 	mapped = mapped || h.unmapd[ip]
 	h.mu.Unlock()
 
-	limit, cancel := context.WithTimeout(ctx, healthLimit)
+	if h.n.home.OK(ip) != nil { // somebody else's device must not be told the credential
+		return
+	}
+	here, stop := h.n.home.While(ctx, ip)
+	defer stop()
+	limit, cancel := context.WithTimeout(here, healthLimit)
 	defer cancel()
 	r, at := client.HealthReport{IP: ip.String()}, time.Now()
 	s, err := snmp.Dial(limit, ip, cred)
@@ -88,6 +93,9 @@ func (h *health) device(ctx context.Context, ip netip.Addr, cred snmp.Credential
 	}
 	if ctx.Err() != nil || h.n.isolated.Load() {
 		return // stopping, or isolated meanwhile: the answer says nothing about the device
+	}
+	if here.Err() != nil || h.n.home.OK(ip) != nil {
+		return // neither does it if this machine moved
 	}
 	if err != nil {
 		r.Error = err.Error()

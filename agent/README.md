@@ -7,7 +7,7 @@ arm64) and Windows, built from the standard library only. It does these jobs:
 - reports installed software into the asset inventory;
 - network-isolates the host on request;
 - finds and watches devices on the networks you list in its config, and no others
-  (off by default, see [docs/network.md](../docs/network.md));
+  (off by default, see [docs/network.md](../docs/network.md)). On a laptop, only behind the router you name there;
 - reads the health of the switches and routers you list there, over SNMP, read-only;
 - adds up the traffic summaries (NetFlow, IPFIX, sFlow) that routers you list send it;
 - backs up the configurations of devices you list, over SSH, and tells the server what changed, without passwords;
@@ -58,6 +58,9 @@ which the agent refuses unless it lies in the `networks` of its own config:
 | `remote_action` | restarts a service, runs a command or reboots, **only if the config's `remote` lists it and the approval that comes with it is genuine**: the agent checks that itself |
 | `remote_open` | connects to a waiting session, which **only somebody with a key listed in the config** can open |
 
+An entry of `networks` can name the router that has to be there, for machines that travel (Linux, version 1.7.0): see
+[docs/network.md](../docs/network.md#on-a-laptop).
+
 With `networks` set, the agent also checks once a minute the devices you chose to
 watch, again only inside `networks`, and connects to its `internet_targets`.
 
@@ -96,7 +99,7 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.6.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.7.0" -o dist/ ./cmd/siemless-agent
 ```
 
 The SNMP client is also tested against Net-SNMP, if you have it (not in CI). Passwords

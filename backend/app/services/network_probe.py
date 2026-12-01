@@ -425,6 +425,8 @@ async def sweep(db: AsyncSession) -> int:
     for probe, ep in rows:
         if not (ep.capabilities or {}).get("network"):
             continue  # its config no longer lists networks
+        if (ep.capabilities or {}).get("roams"):
+            continue  # it travels and sleeps: that it went quiet means nothing
         ep_id, tenant, name, last = ep.id, ep.tenant_id, host_name(ep.hostname), ep.last_seen
         claimed = (await db.execute(update(NetworkProbe).where(
             NetworkProbe.endpoint_id == ep_id, NetworkProbe.offline_since.is_(None)).values(offline_since=last)

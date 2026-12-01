@@ -114,3 +114,24 @@ func TestRemoteControlConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestANetworkWithARouter(t *testing.T) {
+	entry := `"networks":[{"network":"10.0.0.0/24","router":"10.0.0.1","mac":"02:00:00:00:00:01"}]`
+	if err := load(t, entry, 0o600); (err == nil) != (runtime.GOOS == "linux") {
+		t.Error(err)
+	}
+	if runtime.GOOS != "linux" {
+		return
+	}
+	for why, body := range map[string]string{
+		"unknown field":             strings.Replace(entry, "router", "ruoter", 1),
+		"needs network, router":     `"networks":[{"network":"10.0.0.0/24"}]`,
+		"no network may have a":     entry + `,"dns_logs":["/var/log/dns.log"]`,
+		"hardware address":          strings.Replace(entry, "02:00:00:00:00:01", "ff:ff:ff:ff:ff:ff", 1),
+		"not a private IPv4 addres": strings.Replace(entry, "10.0.0.1", "8.8.8.8", 1),
+	} {
+		if err := load(t, body, 0o600); err == nil || !strings.Contains(err.Error(), why) {
+			t.Error(why, err)
+		}
+	}
+}

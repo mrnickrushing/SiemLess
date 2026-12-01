@@ -67,6 +67,7 @@ type Collector struct {
 	mu        sync.Mutex
 	exporters map[netip.Addr]*exporter
 	Paused    func() bool
+	Home      func(netip.Addr) error // nil: this machine does not travel
 	strangers atomic.Uint64
 }
 
@@ -118,7 +119,7 @@ func (c *Collector) Take(from netip.Addr, b []byte) {
 		c.strangers.Add(1)
 		return
 	}
-	if c.Paused() {
+	if c.Paused() || c.Home != nil && c.Home(from) != nil {
 		return
 	}
 	c.mu.Lock()

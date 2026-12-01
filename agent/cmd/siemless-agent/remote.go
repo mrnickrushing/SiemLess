@@ -26,6 +26,7 @@ type remoteControl struct {
 	a        *agent
 	cfg      remote.Config
 	allow    netscan.Allow
+	home     *netscan.Home
 	gate     *remote.Gate
 	key      ed25519.PrivateKey
 	one      sync.Mutex // one action at a time
@@ -42,12 +43,15 @@ func newRemote(a *agent) (*remoteControl, error) {
 	if a.cfg.Remote == nil {
 		return nil, nil
 	}
-	allow, err := netscan.ParseAllow(a.cfg.Networks)
+	allow, home, err := netscan.ParseNetworks(a.cfg.Networks)
 	if err != nil {
 		return nil, err
 	}
+	if a.net != nil {
+		home = a.net.home // what one of them finds out about the router counts for both
+	}
 	keyFile, used := remoteFiles(a.cfg.StateFile)
-	r := &remoteControl{a: a, cfg: *a.cfg.Remote, allow: allow, sessions: make(chan struct{}, sessionsAtOnce), run: remote.Do}
+	r := &remoteControl{a: a, cfg: *a.cfg.Remote, allow: allow, home: home, sessions: make(chan struct{}, sessionsAtOnce), run: remote.Do}
 	if r.gate, err = remote.OpenGate(r.cfg, a.st.EndpointID, used); err != nil {
 		return nil, err
 	}
@@ -145,7 +149,7 @@ func (r *remoteControl) start(ctx context.Context, a *agent, c client.Command) {
 
 func (r *remoteControl) session(ctx context.Context, id string) client.Result {
 	conn := remote.Relay(ctx, r.a.api.HTTP, r.a.api.Base+"/api/v1/endpoints/self/relay/"+id, r.a.api.Token)
-	o := remote.Serve(ctx, conn, r.key, r.cfg, r.allow, func(o remote.Outcome) {
+	o := remote.Serve(ctx, conn, r.key, r.cfg, r.allow, r.home, func(o remote.Outcome) {
 		log.Printf("remote %s to %s opened by %s", o.Kind, o.Target, o.Approver)
 	})
 	took := time.Since(o.Began).Round(time.Second)

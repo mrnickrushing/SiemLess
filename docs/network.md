@@ -8,7 +8,7 @@ are in use. If you allow it, it restarts services, runs commands and opens termi
 ## How it works
 
 A hosted server cannot see your network, so the work is done by the [endpoint agent](../agent/README.md) (1.2.0 or
-later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps, 1.6.0 for remote control) on a machine there. An agent becomes a *probe* when its own config file lists networks:
+later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps, 1.6.0 for remote control, 1.7.0 for laptops) on a machine there. An agent becomes a *probe* when its own config file lists networks:
 
 ```json
 { "networks": ["192.168.1.0/24"] }
@@ -24,6 +24,30 @@ Restart the agent after changing it. Good machines are ones that stay on: a smal
 **Only that file decides what is looked at.** The agent checks every address against it right before contacting it,
 including what a name resolves to, so a compromised server or account cannot make it scan anything else.
 
+### On a laptop
+
+Half the world's networks have the same addresses, so on a machine that travels, name the router as well (Linux only, agent
+1.7.0 or later):
+
+```json
+{ "networks": [{"network": "192.168.1.0/24", "router": "192.168.1.1", "mac": "aa:bb:cc:dd:ee:ff"}] }
+```
+
+At home, `ip neigh show 192.168.1.1` prints the router's hardware address. The agent asks the router for it, on the network
+itself, right before it contacts anything there. It trusts the answer for two seconds at most, and not at all once the
+connection was lost, the machine slept, or a VPN or a second connection leads to those addresses. Behind another router it
+scans, checks, backs up and reads nothing, runs no tools, opens no tunnels into that network and counts no traffic. It tells
+the server that it is in touch, but not what is around it.
+
+- All another network gets to see is the question who has the router's address. If it leaves in the middle of something, what
+  was already on its way goes out: up to 64 questions like that one, for about three seconds. If one network is exchanged
+  for another without the connection being lost, that can be up to two seconds of work more.
+- Whoever copies your router's hardware address on purpose can pass for it. This is against accidents, not against that.
+- It travels and sleeps, so that it stops reporting raises no alert. Nothing is watched meanwhile.
+- A new router needs a new `mac`. `dns_logs` cannot be used along with it, and networks with a router must not overlap others.
+- An agent older than 1.7.0, or a typing error in the entry, keeps the agent from starting rather than being ignored.
+- What `computer` reports (such as the connection to whatever router is there) and remote commands do not depend on it.
+
 ## What you get
 
 | | |
@@ -32,7 +56,7 @@ including what a name resolves to, so a compromised server or account cannot mak
 | New devices | The first scan of a network is taken as what belongs there. A device first seen later raises an alert (more than five at once raise one). Low severity if its hardware address is private, as on phones, otherwise medium |
 | Up and down | A watched device, or one of its ports, is checked every minute. Three failures in a row raise a high alert, which resolves itself when it is back. Up to 100 per probe. Checks are kept for 7 days |
 | Internet | Whether it works, how fast it answers, and the outages, which are reported once it is back |
-| Probe offline | A probe that stops reporting for five minutes raises a high alert |
+| Probe offline | A probe that stops reporting for five minutes raises a high alert, unless it travels (see above) |
 | Risky ports | Open ports that usually deserve a look, such as Telnet or an unprotected Docker |
 | Tools | Ping, TCP ports and DNS, run by the probe |
 

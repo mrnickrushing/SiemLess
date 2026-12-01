@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -37,9 +38,9 @@ type Outcome struct {
 	Err      error
 }
 
-// Serve is the agent's side of one session. allow is the agent's own list of networks, started is called once the
+// Serve is the agent's side of one session. allow is the agent's own list of networks, home where they are, started is called once the
 // other side has proven who it is and what it wants is allowed.
-func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config, allow netscan.Allow, started func(Outcome)) Outcome {
+func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config, allow netscan.Allow, home *netscan.Home, started func(Outcome)) Outcome {
 	o := Outcome{Began: time.Now()}
 	ctx, cancel := context.WithTimeout(ctx, SessionLimit)
 	defer cancel()
@@ -98,11 +99,28 @@ func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config
 		if err != nil {
 			return refuse(err)
 		}
+		ip := netip.MustParseAddrPort(addr).Addr()
+		if err := home.OK(ip); err != nil {
+			return refuse(err)
+		}
+		here, leave := home.While(ctx, ip)
+		defer leave()
+		left := context.AfterFunc(here, func() { raw.Close() })
+		defer left()
 		if o.Err = begin(); o.Err != nil {
 			return o
 		}
-		m := newMux(w, func() (net.Conn, error) { return net.DialTimeout("tcp", addr, dialTime) }, idle.touch)
+		m := newMux(w, func() (net.Conn, error) {
+			if err := home.OK(ip); err != nil {
+				return nil, err
+			}
+			return net.DialTimeout("tcp", addr, dialTime)
+		}, idle.touch)
 		o.Err = m.run()
+		if errors.Is(context.Cause(here), netscan.ErrAway) {
+			o.Err = netscan.ErrAway
+			return o
+		}
 	default:
 		o.Kind, o.Target = "", ""
 		return refuse(fmt.Errorf("%w that kind of session", ErrNotAllowed))

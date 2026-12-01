@@ -59,7 +59,7 @@ const ProbeCard: React.FC<{ p: Probe }> = ({ p }) => {
         <li key={c} className="flex items-center gap-2"><span className="font-mono text-sm text-cyber-text">{c}</span>
           {!readOnly && <button type="button" className="cyber-btn-secondary text-xs px-3 py-1 ml-auto disabled:opacity-40" disabled={!p.online || p.isolated || scanning(p) || scan.isPending} onClick={() => scan.mutate(c)} aria-label={`Scan ${c} now`}>Scan now</button>}
         </li>))}</ul>
-      {!p.networks.length && <p className="text-xs text-cyber-muted">No networks in its config any more.</p>}
+      {!p.networks.length && <p className="text-xs text-cyber-muted">No networks in reach: it is away from its router, or its config lists none.</p>}
       <div><h3 className="text-xs text-cyber-muted mb-1">Internet connection</h3><Day rows={day.data ?? []} label="Worked in" />
         {p.outages[0] && <p className="text-xs text-cyber-muted mt-1">Last outage: {when(p.outages[0].start)} to {when(p.outages[0].end)}</p>}</div>
       {!readOnly && (

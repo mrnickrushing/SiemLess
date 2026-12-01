@@ -22,7 +22,7 @@ function Probe({ p, onScan, busy }: { p: any; onScan: (cidr: string) => void; bu
   return <Panel color={color} style={n.probe}>
     <Pressable onPress={() => nav.push('Probe', { id: p.id })} style={({ pressed }) => pressed && { opacity: 0.7 }} accessibilityRole="button" accessibilityLabel={`Probe ${p.hostname}, ${net}. ${line}`}>
       <View style={n.line}><Text style={n.host} numberOfLines={1}>{p.hostname}</Text><Text style={[n.state, { color }]}>{net}</Text></View>
-      <Text style={n.mono}>{p.networks.join(', ') || 'No networks in its config any more'}</Text>
+      <Text style={n.mono}>{p.networks.join(', ') || 'No networks in reach: away from its router, or none in its config'}</Text>
       <Text style={n.muted}>{line}</Text></Pressable>
     {canWrite && p.networks.length ? <View style={n.pair}>
       <View style={n.half}><Button title="Scan now" busy={busy} disabled={!p.online || p.isolated || scanning(p)} onPress={() => (one ? onScan(p.networks[0]) : nav.push('Probe', { id: p.id }))} /></View>

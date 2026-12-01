@@ -64,6 +64,7 @@ func pair(t *testing.T) (*tap, *tap) {
 type world struct {
 	agent, laptop ed25519.PrivateKey
 	cfg           Config
+	home          *netscan.Home
 	a, b          *tap
 	out           chan Outcome
 	began         chan Outcome
@@ -85,7 +86,7 @@ func newWorld(t *testing.T, tunnels ...string) *world {
 
 func (w *world) serve() {
 	allow, _ := netscan.ParseAllow([]string{"192.168.1.0/24"})
-	go func() { w.out <- Serve(w.ctx, w.b, w.agent, w.cfg, allow, func(o Outcome) { w.began <- o }) }()
+	go func() { w.out <- Serve(w.ctx, w.b, w.agent, w.cfg, allow, w.home, func(o Outcome) { w.began <- o }) }()
 }
 
 func (w *world) start(h Hello) (*Session, error) {
@@ -516,5 +517,28 @@ func TestABrokenConnectionIsBrokenOnBothSides(t *testing.T) {
 			t.Fatal("the upload hangs: ", err)
 		}
 		c.Close()
+	}
+}
+
+func TestATunnelNeedsThisMachineToBeHome(t *testing.T) {
+	_, home, err := netscan.ParseNetworks([]netscan.Network{{CIDR: "10.255.254.0/24", Router: "10.255.254.1", MAC: "02:00:00:00:00:01"}})
+	if !netscan.CanCheckRouter {
+		if err == nil {
+			t.Fatal("accepted where it cannot be checked")
+		}
+		return
+	}
+	w := newWorld(t, "10.255.254.7:443")
+	w.home = home
+	allow, _ := netscan.ParseAllow([]string{"10.255.254.0/24"})
+	go func() { w.out <- Serve(w.ctx, w.b, w.agent, w.cfg, allow, w.home, func(o Outcome) { w.began <- o }) }()
+	if s, err := w.start(Hello{Kind: "tunnel", Target: "10.255.254.7:443"}); err == nil {
+		s.Close()
+		t.Error("opened")
+	} else if !strings.Contains(err.Error(), "not behind the router") {
+		t.Error(err)
+	}
+	if o := outcome(t, w); !errors.Is(o.Err, netscan.ErrAway) || len(w.began) != 0 {
+		t.Error(o.Err)
 	}
 }
