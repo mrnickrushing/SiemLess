@@ -176,7 +176,14 @@ func (n *network) start(ctx context.Context, a *agent, c client.Command) {
 			defer func() { <-n.tools }()
 			var out map[string]any
 			var err error
-			if every, _ := c.Params["every"].(bool); tool == "inspect" {
+			every, _ := c.Params["every"].(bool)
+			if tool == "wifi" && !n.a.cfg.WiFi {
+				err = errors.New("this agent's config does not say \"wifi\": true")
+			} else if tool == "wifi" {
+				var list []netscan.Station
+				list, err = netscan.Stations(ctx)
+				out = map[string]any{"stations": list}
+			} else if tool == "inspect" {
 				out, err = netscan.Inspect(ctx, n.allow, n.home, target, every)
 			} else {
 				out, err = netscan.Tool(ctx, n.allow, n.home, tool, target, ports)

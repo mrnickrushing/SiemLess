@@ -57,6 +57,8 @@ type Config struct {
 	BackupDir string `json:"backup_dir,omitempty"`
 	// Computer turns on reading this machine's own health.
 	Computer *computer.Config `json:"computer,omitempty"`
+	// WiFi lets people who may use tools see the Wi-Fi routers this computer has in reach, which tells where it is.
+	WiFi bool `json:"wifi,omitempty"`
 	// DNSLogs are logs of a DNS server on this machine. Cloud apps that devices in Networks use are recognized in them.
 	DNSLogs []string `json:"dns_logs,omitempty"`
 	// Remote says what may be done to and through this machine from afar, and who approves it. The server has no say.

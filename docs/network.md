@@ -370,6 +370,13 @@ pages behind TLS, every TLS version and the certificate's fingerprint. Every por
 - The maker of a device's network part comes from the IEEE's public list, which ships with the server. Phones and laptops make
   their address up per network, so they have none.
 
+## Nearby Wi-Fi from a computer
+
+With `"wifi": true` in its own config, an agent on Linux with NetworkManager lists the Wi-Fi routers its computer has in reach,
+for the app's **Nearby Wi-Fi** screen. It reads what NetworkManager found by itself; no scan is started. The list tells where the
+computer is, so only analysts can ask for it and see it, read-only accounts do not see it among a host's commands either, and the
+server keeps only the latest answer. Off by default, and the server cannot turn it on.
+
 ## Scanning from the phone
 
 The app can scan the Wi-Fi the phone is on, without an agent and without the server: **More**, **Scan with this phone**. It

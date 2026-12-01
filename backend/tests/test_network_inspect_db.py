@@ -178,3 +178,34 @@ async def test_vendors(ready):
     assert vendor("00:00:0c:01:02:03") == "Cisco Systems, Inc" and vendor("00:00:0C:01:02:03") and vendor(None) is None
     assert vendor("02:00:0c:01:02:03") is None and vendor("zz") is None and vendor("ff") is None
     assert d["192.168.77.1"]["vendor"] == vendor(MAC)
+
+
+async def test_nearby_wifi(ready):
+    from app.deps import create_access_token
+
+    p, _ = ready
+    r = await p.admin.post("/network/wifi", json={"endpoint_id": p.id})
+    assert r.status_code == 409 and "wifi" in r.json()["detail"]
+    await beat(p, wifi=True)
+    viewer = {"Authorization": "Bearer " + create_access_token("viewer-" + uuid.uuid4().hex[:6])}
+    assert (await p.c.post("/network/wifi", headers=viewer, json={"endpoint_id": p.id})).status_code == 403
+    first = (await p.admin.post("/network/wifi", json={"endpoint_id": p.id})).json()["id"]
+    r = await p.admin.post("/network/wifi", json={"endpoint_id": p.id})
+    assert r.status_code == 202 and r.json()["status"] == "pending" and r.json()["stations"] is None
+    cid = r.json()["id"]
+    assert (await p.admin.get(f"/network/wifi/{first}")).status_code == 404  # only the latest is kept
+    c = [c for c in await p.commands() if c["kind"] == "net_tool"]
+    assert [x["id"] for x in c] == [cid] and c[0]["params"]["tool"] == "wifi"
+    s = {"ssid": "a\u202eb" + "z" * 60, "bssid": "02:00:00:00:00:01", "channel": 6, "mhz": 2437, "signal": 80, "security": "WPA2", "joined": True}
+    odd = [s, {"ssid": 5, "channel": "x", "mhz": True, "signal": -1, "joined": "yes"}, None, "x"] + [s] * 400
+    await p.c.post(f"/endpoints/self/commands/{cid}/result", headers=p.h, json={"ok": True, "details": {"stations": odd}})
+    x = (await p.admin.get(f"/network/wifi/{cid}")).json()
+    assert x["status"] == "done" and x["stations"][0] == {**s, "ssid": ("ab" + "z" * 60)[:32]} and len(x["stations"]) <= 200
+    assert x["stations"][1] == {"ssid": "5", "bssid": None, "security": None, "channel": None, "mhz": None, "signal": None, "joined": False}
+    # It tells where the probe is, so nobody else gets it in another way.
+    assert (await p.c.get(f"/network/wifi/{cid}", headers=viewer)).status_code == 403
+    for h in (viewer, None):
+        get = p.c.get if h else p.admin.get
+        assert (await get(f"/network/tools/{cid}", **({"headers": h} if h else {}))).status_code == 404
+        e = await get(f"/endpoints/{p.id}", **({"headers": h} if h else {}))
+        assert e.status_code == 200 and "02:00:00:00:00:01" not in e.text and cid in e.text

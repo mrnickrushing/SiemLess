@@ -163,7 +163,7 @@ func (a *agent) capabilities() map[string]any {
 	sort.Strings(ids)
 	return map[string]any{"logs": true, "fim": true, "inventory": true,
 		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": a.cfg.AllowAtomic, "atomic_tests": ids,
-		"network": a.net != nil, "inspect": a.net != nil, "roams": a.net != nil && a.net.home.Guarded(), "snmp": a.net != nil && len(a.cfg.SNMP) > 0,
+		"network": a.net != nil, "inspect": a.net != nil, "wifi": a.net != nil && a.cfg.WiFi, "roams": a.net != nil && a.net.home.Guarded(), "snmp": a.net != nil && len(a.cfg.SNMP) > 0,
 		"flows": a.net != nil && a.cfg.Flows != nil, "configs": a.net != nil && a.net.configs != nil,
 		"computer": a.cfg.Computer != nil, "apps": watchesApps(a.cfg), "remote": a.remote.offers()}
 }

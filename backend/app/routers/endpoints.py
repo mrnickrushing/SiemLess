@@ -60,7 +60,8 @@ def endpoint_dict(ep: Endpoint) -> dict:
 
 
 def command_dict(c: EndpointCommand) -> dict:
-    remote = c.kind.startswith("remote_")  # shown in /remote, to those who may see it
+    # Shown in /remote and /network/wifi, to those who may see it.
+    remote = c.kind.startswith("remote_") or (c.params or {}).get("tool") == "wifi"
     return {"id": c.id, "endpoint_id": c.endpoint_id, "kind": c.kind, "params": {} if remote else c.params or {}, "status": c.status,
             "requested_by": c.requested_by, "reason": c.reason,
             "created_at": c.created_at.isoformat() if c.created_at else None,
