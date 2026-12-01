@@ -8,7 +8,7 @@ const OPEN: RemoteStatus[] = ['waiting', 'sent', 'running'];
 const STATUS: Record<RemoteStatus, [string, string]> = { waiting: ['Waiting for the computer', 'text-yellow-400'], sent: ['Passed on', 'text-yellow-400'], running: ['Going on now', 'text-yellow-400'], done: ['Done', 'text-green-400'], failed: ['Failed', 'text-red-400'], refused: ['Refused by the agent', 'text-red-400'], expired: ['Not answered in time', 'text-cyber-muted'], stopped: ['Stopped', 'text-cyber-muted'] };
 const DOES = { restart: 'Restart', run: 'Run', reboot: 'Reboot', session: '' };
 const title = (u: RemoteUse) => (u.kind === 'session' ? (u.target.startsWith('terminal') ? 'Terminal' : u.target ? `Tunnel to ${u.target.replace(/^tunnel /, '')}` : 'Session') : `${DOES[u.kind]} ${u.target}`.trim());
-const Code: React.FC<{ children: string }> = ({ children }) => <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto select-all">{children}</pre>;
+const Code: React.FC<{ children: string; wrap?: boolean }> = ({ children, wrap }) => <pre className={`text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto select-all ${wrap ? 'whitespace-pre-wrap break-all' : ''}`}>{children}</pre>;
 
 const Session: React.FC<{ c: RemoteComputer; uses: RemoteUse[]; on: boolean }> = ({ c, uses, on }) => {
   const qc = useQueryClient(), [why, setWhy] = useState('');
@@ -17,8 +17,8 @@ const Session: React.FC<{ c: RemoteComputer; uses: RemoteUse[]; on: boolean }> =
   if (!c.offers.computers.length || !(c.offers.terminal || c.offers.tunnels.length)) return null;
   if (make.data && (!use || use.status === 'waiting')) return (
     <div className="space-y-2 text-xs"><p className="text-cyber-text">Run one of these on the computer that has the key, within {make.data.minutes} minutes. NAME is what you called this machine there.</p>
-      {c.offers.terminal && <Code>{`siemless-agent remote terminal NAME ${make.data.code}`}</Code>}
-      {c.offers.tunnels.map((t) => <Code key={t}>{`siemless-agent remote tunnel NAME ${make.data.code} ${t}`}</Code>)}</div>);
+      {c.offers.terminal && <Code wrap>{`siemless-agent remote terminal NAME ${make.data.code}`}</Code>}
+      {c.offers.tunnels.map((t) => <Code wrap key={t}>{`siemless-agent remote tunnel NAME ${make.data.code} ${t}`}</Code>)}</div>);
   return (
     <form className="flex flex-wrap gap-2 items-center" onSubmit={(e) => { e.preventDefault(); make.mutate(); }}>
       <input className="cyber-input text-sm flex-1 min-w-[12rem]" aria-label={`Why you need a session on ${c.hostname}`} placeholder="Why" value={why} maxLength={500} disabled={!on} onChange={(e) => setWhy(e.target.value)} />

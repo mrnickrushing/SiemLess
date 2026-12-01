@@ -3,12 +3,12 @@
 Finds the devices on your own networks, tells you about new ones, watches the ones you choose, and reads the health of
 switches and routers: load, ports, traffic, how they are connected, and known vulnerabilities. It also shows what the
 traffic is about and notices when a device's configuration changes, how your computers are doing, and which cloud apps
-are in use. It is in the web console under **Investigate → Network** and in the iOS app under **More → Network**.
+are in use. If you allow it, it restarts services, runs commands and opens terminals and tunnels. It is in the web console under **Investigate → Network** and in the iOS app under **More → Network**.
 
 ## How it works
 
 A hosted server cannot see your network, so the work is done by the [endpoint agent](../agent/README.md) (1.2.0 or
-later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps) on a machine there. An agent becomes a *probe* when its own config file lists networks:
+later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps, 1.6.0 for remote control) on a machine there. An agent becomes a *probe* when its own config file lists networks:
 
 ```json
 { "networks": ["192.168.1.0/24"] }
@@ -237,6 +237,100 @@ so on), and lets you say which are allowed.
 - Who looked an app up is shown to analysts only. Others, the AI agent and the demo do not see it. Alerts, and so e-mails
   and notifications, name the app and not the device.
 - It is about people. **Tell those on your network, and check what your law says**, before you switch it on.
+
+## Remote control
+
+Restart a service, run a command, reboot, open a terminal, or reach a device's own page through a tunnel. **Every use is
+approved by a person, and the agent checks that itself.** The server passes approvals and encrypted bytes on. It has no
+secret and no key, so somebody who breaks into it can stop remote control, but not use it.
+
+It is off in three places until you switch it on: in the agent's config, on the server (`REMOTE_CONTROL=true`, never in
+the demo), and for everybody but administrators. Neither API tokens nor the AI agent nor playbooks can use it.
+
+### What a machine allows
+
+Only what its agent's own config lists (version 1.6.0 or later). Leave out what you do not want:
+
+```json
+{
+  "networks": ["192.168.1.0/24"],
+  "remote": {
+    "approvers": [
+      {"name": "phone", "secret": "what new-secret printed"},
+      {"name": "laptop", "key": "what my-key printed on the laptop"}
+    ],
+    "services": ["nginx"],
+    "commands": {"disk-space": ["/usr/bin/df", "-h"]},
+    "reboot": false,
+    "terminal": {"user": "ana"},
+    "tunnels": ["192.168.1.1:443"]
+  }
+}
+```
+
+- **Commands** are complete: the full path of a program and its arguments. There is no shell, and nothing can be added. They
+  run as the agent does, usually as root, so list only programs that nobody else can change.
+- **The terminal** is for that one user, and only on Linux. Do not name root.
+- **Tunnels** lead to one address and port, inside `networks` or at 127.0.0.1.
+- The file must belong to root or the agent's user and be `chmod 600`, or the agent does not start. On Windows, restrict it
+  with its file permissions: the agent does not check there.
+
+### On the phone: services, commands, reboot
+
+1. On the machine, run `siemless-agent remote new-secret`, and enter it in the config. Use a new one for every machine and
+   every phone.
+2. Restart the agent. In the app, open **Network → Computers → Remote control**, choose the machine and enter the secret.
+
+The secret stays in the phone's Keychain. Approving makes a code from it that is good for this machine, this action and
+this target, once, for five minutes. Signing out removes the account's pairings from the phone. A lost phone: remove its
+approver from the config and restart the agent.
+
+One command can be run on several machines at once. Each gets an approval of its own.
+
+### On your computer: terminal and tunnels
+
+The agent's program is also the tool for this. Nothing has to be installed or running on that computer besides it.
+
+```bash
+siemless-agent remote my-key                                    # on your computer: enter it in the agent's config
+siemless-agent remote agent-key                                 # on the machine, as the user the agent runs as
+siemless-agent remote add web-01 AGENT-KEY https://siem.example # on your computer
+```
+
+Carry both keys over by hand. That is what makes it safe: each side recognizes the other by them, and the server cannot
+take the place of either. For each session, make a code in the web console or the app and run what it shows:
+
+```bash
+siemless-agent remote terminal web-01 CODE
+siemless-agent remote tunnel -listen 127.0.0.1:8443 web-01 CODE 192.168.1.1:443
+```
+
+- The code alone opens nothing, and works once, within five minutes. The key alone opens nothing either.
+- A tunnel listens on your own computer only. Other programs and users on it can use it while it is open.
+- A session ends after an hour, after 10 minutes without use, when either side or the console ends it, and when the server
+  restarts. A machine carries two at once.
+- It does not run in the browser on purpose. That page comes from the server, and a hacked server could change it.
+
+### What is kept
+
+Who asked, who approved, what, why, when and the result, for a year, for analysts. Output of commands is kept with it (the
+last 16,000 characters), so do not list commands that print secrets. What is typed, shown or transferred in a session is not
+recorded: the server cannot read it. Opening a session raises a medium alert, and a refusal by an agent a high one.
+
+### Limits of remote control
+
+- A hacked server can refuse, delay (by five minutes at most) or lock out approvals: five wrong ones in a row lock the agent for
+  15 minutes. It can also show you wrong results, or an agent's name for another's. The app therefore shows the name you gave a
+  machine when you paired it.
+- The secret of a phone is also in the agent's config. Whoever is root on that machine can read it, and gains nothing by it
+  that root does not have there already.
+- The clocks of phone and machine may differ by five minutes at most.
+- The packaged service runs with `NoNewPrivileges`, a read-only home and system, and its own `/tmp`. So do commands and the
+  terminal: `sudo` does not work there. Loosen it in a drop-in (`systemctl edit siemless-agent`) only if you need to.
+- Restarting a service runs whatever that service's own files say. List only services whose files nobody else can change.
+- The terminal opens from Linux (and macOS, if you build the program yourself), tunnels also from Windows.
+- The server must be a single process, as it is by default: both ends of a session have to reach the same one.
+- Tested on Linux with the real programs. On Windows, approvals, commands and tunnels were tested under Wine only.
 
 ## Limits
 

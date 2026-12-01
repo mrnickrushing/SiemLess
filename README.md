@@ -124,7 +124,7 @@ a kind cluster that ships its own audit log into SiemLess, run
 | [Performance](docs/performance.md) | throughput, latency, how to reproduce |
 | [Operations](docs/operations.md) | health, metrics, backups, accounts, upgrades, alert runbooks |
 | [Threat model](docs/threat-model.md) · [Security policy](SECURITY.md) | trust boundaries, reporting a vulnerability |
-| [Network section](docs/network.md) | devices on your own networks: discovery, up/down alerts, SNMP health, map, traffic (NetFlow, IPFIX, sFlow), configuration backups, known vulnerabilities, tools, computer health, cloud apps |
+| [Network section](docs/network.md) | devices on your own networks: discovery, up/down alerts, SNMP health, map, traffic (NetFlow, IPFIX, sFlow), configuration backups, known vulnerabilities, tools, computer health, cloud apps, remote control |
 | [Demo](docs/demo.md) · [Desktop app](desktop/README.md) | how the public demo works; Linux/Windows app |
 | [Changelog](CHANGELOG.md) | release notes |
 
@@ -290,6 +290,7 @@ The essentials. Every setting lives in [`backend/app/config.py`](backend/app/con
 | `SYSLOG_PORT` | `5514` | UDP/TCP syslog listener |
 | `THREAT_INTEL_ABUSEIPDB_KEY`, `THREAT_INTEL_VIRUSTOTAL_KEY` | - | enrichment |
 | `SLACK_WEBHOOK_URL`, `SMTP_HOST`, `ALERT_EMAIL` | - | notifications |
+| `REMOTE_CONTROL` | `false` | people can approve actions on their own machines, if the agents allow it too ([docs/network.md](docs/network.md#remote-control)) |
 | `EXPO_PUSH`, or `APNS_TEAM_ID`, `APNS_KEY_ID` and `APNS_PRIVATE_KEY` | - | push to the iOS app ([docs/ios-push.md](docs/ios-push.md)) |
 
 ## Development

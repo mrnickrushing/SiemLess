@@ -82,6 +82,24 @@ risks that are **accepted** or **open**.
 | **Tampering**: a hijacked agent making up health or apps | Only about itself, and devices inside its own networks. Bounded, cleaned, unknown apps ignored |
 | **Denial of service** | One scan at a time, 64 connections at once, networks of /20 at most, five waiting tool runs per probe |
 
+### 3a-2. Remote control of machines
+
+The server is not trusted here. It is the attacker in most of these rows.
+
+| Threat | Mitigation |
+| --- | --- |
+| **Elevation**: a compromised server, database or administrator account running things on machines | The agent verifies every approval itself: HMAC-SHA256 over its own id, the approver, the action, the target and the time, with a secret that only the phone and that agent have. Terminals and tunnels need a pinned Ed25519 key on both sides (TLS 1.3, mutual, no tickets). The server has neither, and the web console never approves anything, because its code comes from the server |
+| **Replay**: using an approval again | Accepted once, within 5 minutes, and in rising order. That it was used is on disk before anything happens, so a restart or a power cut does not bring it back. A damaged record stops the agent |
+| **Tampering**: changing an approval, or using it on another machine | Everything that matters is in the proof, and line breaks are refused, so the parts cannot run into each other. A phone's secret opens no session, a computer's key approves no action |
+| **Elevation**: more than was meant to be allowed | Services, complete command lines, the terminal's user and tunnel targets come only from the agent's config, which must belong to its user and not be writable by others. No shell. Tunnel targets only inside `networks` or at 127.0.0.1. Off in agent and server by default, never in the demo |
+| **Spoofing**: the server putting itself between the two ends of a session | Both keys are carried over by hand and compared on both sides. What a session is for travels inside the encryption. A changed key is refused, not asked about |
+| **Guessing** | 160-bit secrets. Five wrong approvals in a row lock the agent for 15 minutes. *Accepted*: that lets a hacked server lock approvals out |
+| **Elevation**: API tokens, the AI agent or playbooks | Signed-in people only. Using needs `admin`, seeing and stopping needs `analyst` |
+| **Information disclosure**: at the server | It stores no secrets, keys or session contents, a proof only until the agent has fetched it or it expired, and a code only as a hash in memory. *Accepted*: output of commands is stored, and how much a session transferred and when is visible to it |
+| **Repudiation** | Every use is recorded with who asked, who approved, what, why and the result, for a year. The agent writes its own log. A session raises an alert, and so does a refusal. *Accepted*: what is typed in a terminal is not recorded |
+| **Denial of service** | Two sessions at once, an hour at most, 10 minutes idle, bounded frames, windows and buffers (fuzz-tested). An agent asks a server that answers at once no more than five times a second |
+| **A stolen phone or laptop** | *Accepted* until its approver is removed from the config. The phone's secret is readable only while the phone is unlocked, and not in backups. It also takes a signed-in administrator account |
+
 ### 3b. Identity provider → SCIM
 
 | Threat | Mitigation |

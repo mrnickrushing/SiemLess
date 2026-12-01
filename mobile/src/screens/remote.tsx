@@ -73,7 +73,7 @@ function Pair({ c, done }: { c: any; done: () => void }) {
     {!c.offers.phones.length ? <Text style={s.text}>The agent's config lists no phone yet.</Text> : null}
     <Text style={s.text}>On that computer, make a secret and enter it in the agent's config under "remote", "approvers", with a name for this phone. Then restart the agent.</Text>
     <Text style={s.code} selectable>siemless-agent remote new-secret</Text>
-    <Field label="Secret" value={secret} onChangeText={setSecret} secureTextEntry autoCapitalize="characters" error={bad} hint="It stays on this phone, in the Keychain." />
+    <Field label="Secret" value={secret} onChangeText={setSecret} secureTextEntry textContentType="none" autoComplete="off" autoCapitalize="characters" error={bad} hint="It stays on this phone, in the Keychain." />
     <Field label="Name of this phone in the config" value={name} onChangeText={setName} error={name.trim() && !c.offers.phones.includes(name.trim()) ? 'The agent does not know that name.' : ''} />
     <Field label="Your name for this computer" value={host} onChangeText={setHost} hint="Shown whenever you approve something." />
     {act.error ? <Notice text={act.error} /> : null}
@@ -97,11 +97,11 @@ function Session({ c, d, reload }: { c: any; d: any; reload: () => Promise<any> 
 
 export function RemoteComputerScreen({ route, navigation }: ScreenProps<'RemoteComputer'>) {
   const { id } = route.params, { session } = useMe();
-  const { data: d, error, busy, reload } = useRemote('/remote?endpoint_id=' + encodeURIComponent(id)), { pairs, error: lost, read } = usePairings(), act = useAction(), [ask, setAsk] = useState<Ask | null>(null), [again, setAgain] = useState(false);
+  const { data: d, error, busy, reload } = useRemote('/remote?endpoint_id=' + encodeURIComponent(id)), { pairs, error: lost, read } = usePairings(), act = useAction(), [ask, setAsk] = useState<Ask | null>(null);
   if (d === false) return <Old />;
   const c = d?.computers[0], p = c && pairs?.find((x) => x.id === id), known = !!p && c.offers.phones.includes(p.approver);
   // What is shown here is what gets approved: the name from this phone, the action and the target.
-  const go = (action: Action, target: string) => { act.setError(''); setAsk({ title: `${[DOES[action], target].filter(Boolean).join(' ')} on ${p!.host}?`, danger: action === 'reboot',
+  const go = (action: Action, target: string) => { act.setError(''); setAsk({ title: action === 'reboot' ? `Reboot ${p!.host}?` : `${DOES[action]} ${target} on ${p!.host}?`, danger: action === 'reboot',
     text: (action === 'run' ? 'What this command does is written in the agent\'s config. ' : action === 'reboot' ? 'The machine restarts a minute later. Work that is not saved there is lost. ' : 'What uses this service is interrupted for a moment. ') + 'Approved with the secret on this phone, for this one use.',
     confirm: 'Approve', input: 'Why', required: true, run: (reason) => act.run('go', async () => { const r = await call('POST', '/remote/actions', { reason, items: [approve(p!.secret, id, p!.approver, action, target, Date.now())] }); await reload(); navigation.push('RemoteUse', { id: r.uses[0].id }); }) }); };
   const can = known && d?.may_use && c.online;
@@ -116,8 +116,8 @@ export function RemoteComputerScreen({ route, navigation }: ScreenProps<'RemoteC
       {c.offers.services.length ? <Section title="Services">{c.offers.services.map((x: string) => <Row key={x} title={x} stripe="info" hint="Restart" meta="restart" onPress={can ? () => go('restart', x) : undefined} />)}</Section> : null}
       {c.offers.commands.length ? <Section title="Commands">{c.offers.commands.map((x: string) => <Row key={x} title={x} stripe="info" hint="Run" meta="run" onPress={can ? () => go('run', x) : undefined} />)}</Section> : null}
       {c.offers.reboot ? <Section title="Machine"><Button title="Reboot" kind="danger" disabled={!can} onPress={() => go('reboot', '')} /></Section> : null}</> : null}
+    {d.may_use && !session.demo && !known ? <Pair c={c} done={read} /> : null}
     {d.may_use && (c.offers.terminal || c.offers.tunnels.length) && c.offers.computers.length ? <Session c={c} d={d} reload={reload} /> : null}
-    {d.may_use && !session.demo && (!known || again) ? <Pair c={c} done={() => { setAgain(false); read(); }} /> : null}
     {d.uses.length ? <Section title="What was done here"><Uses uses={d.uses} open={(x) => navigation.push('RemoteUse', { id: x })} /></Section> : null}
     {p ? <View style={s.gap}><Link title="Remove the pairing" color={C.red} onPress={() => { act.setError(''); setAsk({ title: `Forget ${p.host}?`, text: 'This phone can then approve nothing there. Also remove it from the approvers in the agent\'s config.', confirm: 'Forget it', danger: true, run: () => act.run('forget', async () => { await pair({ id, secret: null }); read(); }) }); }} /></View> : null}
     <Safe /><Confirm ask={ask} busy={!!act.busy} error={act.error} onClose={() => setAsk(null)} />
@@ -137,7 +137,7 @@ export function RemoteUseScreen({ route }: ScreenProps<'RemoteUse'>) {
     {canWrite && OPEN.includes(u.status) && (u.kind === 'session' || u.status === 'sent') ? <View style={s.gap}><Button title={u.kind === 'session' ? 'Stop the session' : 'Take it back'} kind="danger" busy={!!act.busy} onPress={() => void act.run('stop', async () => { await call('POST', `/remote/uses/${u.id}/stop`); await reload(); })} /></View> : null}
     {u.output.trim() ? <Section title={u.kind === 'session' ? 'How it ended' : 'What it said'}><Text style={s.code} selectable>{u.output.trim()}</Text></Section> : null}
     <Section title="Details"><Facts items={[['Computer', u.host], ['Asked for by', u.requested_by], ['Approved by', u.approver], ['Reason', u.reason], ['Asked', when(u.created_at)], ['Began', u.began_at && when(u.began_at)], ['Lasted', took], ['Transferred', u.kind === 'session' && u.transferred_kb ? (u.transferred_kb >= 1024 ? Math.round(u.transferred_kb / 1024) + ' MB' : u.transferred_kb + ' kB') : null]].map(([k, v]): [string, any] => [k as string, v === false ? null : v])} /></Section>
-    {u.kind === 'session' ? <Text style={[s.muted, s.gap]}>What was typed and transferred is known only to the two ends. The server saw it encrypted.</Text> : null}
+    {u.kind === 'session' && u.began_at ? <Text style={[s.muted, s.gap]}>What was typed and transferred is known only to the two ends. The server saw it encrypted.</Text> : null}
   </>}</Page>;
 }
 
