@@ -13,7 +13,7 @@ const ms = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ms';
 const speed = (n: number) => bits(n * 1e6);
 const Old = ({ what }: { what: string }) => <Page><Empty icon="cloud-upload-outline" title="Your server needs an update" text={`It does not have ${what} yet.`} /></Page>;
 
-function useFresh(path: string) {
+function useFresh(path: string | null) {
   const l = useLoad<any>(path, loadNetwork), { reload } = l;
   useRefresh(reload, false);
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
@@ -32,18 +32,22 @@ function ComputerSetup({ demo }: { demo: boolean }) {
 }
 
 export function ComputersScreen({ navigation }: ScreenProps<'Computers'>) {
-  const { session } = useMe(), { data: d, error, busy, reload } = useFresh('/network/computers');
+  const { session, canWrite } = useMe(), { data: d, error, busy, reload } = useFresh('/network/computers');
+  const { data: far } = useFresh(canWrite ? '/remote' : null);
   if (d === false) return <Old what="computers" />;
   const bad = d?.filter((c: any) => c.problems.length).length;
-  return <Page loading={!d} error={error} busy={busy} onRefresh={() => void reload()}>{!d ? null : !d.length ? <ComputerSetup demo={!!session.demo} /> : <>
+  return <Page loading={!d} error={error} busy={busy} onRefresh={() => void reload()}>{!d ? null : <>
+    {far && (far.computers.length || far.uses.length) ? <View style={s.stack}><Button title="Remote control" kind="secondary" onPress={() => navigation.push('Remote')} /></View> : null}
+    {!d.length ? <ComputerSetup demo={!!session.demo} /> : <>
     <Text style={s.muted} accessibilityLiveRegion="polite">{bad ? `${bad} of ${d.length} ${bad === 1 ? 'has' : 'have'} a problem` : d.length === 1 ? '1 computer, no problems' : `${d.length} computers, no problems`}</Text>
     <View style={s.stack}>{d.map((c: any) => <Row key={c.id} title={c.hostname || 'Computer'} badge={health(c)} stripe={c.problems.length ? 'down' : c.stale ? 'offline' : 'online'} sub={c.problems.length ? c.problems.slice(0, 2).join(', ') + (c.problems.length > 2 ? ` and ${c.problems.length - 2} more` : '') : c.os}
-      meta={c.stale ? 'last report ' + ago(c.reported_at) : meta(c.cpu !== null && 'cpu ' + percent(c.cpu), c.mem !== null && 'memory ' + percent(c.mem), c.disk !== null && 'disk ' + percent(c.disk), c.wifi && 'signal ' + percent(c.wifi.signal))} onPress={() => navigation.push('Computer', { id: c.id })} />)}</View></>}</Page>;
+      meta={c.stale ? 'last report ' + ago(c.reported_at) : meta(c.cpu !== null && 'cpu ' + percent(c.cpu), c.mem !== null && 'memory ' + percent(c.mem), c.disk !== null && 'disk ' + percent(c.disk), c.wifi && 'signal ' + percent(c.wifi.signal))} onPress={() => navigation.push('Computer', { id: c.id })} />)}</View></>}</>}</Page>;
 }
 
 const SERVICES: Record<string, [string, string]> = { running: ['Running', C.green], stopped: ['Stopped', C.red], changing: ['Starting or stopping', C.amber], missing: ['Not installed', C.red], unknown: ['Could not be read', C.muted] };
 
-export function ComputerScreen({ route }: ScreenProps<'Computer'>) {
+export function ComputerScreen({ route, navigation }: ScreenProps<'Computer'>) {
+  const { canWrite } = useMe();
   const [hours, setHours] = useState<(typeof RANGES)[number][0]>('24');
   const { data: d, error, busy, reload } = useFresh('/network/computers/' + encodeURIComponent(route.params.id) + '?hours=' + hours);
   if (d === false) return <Page><Empty icon="desktop-outline" title="Nothing to show" text="This computer is no longer reported." /></Page>;
@@ -53,6 +57,7 @@ export function ComputerScreen({ route }: ScreenProps<'Computer'>) {
     <Text style={s.title} selectable accessibilityRole="header">{d.hostname}</Text>
     {d.problems.length ? <View style={s.gap}>{d.problems.map((p: string) => <Notice key={p} text={p} />)}</View> : null}
     {d.stale ? <Text style={[s.muted, { color: C.amber }]}>Last report {ago(d.reported_at)}. What follows may be out of date.</Text> : null}
+    {d.remote && canWrite ? <View style={s.gap}><Button title="Remote control" kind="secondary" onPress={() => navigation.push('RemoteComputer', { id: d.id })} /></View> : null}
     <View style={s.bleed}><Chips label="Range" value={hours} onChange={setHours} options={RANGES} /></View>
     <View style={s.stack}>
       {d.cpu !== null ? bars('Processor', percent(d.cpu), 'cpu', percent, 100) : null}

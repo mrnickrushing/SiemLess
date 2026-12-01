@@ -12,6 +12,8 @@ arm64) and Windows, built from the standard library only. It does these jobs:
 - adds up the traffic summaries (NetFlow, IPFIX, sFlow) that routers you list send it;
 - backs up the configurations of devices you list, over SSH, and tells the server what changed, without passwords;
 - reports the health of its own machine, and the cloud apps that were looked up (both off by default);
+- restarts services, runs commands and opens terminals and tunnels that its config lists, when you approve it
+  (off by default);
 - runs purple-team tests, on lab hosts only.
 
 ## Install (Linux)
@@ -53,6 +55,8 @@ which the agent refuses unless it lies in the `networks` of its own config:
 | `net_scan` | looks for devices and open TCP ports on one network, **only inside the config's `networks`** (private IPv4, empty by default) |
 | `net_tool` | pings or tries TCP ports of one device **inside `networks`**, or looks up one name or address in DNS; nothing without `networks` |
 | `net_config` | backs up one device **of the config's own `configs` list** now, with one fixed command that only reads |
+| `remote_action` | restarts a service, runs a command or reboots, **only if the config's `remote` lists it and the approval that comes with it is genuine**: the agent checks that itself |
+| `remote_open` | connects to a waiting session, which **only somebody with a key listed in the config** can open |
 
 With `networks` set, the agent also checks once a minute the devices you chose to
 watch, again only inside `networks`, and connects to its `internet_targets`.
@@ -74,6 +78,11 @@ With `dns_logs` or `"apps": true`, it compares looked up names with a built-in l
 cloud apps and reports only which of them it saw. The server cannot switch any of this
 on, and gets no way to change the machine. See [docs/network.md](../docs/network.md).
 
+With `remote` set, people you list can restart services, run complete commands, reboot, and open a terminal or tunnels,
+each time with an approval that the server cannot make (`internal/remote`). The config must then belong to root or the
+agent's user, be `chmod 600`, and `/var/lib/siemless-agent` must stay: it remembers which approvals were used. See
+[docs/network.md](../docs/network.md#remote-control).
+
 Atomic tests (`internal/atomic`) are benign emulations that clean up after
 themselves:
 - **T1018**: read the ARP cache.
@@ -87,7 +96,7 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.5.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.6.0" -o dist/ ./cmd/siemless-agent
 ```
 
 The SNMP client is also tested against Net-SNMP, if you have it (not in CI). Passwords

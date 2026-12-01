@@ -89,3 +89,28 @@ func TestComputerAndDNSLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteControlConfig(t *testing.T) {
+	made := strings.Repeat("ABCD-", 7) + "ABCD"
+	remoteSecret := `"remote":{"approvers":[{"name":"phone","secret":"` + made + `"}],"reboot":true}`
+	if err := load(t, remoteSecret, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := load(t, `"remote":{"approvers":[],"reboot":true}`, 0o600); err == nil || !strings.Contains(err.Error(), "approver") {
+		t.Error(err)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	key := `"remote":{"approvers":[{"name":"laptop","key":"` + strings.Repeat("A", 43) + `="}],"tunnels":["192.168.1.1:443"]}`
+	for _, c := range []struct {
+		body string
+		mode os.FileMode
+		why  string
+	}{{key, 0o644, ""}, {key, 0o664, "changed by others"}, {key, 0o646, "changed by others"}, {remoteSecret, 0o640, ""}, {remoteSecret, 0o644, "open to every user"}} {
+		err := load(t, c.body, c.mode)
+		if (err == nil) != (c.why == "") || err != nil && !strings.Contains(err.Error(), c.why) {
+			t.Error(c.mode, c.why, err)
+		}
+	}
+}

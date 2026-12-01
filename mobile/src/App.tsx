@@ -16,6 +16,7 @@ import { ApprovalScreen, AssetScreen, EventScreen, SourceScreen, TriageScreen } 
 import { Home } from './screens/home';
 import { ApprovalsScreen, AssetsScreen, SourcesScreen, TriageListScreen } from './screens/lists';
 import { CvesScreen, MapScreen, PortScreen, PortsScreen } from './screens/health';
+import { RemoteComputerScreen, RemoteScreen, RemoteUseScreen } from './screens/remote';
 import { CloudAppScreen, CloudAppsScreen, ComputerScreen, ComputersScreen } from './screens/computers';
 import { ConfigScreen, ConfigsScreen, TrafficScreen } from './screens/traffic';
 import { DeviceScreen, NetworkScreen, NetworkToolsScreen, ProbeScreen } from './screens/network';
@@ -86,6 +87,9 @@ function Main({ session, onEnded }: { session: Session; onEnded: (message: strin
         <Stack.Screen name="Config" component={ConfigScreen} options={{ title: 'Configuration' }} />
         <Stack.Screen name="Computers" component={ComputersScreen} />
         <Stack.Screen name="Computer" component={ComputerScreen} />
+        <Stack.Screen name="Remote" component={RemoteScreen} options={{ title: 'Remote control' }} />
+        <Stack.Screen name="RemoteComputer" component={RemoteComputerScreen} options={{ title: 'Remote control' }} />
+        <Stack.Screen name="RemoteUse" component={RemoteUseScreen} options={{ title: 'Remote use' }} />
         <Stack.Screen name="CloudApps" component={CloudAppsScreen} options={{ title: 'Cloud apps' }} />
         <Stack.Screen name="CloudApp" component={CloudAppScreen} options={{ title: 'Cloud app' }} />
         <Stack.Screen name="NetworkTools" component={NetworkToolsScreen} options={{ title: 'Network tools' }} />
