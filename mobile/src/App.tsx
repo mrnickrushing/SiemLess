@@ -19,6 +19,7 @@ import { CvesScreen, MapScreen, PortScreen, PortsScreen } from './screens/health
 import { RemoteComputerScreen, RemoteScreen, RemoteUseScreen } from './screens/remote';
 import { CloudAppScreen, CloudAppsScreen, ComputerScreen, ComputersScreen } from './screens/computers';
 import { ConfigScreen, ConfigsScreen, TrafficScreen } from './screens/traffic';
+import { NearWifiScreen, PhoneDeviceScreen, PhoneScanScreen } from './screens/phone';
 import { DeviceScreen, NetworkScreen, NetworkToolsScreen, ProbeScreen } from './screens/network';
 import { NotificationsScreen } from './screens/notifications';
 import { UpdatesScreen } from './screens/updates';
@@ -92,6 +93,9 @@ function Main({ session, onEnded }: { session: Session; onEnded: (message: strin
         <Stack.Screen name="RemoteUse" component={RemoteUseScreen} options={{ title: 'Remote use' }} />
         <Stack.Screen name="CloudApps" component={CloudAppsScreen} options={{ title: 'Cloud apps' }} />
         <Stack.Screen name="CloudApp" component={CloudAppScreen} options={{ title: 'Cloud app' }} />
+        <Stack.Screen name="PhoneScan" component={PhoneScanScreen} options={{ title: 'Scan with this phone' }} />
+        <Stack.Screen name="PhoneDevice" component={PhoneDeviceScreen} options={{ title: 'Device' }} />
+        <Stack.Screen name="NearWifi" component={NearWifiScreen} options={{ title: 'Nearby Wi-Fi' }} />
         <Stack.Screen name="NetworkTools" component={NetworkToolsScreen} options={{ title: 'Network tools' }} />
         <Stack.Screen name="Sources" component={SourcesScreen} />
         <Stack.Screen name="Source" component={SourceScreen} options={{ title: 'Data source' }} />

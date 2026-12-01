@@ -18,7 +18,12 @@
       },
       "infoPlist": {
         "CFBundleDisplayName": "SiemLess",
-        "LSApplicationCategoryType": "public.app-category.business"
+        "LSApplicationCategoryType": "public.app-category.business",
+        "NSLocalNetworkUsageDescription": "SiemLess scans the Wi-Fi you are on when you ask it to: which devices are there and what they say about themselves. The results stay on this phone unless you share them."
+      },
+      "entitlements": {
+        "com.apple.developer.networking.HotspotConfiguration": true,
+        "com.apple.developer.networking.wifi-info": true
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,

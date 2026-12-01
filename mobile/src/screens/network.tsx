@@ -45,13 +45,14 @@ export function NetworkScreen() {
   if (!d) return <Plain>{error ? <Pressable style={n.pad} onPress={() => void reload()} accessibilityRole="button" accessibilityLabel={error + ' Try again'}><Notice text={error + ' Tap to try again.'} /></Pressable> : <Loading />}</Plain>;
   // An older server has neither. The demo has nothing to show in them.
   const more = d.computers !== undefined && (!session.demo || d.computers || d.apps) ? <View style={n.pair2}><View style={n.half}><Button title="Computers" kind="secondary" onPress={() => nav.push('Computers')} /></View><View style={n.half}><Button title="Apps" kind="secondary" onPress={() => nav.push('CloudApps')} /></View></View> : null;
-  if (!probes.length) return <Page onRefresh={() => void reload()}>{more}<Setup demo={!!session.demo} /></Page>;
+  const phone = <Button title="Scan with this phone" kind="secondary" onPress={() => nav.push('PhoneScan')} />;
+  if (!probes.length) return <Page onRefresh={() => void reload()}>{phone}{more}<Setup demo={!!session.demo} /></Page>;
   const s = d.summary, q = [show === 'all' ? '' : 'show=' + show, search ? 'search=' + encodeURIComponent(search) : ''].filter(Boolean).join('&');
   const scan = (p: any, cidr: string) => act.run('scan' + p.id, async () => { await call('POST', '/network/scans', { endpoint_id: p.id, cidr }); await reload(); });
   const top = <View style={n.top}>
     {act.error && !ask ? <Notice text={act.error} /> : null}{error ? <Notice text={error} /> : null}
     {probes.map((p) => <Probe key={p.id} p={p} busy={act.busy === 'scan' + p.id} onScan={(c) => void scan(p, c)} />)}
-    {more}
+    {phone}{more}
     {canWrite && show === 'new' && s.new > 0 && !search ? <Button title="Mark all as known" kind="secondary" disabled={!!act.busy} onPress={() => { act.setError(''); setAsk({ title: 'Mark every new device as known?', text: 'Do this only if you recognize all ' + s.new + '. You can change each one later.', confirm: 'Mark as known', run: () => act.run('known', async () => {
       for (;;) { // the list comes in pages, and marking shortens it
         const page = await get('/network/devices?show=new&page_size=200');
