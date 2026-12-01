@@ -19,26 +19,26 @@ export function useRefresh(reload: () => void, busy: boolean) {
   }, [reload, busy]));
 }
 const devicePath = (id: string) => '/network/devices/' + encodeURIComponent(id);
-const bytes = (n: number) => (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + ' GB' : Math.round(n / 2 ** 20) + ' MB');
-const days = (s: number) => (s >= 172800 ? Math.floor(s / 86400) + ' days' : s >= 7200 ? Math.floor(s / 3600) + ' hours' : Math.max(1, Math.round(s / 60)) + ' min');
+export const bytes = (n: number) => (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + ' GB' : Math.round(n / 2 ** 20) + ' MB');
+export const days = (s: number) => (s >= 172800 ? Math.floor(s / 86400) + ' days' : s >= 7200 ? Math.floor(s / 3600) + ' hours' : Math.max(1, Math.round(s / 60)) + ' min');
 export function bits(n: any): string {
   if (n === null || n === undefined) return '';
   for (const [size, unit] of [[1e9, ' Gb/s'], [1e6, ' Mb/s'], [1e3, ' kb/s']] as const) if (n >= size) return (n / size >= 100 ? Math.round(n / size) : Number((n / size).toFixed(1))) + unit;
   return Math.round(n) + ' b/s';
 }
 
-/** A day in half hours: the highest value of each, as columns from one baseline. Nothing measured leaves a gap. */
-function Bars({ title, now, rows, value, max, format }: { title: string; now: string; rows: any[]; value: (r: any) => number | null; max?: number; format: (n: number) => string }) {
-  const cells: (number | null)[] = Array.from({ length: 48 }, () => null), end = Date.now();
-  for (const r of rows || []) { const v = value(r), i = 47 - Math.floor((end - +new Date(r.at)) / 1800e3); if (v !== null && v !== undefined && i >= 0 && i < 48) cells[i] = Math.max(cells[i] ?? 0, v); }
+/** A day (or more) in 48 parts: the highest value of each, as columns from one baseline. Nothing measured leaves a gap. */
+export function Bars({ title, now, rows, value, max, format, hours = 24 }: { title: string; now: string; rows: any[]; value: (r: any) => number | null; max?: number; format: (n: number) => string; hours?: number }) {
+  const cells: (number | null)[] = Array.from({ length: 48 }, () => null), end = Date.now(), long = hours > 48 ? hours / 24 + ' days' : hours + ' hours';
+  for (const r of rows || []) { const v = value(r), i = 47 - Math.floor(Math.max(0, end - +new Date(r.at)) / (hours * 75e3)); if (v !== null && v !== undefined && i >= 0 && i < 48) cells[i] = Math.max(cells[i] ?? 0, v); }
   const top = Math.max(0, ...cells.map((c) => c ?? 0)), scale = max || top || 1, any = cells.some((c) => c !== null);
-  return <Panel style={h.chart}><View accessible accessibilityLabel={`${title}, ${now}.` + (any ? ` Highest in the last 24 hours: ${format(top)}.` : '')}>
+  return <Panel style={h.chart}><View accessible accessibilityLabel={`${title}, ${now}.` + (any ? ` Highest in the last ${long}: ${format(top)}.` : '')}>
     <View style={h.line}><Text style={h.label}>{title}</Text><Text style={h.now}>{now}</Text></View>
     {any ? <><View style={h.bars}>{cells.map((c, i) => <View key={i} style={h.slot}>{c === null ? null : <View style={[h.bar, { height: `${Math.max(3, Math.min(100, (c / scale) * 100))}%` }]} />}</View>)}</View>
-      <View style={h.line}><Text style={h.axis}>24 h ago</Text><Text style={h.axis}>highest {format(top)}</Text><Text style={h.axis}>Now</Text></View></> : null}
+      <View style={h.line}><Text style={h.axis}>{hours > 48 ? long + ' ago' : hours + ' h ago'}</Text><Text style={h.axis}>highest {format(top)}</Text><Text style={h.axis}>Now</Text></View></> : null}
   </View></Panel>;
 }
-const percent = (n: number) => Math.round(n) + '%';
+export const percent = (n: number) => Math.round(n) + '%';
 
 /** The part of a device's screen that comes from SNMP. */
 export function HealthSections({ d }: { d: any }) {

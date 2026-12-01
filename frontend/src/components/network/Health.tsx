@@ -4,7 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { checkCves, getTraffic, ignoreCve, setProduct, watchPort, type Cve, type Health, type Port } from '../../api/network';
 import { bits, bytes, message, span, when } from './common';
 
-const SERIES = { in: ['Received', '#1fa588'], out: ['Sent', '#8a7bff'], cpu: ['Processor', '#1fa588'], mem: ['Memory', '#1fa588'] } as const;
+const SERIES = { in: ['Received', '#1fa588'], out: ['Sent', '#8a7bff'], cpu: ['Processor', '#1fa588'], mem: ['Memory', '#1fa588'], in_bps: ['Received', '#1fa588'], out_bps: ['Sent', '#8a7bff'], gateway_ms: ['Router', '#1fa588'], internet_ms: ['Internet', '#8a7bff'], signal: ['Wi-Fi signal', '#1fa588'], mbps: ['Download speed', '#1fa588'] } as const;
 type Key = keyof typeof SERIES;
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
@@ -25,7 +25,7 @@ export const Chart: React.FC<{ hours?: number; gap?: number; height?: number; ro
         <LineChart data={data} margin={{ top: 4, right: 6, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="#2a3148" vertical={false} />
           <XAxis dataKey="t" type="number" domain={[Date.now() - hours * 3600e3, Date.now()]} tickFormatter={hours > 24 ? day : clock} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="#2a3148" tickCount={4} />
-          <YAxis domain={[0, max ?? 'auto']} tickFormatter={format} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="transparent" width={70} tickCount={3} />
+          <YAxis domain={[0, max ?? 'auto']} tickFormatter={format} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="transparent" width={78} tickCount={3} />
           <Tooltip isAnimationActive={false} contentStyle={{ background: '#0f1117', border: '1px solid #2a3148', fontSize: 12 }} labelStyle={{ color: '#8892a4' }} itemStyle={{ color: '#e2e8f0' }} labelFormatter={(t) => (hours > 24 ? when(new Date(Number(t)).toISOString()) : clock(Number(t)))} formatter={(v, k) => [format(Number(v)), SERIES[k as Key]?.[0] ?? String(k)]} />
           {keys.map((k) => <Line key={k} dataKey={k} stroke={SERIES[k][1]} strokeWidth={2} strokeLinecap="round" dot={data.length < 3} activeDot={{ r: 4 }} isAnimationActive={false} />)}
         </LineChart>

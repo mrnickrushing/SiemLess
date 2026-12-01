@@ -9,7 +9,7 @@ import { bits, loadNetwork, meta, useRefresh } from './health';
 
 const RANGES = [['1', '1 hour'], ['24', '24 hours'], ['168', '7 days']] as const;
 const PARTS = ['Received', 'Sent'] as const, COLORS = { Received: '#1FA588', Sent: '#8A7BFF' };
-const volume = (n: number) => { for (const [size, unit] of [[1e12, ' TB'], [1e9, ' GB'], [1e6, ' MB'], [1e3, ' kB']] as const) if (n >= size) return (n / size >= 100 ? Math.round(n / size) : Number((n / size).toFixed(1))) + unit; return n + ' B'; };
+export const volume = (n: number) => { for (const [size, unit] of [[1e12, ' TB'], [1e9, ' GB'], [1e6, ' MB'], [1e3, ' kB']] as const) if (n >= size) return (n / size >= 100 ? Math.round(n / size) : Number((n / size).toFixed(1))) + unit; return n + ' B'; };
 const total = (x: any) => x.in + x.out;
 
 /** Average rates of each step, as columns from one baseline. A step nothing was reported for leaves a gap. */
