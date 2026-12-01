@@ -361,7 +361,7 @@ recorded: the server cannot read it. Opening a session raises a medium alert, an
 
 With an agent of version 1.8.0 or later, a device's page has **Inspect**: the agent asks the device everything it tells
 anybody, and the answer is kept on the server until the next one. It reads the same things as the phone's scanner (below), and also web
-pages behind TLS, every TLS version and the certificate's fingerprint. Every port means all 65,535.
+pages behind TLS, every TLS version and the certificate's fingerprint. Every port means all 65,535; that takes about three minutes on a device that answers on none.
 
 - The agent inspects only addresses in its own config's networks, and only behind the router named there, which it checks before
   every packet. No passwords are tried, redirects are not followed, and no other address is fetched because a device says so.

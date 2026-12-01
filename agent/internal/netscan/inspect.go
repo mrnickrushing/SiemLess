@@ -35,6 +35,10 @@ const (
 	maxFacts  = 400
 	maxBody   = 128 << 10
 	inspectIn = 10 * time.Minute
+	// Every port of a device that answers on none of them takes 65,535 / portWorkers * connTimeout, about three minutes.
+	portWorkers = 256
+	portsIn     = 5 * time.Minute
+	askIn       = 8 * time.Minute // what is known by then is the answer
 )
 
 // InspectPorts are what is tried, unless every port is.
@@ -193,16 +197,21 @@ func inspect(ctx context.Context, ip netip.Addr, may func() error, every bool) (
 			list[i] = i + 1
 		}
 	}
-	open, found := []int{}, make(chan int, len(list))
-	each(ctx, list, func(p int) {
+	open, found, started := []int{}, make(chan int, len(list)), time.Now()
+	scan, cancel := context.WithTimeout(ctx, portsIn)
+	defer cancel()
+	eachOf(scan, portWorkers, list, func(p int) {
 		if may() != nil {
 			return
 		}
-		if ok, _, _ := connect(ctx, ip, p, connTimeout); ok {
+		if ok, _, _ := connect(scan, ip, p, connTimeout); ok {
 			found <- p
 		}
 	})
 	close(found)
+	if scan.Err() != nil && ctx.Err() == nil {
+		f.add("Ports", "Note", "The time ran out before every port was tried")
+	}
 	for p := range found {
 		open = append(open, p)
 	}
@@ -221,6 +230,10 @@ func inspect(ctx context.Context, ip netip.Addr, may func() error, every bool) (
 	for _, p := range open[:min(len(open), 60)] {
 		if err := may(); err != nil {
 			return nil, err
+		}
+		if time.Since(started) > askIn {
+			f.add("Ports", "Note", "The time ran out before every open port was asked")
+			break
 		}
 		a.port(f, p)
 	}

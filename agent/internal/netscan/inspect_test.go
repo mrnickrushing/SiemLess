@@ -149,6 +149,12 @@ func TestADescriptionElsewhereIsNotFetched(t *testing.T) {
 	}
 }
 
+func TestEveryPortFitsTheTime(t *testing.T) {
+	if all := 65536 / portWorkers * connTimeout; all > portsIn || portsIn >= askIn || askIn+time.Minute > inspectIn {
+		t.Error(all)
+	}
+}
+
 func TestNothingIsSentToAQuietPort(t *testing.T) {
 	a, _ := lab(yes)
 	for p := range quietPorts {

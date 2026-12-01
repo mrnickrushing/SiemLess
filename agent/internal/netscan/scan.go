@@ -40,8 +40,10 @@ type Host struct {
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
 // each runs f for every item, a bounded number at a time.
-func each[T any](ctx context.Context, items []T, f func(T)) {
-	sem, wg := make(chan struct{}, workers), sync.WaitGroup{}
+func each[T any](ctx context.Context, items []T, f func(T)) { eachOf(ctx, workers, items, f) }
+
+func eachOf[T any](ctx context.Context, n int, items []T, f func(T)) {
+	sem, wg := make(chan struct{}, n), sync.WaitGroup{}
 	for _, it := range items {
 		if ctx.Err() != nil {
 			break
