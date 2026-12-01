@@ -5,6 +5,7 @@ Probes are endpoint agents with networks in their own config (agent/README.md). 
 """
 import uuid
 from datetime import timedelta
+from ipaddress import IPv4Address
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -19,7 +20,8 @@ from app.models.asset import Asset, NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
 from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkProbe, NetworkSample
 from app.routers.endpoints import online
-from app.services import network_cve, network_health as health_service, network_probe as service
+from app.services import (network_config as config_service, network_cve, network_health as health_service,
+                          network_probe as service, network_traffic as traffic_service)
 
 router = APIRouter(prefix="/network", tags=["network"], dependencies=[Depends(get_current_user)])
 WRITE = [Depends(require_human), Depends(require_analyst)]
@@ -36,7 +38,7 @@ def _probe_dict(p: NetworkProbe, ep: Endpoint, counts: dict, scan: Optional[Netw
     return {"id": ep.id, "hostname": ep.hostname, "online": online(ep), "isolated": ep.isolated, "networks": p.networks or [],
             "last_seen": ep.last_seen.isoformat() if ep.last_seen else None,
             "scan_interval_hours": p.scan_interval_hours, "alert_new": p.alert_new, "cve_daily": p.cve_daily,
-            "snmp": bool((ep.capabilities or {}).get("snmp")), "internet_up": p.internet_up,
+            **{k: bool((ep.capabilities or {}).get(k)) for k in ("snmp", "flows", "configs")}, "internet_up": p.internet_up,
             "internet_latency_ms": p.internet_latency_ms, "outages": p.outages or [], "devices": counts.get(ep.id, 0),
             "scan": service.scan_dict(scan) if scan else None}
 
@@ -89,6 +91,15 @@ async def network_map(endpoint_id: str, db: AsyncSession = Depends(get_db)) -> d
     if p is None or ep is None or ep.revoked:
         raise HTTPException(status_code=404, detail="Probe not found")
     return await health_service.topology(db, ep, p)
+
+
+@router.get("/probes/{endpoint_id}/traffic", summary="What routers and switches counted, by device and service")
+async def network_traffic(endpoint_id: str, hours: Literal["1", "24", "168"] = "24", exporter: Optional[IPv4Address] = None,
+                          device: Optional[IPv4Address] = None, db: AsyncSession = Depends(get_db)) -> dict:
+    p, ep = await db.get(NetworkProbe, endpoint_id), await db.get(Endpoint, endpoint_id)
+    if p is None or ep is None or ep.revoked:
+        raise HTTPException(status_code=404, detail="Probe not found")
+    return await traffic_service.view(db, ep, int(hours), str(exporter) if exporter else None, str(device) if device else None)
 
 
 @router.get("/probes/{endpoint_id}/history", summary="A probe's internet connection over the last day")
@@ -158,12 +169,13 @@ async def device(device_id: str, db: AsyncSession = Depends(get_db)) -> dict:
             .limit(1))).scalars().first()
     alerts = (await db.execute(select(Alert).where(
         Alert.tenant_id == d.tenant_id, or_(
-            Alert.dedup_key.in_([f"network-{k}:{d.id}" for k in ("new", "down", "snmp", "restart", "cpu", "mem")]),
+            Alert.dedup_key.in_([f"network-{k}:{d.id}" for k in ("new", "down", "snmp", "restart", "cpu", "mem", "backup")]),
+            Alert.dedup_key.like(f"network-config:{d.id}:%"),
             Alert.dedup_key.like(f"network-port:{d.id}:%"), Alert.dedup_key.like(f"network-cve:{d.id}:%")))
         .order_by(Alert.created_at.desc()).limit(5))).scalars()
     h = await db.get(NetworkHealth, d.id)
     return {**service.device_dict(d), "kind": health_service.kind(d, h),
-            "health": await health_service.detail(db, d, h) if h else None, "probe": ep.hostname if ep else None, "probe_online": bool(ep and online(ep)),
+            "health": await health_service.detail(db, d, h) if h else None, "config": await config_service.detail(db, d), "probe": ep.hostname if ep else None, "probe_online": bool(ep and online(ep)),
             "history": await service.history(db, d.id),
             "asset": {"id": asset.id, "hostname": asset.hostname, "cve_count": asset.cve_count} if asset else None,
             "alerts": [{"id": str(a.id), "title": a.title, "severity": a.severity, "status": a.status,
@@ -289,6 +301,24 @@ async def ignore_cve(device_id: str, cve_id: str, body: IgnoreIn, db: AsyncSessi
     c.ignored = body.ignored
     await db.commit()
     return {"ignored": c.ignored}
+
+
+@router.post("/devices/{device_id}/configs", dependencies=WRITE, status_code=status.HTTP_202_ACCEPTED,
+             summary="Have the agent back up a device's configuration now")
+async def back_up(device_id: str, db: AsyncSession = Depends(get_db), username: str = Depends(get_current_user)) -> dict:
+    d = await _device(db, device_id)
+    await _ask(config_service.back_up_now(db, d, username))
+    return {"waiting": True}
+
+
+# Configurations say how a network is defended, so reading one takes an analyst, like changing something does.
+@router.get("/devices/{device_id}/configs/{version_id}", dependencies=WRITE, summary="One version, and what it changed")
+async def config_version(device_id: str, version_id: str, against: Optional[str] = Query(None, max_length=36),
+                         db: AsyncSession = Depends(get_db)) -> dict:
+    found = await config_service.version(db, await _device(db, device_id), version_id, against)
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such version")
+    return found
 
 
 class ScanIn(BaseModel):

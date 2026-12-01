@@ -7,5 +7,6 @@
   "poll_sec": 15,
   "allow_atomic": false,
   "networks": [],
-  "snmp": []
+  "snmp": [],
+  "configs": []
 }

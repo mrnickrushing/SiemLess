@@ -50,3 +50,25 @@ func TestACredentialEveryoneCanReadIsRefused(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestFlowsAndConfigsStayInsideTheNetworks(t *testing.T) {
+	dev := `{"device":"192.168.1.2","type":"ios","user":"u","key":"/k","known_hosts":"/h"}`
+	flows := `"flows":{"listen":["192.168.1.5:2055"],"exporters":["192.168.1.1"]}`
+	if err := load(t, flows+`,"configs":[`+dev+`]`, 0o600); err != nil && runtime.GOOS != "windows" {
+		t.Error(err)
+	}
+	for why, body := range map[string]string{
+		"flows: 8.8.8.8 is not":   strings.Replace(flows, "192.168.1.1\"", "8.8.8.8\"", 1),
+		"configs: 10.0.0.1 is":    `"configs":[` + strings.Replace(dev, "192.168.1.2", "10.0.0.1", 1) + `]`,
+		"listed twice":            `"configs":[` + dev + `,` + dev + `]`,
+		"backup_dir is a full":    `"backup_dir":"x"`,
+		"full paths of key":       `"configs":[` + strings.Replace(dev, "/k", "k", 1) + `]`,
+		"one to eight exporters":  `"flows":{"listen":["192.168.1.5:2055"]}`,
+		"one to four addresses":   `"flows":{}`,
+		"not an address with a p": `"flows":{"listen":[":2055"],"exporters":["192.168.1.1"]}`,
+	} {
+		if err := load(t, body, 0o600); err == nil || !strings.Contains(err.Error(), why) {
+			t.Error(why, err)
+		}
+	}
+}

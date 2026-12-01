@@ -37,7 +37,7 @@ class EndpointCommand(TenantMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     endpoint_id: Mapped[str] = mapped_column(String(36), ForeignKey("endpoints.id", ondelete="CASCADE"),
                                              nullable=False, index=True)
-    kind: Mapped[str] = mapped_column(String(30), nullable=False)        # isolate | unisolate | inventory | atomic | net_scan | net_tool
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)        # isolate | unisolate | inventory | atomic | net_scan | net_tool | net_config
     params: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")  # pending|sent|done|failed|expired
     requested_by: Mapped[str] = mapped_column(String(255), nullable=False)

@@ -1,0 +1,17 @@
+## Last commit: 2026-11-30 10:00:00 UTC by admin
+set version 21.4R3
+set system host-name edge
+set system root-authentication encrypted-password "$6$ZQ$ZQroot"
+set system login user joe class super-user
+set system login user joe authentication encrypted-password "$6$ZQ$ZQjoe"
+set system login user joe authentication ssh-rsa "ssh-rsa ZQAAAA joe@host"
+set system radius-server 10.0.0.1 secret "$9$ZQrad"
+set system tacplus-server 10.0.0.2 secret "$9$ZQtac"
+set snmp community ZQpublic authorization read-only
+set snmp trap-group ZQgroup version v2
+set snmp v3 usm local-engine user u authentication-sha authentication-key "$9$ZQv3"
+set security ike policy p pre-shared-key ascii-text "$9$ZQike"
+set protocols bgp group g authentication-key "$9$ZQbgp"
+set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication md5 1 key "$9$ZQospf"
+set interfaces ge-0/0/0 unit 0 family inet address 192.168.1.1/24
+set security policies from-zone trust to-zone untrust policy allow match application any

@@ -1,0 +1,50 @@
+package network
+
+config interface 'lan'
+	option device 'br-lan'
+	option ipaddr '192.168.1.1'
+
+config interface 'wan'
+	option proto 'pppoe'
+	option username 'user'
+	option password 'ZQpppoe'
+
+config interface 'wg0'
+	option private_key 'ZQwgkey='
+
+config wireguard_wg0
+	option preshared_key 'ZQwgpsk='
+
+package wireless
+
+config wifi-iface 'default'
+	option ssid 'home'
+	option encryption 'psk2'
+	option key 'ZQ it'\''s wifi'
+	option sae_password 'ZQsae'
+	option wpakey 'ZQwpa'
+
+package snmpd
+
+config com2sec 'ZQpublic'
+	option secname 'ro'
+	option community 'ZQpublic'
+
+package ddns
+
+config service 'd'
+	option password 'ZQddns'
+	option update_url 'http://u:ZQurl@example.com/?token=ZQtok'
+
+package openvpn
+
+config openvpn 'x'
+	option key '-----BEGIN PRIVATE KEY-----
+ZQvpn
+-----END PRIVATE KEY-----'
+	option port '1194'
+
+package system
+
+config system
+	option hostname 'gw'

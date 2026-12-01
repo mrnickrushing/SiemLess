@@ -8,23 +8,25 @@ const SERIES = { in: ['Received', '#1fa588'], out: ['Sent', '#8a7bff'], cpu: ['P
 type Key = keyof typeof SERIES;
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
+const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
 /** A day on one axis, with gaps where nothing was measured. */
-const Chart: React.FC<{ rows: ({ at: string } & Partial<Record<Key, number | null>>)[]; keys: Key[]; format: (n: number) => string; max?: number; label: string }> = ({ rows, keys, format, max, label }) => {
+export const Chart: React.FC<{ hours?: number; gap?: number; height?: number; rows: ({ at: string } & Partial<Record<Key, number | null>>)[]; keys: Key[]; format: (n: number) => string; max?: number; label: string }> = ({ rows, keys, format, max, label, hours = 24, gap = 900e3, height = 92 }) => {
   const data: Record<string, number | null>[] = [];
   rows.forEach((r) => {
     const t = +new Date(r.at), last = data[data.length - 1]?.t;
-    if (last && t - last > 900e3) data.push({ t: last + 1, ...Object.fromEntries(keys.map((k) => [k, null])) });
+    if (last && t - last > gap) data.push({ t: last + 1, ...Object.fromEntries(keys.map((k) => [k, null])) });
     data.push({ t, ...Object.fromEntries(keys.map((k) => [k, r[k] ?? null])) });
   });
   return (
     <figure aria-label={label}>
       {keys.length > 1 && <figcaption className="flex gap-4 text-[11px] text-cyber-text mb-1">{keys.map((k) => <span key={k} className="flex items-center gap-1.5"><span className="w-3 h-0.5" style={{ background: SERIES[k][1] }} />{SERIES[k][0]}</span>)}</figcaption>}
-      <ResponsiveContainer width="100%" height={92}>
+      <ResponsiveContainer width="100%" height={height}>
         <LineChart data={data} margin={{ top: 4, right: 6, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="#2a3148" vertical={false} />
-          <XAxis dataKey="t" type="number" domain={[Date.now() - 86400e3, Date.now()]} tickFormatter={clock} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="#2a3148" tickCount={4} />
-          <YAxis domain={[0, max ?? 'auto']} tickFormatter={format} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="transparent" width={62} tickCount={3} />
-          <Tooltip isAnimationActive={false} contentStyle={{ background: '#0f1117', border: '1px solid #2a3148', fontSize: 12 }} labelStyle={{ color: '#8892a4' }} itemStyle={{ color: '#e2e8f0' }} labelFormatter={(t) => clock(Number(t))} formatter={(v, k) => [format(Number(v)), SERIES[k as Key]?.[0] ?? String(k)]} />
+          <XAxis dataKey="t" type="number" domain={[Date.now() - hours * 3600e3, Date.now()]} tickFormatter={hours > 24 ? day : clock} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="#2a3148" tickCount={4} />
+          <YAxis domain={[0, max ?? 'auto']} tickFormatter={format} tick={{ fill: '#8892a4', fontSize: 10 }} stroke="transparent" width={70} tickCount={3} />
+          <Tooltip isAnimationActive={false} contentStyle={{ background: '#0f1117', border: '1px solid #2a3148', fontSize: 12 }} labelStyle={{ color: '#8892a4' }} itemStyle={{ color: '#e2e8f0' }} labelFormatter={(t) => (hours > 24 ? when(new Date(Number(t)).toISOString()) : clock(Number(t)))} formatter={(v, k) => [format(Number(v)), SERIES[k as Key]?.[0] ?? String(k)]} />
           {keys.map((k) => <Line key={k} dataKey={k} stroke={SERIES[k][1]} strokeWidth={2} strokeLinecap="round" dot={data.length < 3} activeDot={{ r: 4 }} isAnimationActive={false} />)}
         </LineChart>
       </ResponsiveContainer>

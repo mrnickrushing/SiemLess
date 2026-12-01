@@ -1,0 +1,4 @@
+add name=bridge1 protocol-mode=rstp
+allow ssh from office
+dst-port=22 protocol=tcp src-address=192.168.1.0/24
+address=192.168.1.1/24

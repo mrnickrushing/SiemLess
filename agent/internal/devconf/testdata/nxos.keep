@@ -1,0 +1,4 @@
+hostname leaf1
+feature bgp
+description spine
+neighbor 10.0.0.1

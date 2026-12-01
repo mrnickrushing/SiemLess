@@ -65,7 +65,7 @@ _ENROLL_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
 # endpoint: one enrolled endpoint agent: its own heartbeat, commands, inventory, and log shipping.
 _ENDPOINT_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
     ("POST", re.compile(f"^{_API}/ingest/lines$")),
-    ("POST", re.compile(f"^{_API}/endpoints/self/(heartbeat|inventory|network|network/health)$")),
+    ("POST", re.compile(f"^{_API}/endpoints/self/(heartbeat|inventory|network|network/(health|traffic|config))$")),
     ("POST", re.compile(f"^{_API}/endpoints/self/network/scans/[0-9a-fA-F-]{{36}}$")),
     ("GET", re.compile(f"^{_API}/endpoints/self/commands$")),
     ("POST", re.compile(f"^{_API}/endpoints/self/commands/[0-9a-fA-F-]{{36}}/result$")),

@@ -1,13 +1,13 @@
 # Network section
 
 Finds the devices on your own networks, tells you about new ones, watches the ones you choose, and reads the health of
-switches and routers: load, ports, traffic, how they are connected, and known vulnerabilities. It is in the web
-console under **Investigate → Network** and in the iOS app under **More → Network**.
+switches and routers: load, ports, traffic, how they are connected, and known vulnerabilities. It also shows what the
+traffic is about and notices when a device's configuration changes. It is in the web console under **Investigate → Network** and in the iOS app under **More → Network**.
 
 ## How it works
 
 A hosted server cannot see your network, so the work is done by the [endpoint agent](../agent/README.md) (1.2.0 or
-later, 1.3.0 for SNMP) on a machine there. An agent becomes a *probe* when its own config file lists networks:
+later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations) on a machine there. An agent becomes a *probe* when its own config file lists networks:
 
 ```json
 { "networks": ["192.168.1.0/24"] }
@@ -38,6 +38,8 @@ including what a name resolves to, so a compromised server or account cannot mak
 | Health | With SNMP: processor, memory, how long it runs, model, firmware and serial number, every 2 minutes |
 | Ports | With SNMP: state, speed, traffic, errors and what is connected. A port that leads to another network device, or that you chose, raises a high alert when it goes down |
 | Map | With SNMP: what is connected to what, read every half hour |
+| Traffic | With NetFlow, IPFIX or sFlow: how much each device receives and sends, and over which services, for 7 days |
+| Configurations | With SSH: hourly backups of switches, routers and firewalls, an alert when one changes, and what changed |
 | Vulnerabilities | Known ones for the product and version a device reports, when you ask or daily |
 
 Alerts are ordinary alerts: they reach the app's notifications, e-mail and Slack as you have set those up.
@@ -93,12 +95,92 @@ attackers, and that is listed for this very version, raises a high alert once.
   other hardware or software are marked. Set aside what does not apply.
 - This product uses the NVD API but is not endorsed or certified by the NVD.
 
+## Traffic by device and service
+
+Many routers, firewalls and switches can send summaries of their traffic. Let the agent listen for them:
+
+```json
+{
+  "networks": ["192.168.1.0/24"],
+  "flows": {
+    "listen": ["192.168.1.5:2055"],
+    "exporters": ["192.168.1.1"]
+  }
+}
+```
+
+`listen` is the agent's own address, one to four of them; `exporters` are the devices that send, one to eight, inside
+`networks`. Restart the agent, let that UDP port through the machine's firewall, and switch the export on in the device.
+NetFlow 5 and 9, IPFIX and sFlow 5 are understood.
+
+- **Only summaries.** Which device, which port, how many bytes. What was in the traffic never reaches the agent.
+- **Whom devices talk to is left out** unless you add `"peers": true`. Without it those addresses do not leave the agent.
+- Packets from any other sender are dropped before they are looked at. UDP senders can be forged, so somebody on the
+  network can make up numbers; use a separate network for this if that matters.
+- If the device only looks at one packet in so many and does not say so, add `"sampling": {"192.168.1.1": 1000}`.
+- A report covers five minutes. If the server cannot be reached, the agent keeps the last two hours of them.
+
+Services are named by port, so a service on an unusual port is named wrong, and everything inside HTTPS is "Web (TLS)".
+What several exporters counted is never added together, since the same traffic passes them all. Traffic between two of
+your devices counts for both. IPv6 is counted but not told apart by device.
+
+## Configuration backups
+
+The agent logs in over SSH once an hour, runs one command that prints the configuration, and keeps it.
+
+```json
+{
+  "networks": ["192.168.1.0/24"],
+  "configs": [
+    {"device": "192.168.1.2", "type": "ios", "user": "backup",
+     "key": "/etc/siemless/backup_key", "known_hosts": "/etc/siemless/known_hosts"}
+  ]
+}
+```
+
+1. Make a key without a passphrase: `ssh-keygen -t ed25519 -N "" -f /etc/siemless/backup_key` (`-t rsa -b 3072` for
+   devices that do not know Ed25519). It must be readable by the agent's user only.
+2. In the device, create an account that may only read, and give it that key. If it can, let it log in from the
+   agent's address only, and switch paging off.
+3. Record the device's own key: `ssh-keyscan 192.168.1.2 >> /etc/siemless/known_hosts`, and **compare its fingerprint
+   with what the device shows on its console** (`ssh-keygen -lf /etc/siemless/known_hosts`).
+4. Restart the agent.
+
+| `type` | Command |
+| --- | --- |
+| `ios`, `nxos`, `eos` | `show running-config` |
+| `junos` | <code>show configuration &#124; display set &#124; no-more</code> |
+| `routeros` | `/export` |
+| `fortios` | `show` |
+| `openwrt` | `uci export` |
+| `pfsense`, `opnsense` | `cat /conf/config.xml` |
+
+- It uses the machine's OpenSSH client with fixed settings: keys only, never a password, and **never a device whose key
+  is not in that file**. `port` is 22 unless you say otherwise. `"legacy": true` accepts the old algorithms some devices
+  need, for that device only.
+- **The server cannot choose a command, a device or an account.** It can only ask for a backup of a device in that list.
+- **Complete backups stay on the agent's machine**, in `configs` next to its state file (or `backup_dir`), 30 versions of
+  each, readable by the agent's user only. They contain every password of the device: treat that machine accordingly.
+- **The server gets a copy without passwords and keys.** Each is replaced by a mark such as `<removed:1a2b3c4d>`, made
+  with a secret that stays on the agent, so a changed password shows as a change. FortiOS scrambles its passwords anew
+  each time, so there a changed password does not show.
+- Removing works by words and shapes (password, secret, key, community, hashes, certificates and more) and rather takes
+  too much. **It cannot know every vendor's syntax.** A password in a place nothing hints at, such as a description or a
+  banner, is not recognized. Look at the first version of each device, and do not put passwords in descriptions.
+- Reading a configuration takes an analyst account. Others, the AI agent and the demo only see that it changed. Alerts,
+  and so e-mails and notifications, only say how many lines did.
+
+The server keeps 50 versions of each device. A change raises a medium alert, and so do three failed backups in a row of a
+device that worked before; that one resolves itself. Nothing is ever written to a device, so restoring is up to you.
+
 ## Limits
 
 - A device is recognized by its hardware address. Beyond a router the agent cannot see those, so it goes by IP address.
   A phone that changes its private address looks like a new device.
 - What a device looks like (printer, camera and so on) is a guess from its open ports.
-- TCP only, IPv4 only. No traceroute, traffic flows or switch configurations.
+- TCP only, IPv4 only. No traceroute.
+- Traffic and configuration backups were tested with generated packets and with real SSH servers that play the devices
+  listed above, not with the devices themselves.
 - Without SNMP on the switches and routers there is no map, load or traffic. The newer LLDP-V2 tables are not read.
 - Traffic is the average between two readings, so short peaks do not show.
 - Scan and tool requests reach the agent the next time it asks, within about 15 seconds.

@@ -1,0 +1,5 @@
+option ipaddr '192.168.1.1'
+option ssid 'home'
+option port '1194'
+option hostname 'gw'
+option encryption

@@ -1,0 +1,3 @@
+hostname sw1
+description to core
+management api http-commands
