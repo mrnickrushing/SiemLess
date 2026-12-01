@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     # MSSP multi-tenancy: organizations are tenants; PostgreSQL row-level security isolates them.
     # Let admins scan private networks from the server itself. Off: scans run through agents on those networks.
     NETWORK_SCAN_FROM_SERVER: bool = False
+    # Pass approved remote actions and sessions on to agents whose own config allows them. Never in DEMO_MODE.
+    REMOTE_CONTROL: bool = False
     MULTI_TENANT: bool = False
     PROVIDER_TENANT: str = "default"              # the organization whose staff see every tenant
     # ClickHouse event store (optional): events are also written there for long retention and fast queries.

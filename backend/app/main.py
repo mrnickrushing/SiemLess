@@ -388,7 +388,7 @@ app.add_middleware(
 
 _AUDIT_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # High-volume, non-administrative writes that would drown the audit log.
-_AUDIT_SKIP_PREFIXES = ("/api/v1/ingest/", "/api/v1/ai/copilot/chat", "/api/v1/search/query")
+_AUDIT_SKIP_PREFIXES = ("/api/v1/ingest/", "/api/v1/endpoints/self/relay/", "/api/v1/ai/copilot/chat", "/api/v1/search/query")
 
 
 @app.middleware("http")
@@ -470,6 +470,10 @@ app.include_router(packs_router.router, prefix=_API_PREFIX)
 app.include_router(endpoints_router.router, prefix=_API_PREFIX)
 app.include_router(purple_router.router, prefix=_API_PREFIX)
 app.include_router(dashboards_router.router, prefix=_API_PREFIX)
+from app.routers import remote as remote_router  # noqa: E402
+
+app.include_router(remote_router.relay_router, prefix=_API_PREFIX)
+app.include_router(remote_router.router, prefix=_API_PREFIX)
 
 
 @app.exception_handler(RequestValidationError)

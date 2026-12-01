@@ -7,9 +7,10 @@ Trust model
   ``endpoint``-scoped token, which reaches only ``/endpoints/self/*`` and
   ``POST /ingest/lines``. Revoking an endpoint deletes that token.
 * Commands are a fixed set (``isolate``, ``unisolate``, ``inventory``,
-  ``atomic``, ``net_scan``, ``net_tool``, ``net_config``). The agent implements each one itself;
+  ``atomic``, ``net_scan``, ``net_tool``, ``net_config``, ``remote_action``, ``remote_open``). The agent implements each one itself;
   the server never sends a command line. The network ones name an address, which
-  the agent refuses unless its own config lists that network. ``atomic`` sends a test id from the agent's built-in catalog,
+  the agent refuses unless its own config lists that network. The remote ones carry an
+  approval that the agent checks with keys the server does not have. ``atomic`` sends a test id from the agent's built-in catalog,
   and the agent refuses it unless it was started with ``--allow-atomic``.
 * Isolation is containment: humans (analyst or admin, never an AI agent
   token) or an approval-gated playbook can request it.
@@ -59,10 +60,11 @@ def endpoint_dict(ep: Endpoint) -> dict:
 
 
 def command_dict(c: EndpointCommand) -> dict:
-    return {"id": c.id, "endpoint_id": c.endpoint_id, "kind": c.kind, "params": c.params or {}, "status": c.status,
+    remote = c.kind.startswith("remote_")  # shown in /remote, to those who may see it
+    return {"id": c.id, "endpoint_id": c.endpoint_id, "kind": c.kind, "params": {} if remote else c.params or {}, "status": c.status,
             "requested_by": c.requested_by, "reason": c.reason,
             "created_at": c.created_at.isoformat() if c.created_at else None,
-            "finished_at": c.finished_at.isoformat() if c.finished_at else None, "result": c.result}
+            "finished_at": c.finished_at.isoformat() if c.finished_at else None, "result": None if remote else c.result}
 
 
 async def queue_command(db: AsyncSession, ep: Endpoint, kind: str, *, requested_by: str,
@@ -151,6 +153,8 @@ async def heartbeat(body: HeartbeatIn, ep: Endpoint = Depends(current_endpoint),
 
 @router.get("/self/commands", summary="Fetch pending commands (endpoint token)")
 async def fetch_commands(ep: Endpoint = Depends(current_endpoint), db: AsyncSession = Depends(get_db)) -> list:
+    from app.services import remote
+
     now = _now()
     rows = (await db.execute(select(EndpointCommand).where(
         EndpointCommand.endpoint_id == ep.id, EndpointCommand.status == "pending")
@@ -160,8 +164,13 @@ async def fetch_commands(ep: Endpoint = Depends(current_endpoint), db: AsyncSess
         if c.created_at and now - c.created_at > COMMAND_TTL:
             c.status, c.finished_at = "expired", now
             continue
+        if c.kind == "remote_action" and now - c.created_at > remote.ACTION_TTL:
+            c.status, c.finished_at, c.params = "expired", now, {}
+            continue
         c.status, c.sent_at = "sent", now
         out.append({"id": c.id, "kind": c.kind, "params": c.params or {}})
+        if c.kind == "remote_action":
+            c.params = {}  # an approval is not kept
     await db.commit()
     return out
 
@@ -178,6 +187,12 @@ async def command_result(command_id: str, body: ResultIn, ep: Endpoint = Depends
     c = await db.get(EndpointCommand, command_id)
     if c is None or c.endpoint_id != ep.id:
         raise HTTPException(status_code=404, detail="no such command for this endpoint")
+    if c.kind.startswith("remote_"):
+        from app.services import remote
+        c.status, c.finished_at = "done" if body.ok else "failed", _now()
+        await remote.finished(db, c, body.ok, body.output, body.details or {})
+        await db.commit()
+        return {"ok": True}
     c.status = "done" if body.ok else "failed"
     c.finished_at = _now()
     c.result = {"ok": body.ok, "output": body.output[-20000:], "details": body.details or {}}

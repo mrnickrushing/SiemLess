@@ -440,7 +440,7 @@ async def sweep(db: AsyncSession) -> int:
 
 async def sweep_loop() -> None:
     from app.database import AsyncSessionLocal
-    from app.services import cloud_apps, computers, network_traffic
+    from app.services import cloud_apps, computers, network_traffic, remote
 
     # After the server itself was away, give the probes time to report before calling them offline.
     await asyncio.sleep(OFFLINE_AFTER.total_seconds())
@@ -450,12 +450,14 @@ async def sweep_loop() -> None:
             async with AsyncSessionLocal() as db:
                 await sweep(db)
                 await computers.sweep(db)
+                await remote.tidy(db)
                 if rounds % 60 == 0:
                     await db.execute(delete(NetworkSample).where(NetworkSample.bucket < func.now() - HISTORY))
                     await db.execute(delete(NetworkMetric).where(NetworkMetric.bucket < func.now() - HISTORY))
                     await network_traffic.clean(db)
                     await computers.clean_up(db)
                     await cloud_apps.clean_up(db)
+                    await remote.clean_up(db)
                     await db.commit()
         except asyncio.CancelledError:
             raise

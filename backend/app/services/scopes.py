@@ -69,6 +69,8 @@ _ENDPOINT_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
     ("POST", re.compile(f"^{_API}/endpoints/self/network/scans/[0-9a-fA-F-]{{36}}$")),
     ("GET", re.compile(f"^{_API}/endpoints/self/commands$")),
     ("POST", re.compile(f"^{_API}/endpoints/self/commands/[0-9a-fA-F-]{{36}}/result$")),
+    ("POST", re.compile(f"^{_API}/endpoints/self/relay/[0-9a-f-]{{36}}/(send|end)$")),
+    ("GET", re.compile(f"^{_API}/endpoints/self/relay/[0-9a-f-]{{36}}/recv$")),
 )
 
 # scim: an identity provider's provisioning connector. Users only.
@@ -82,7 +84,7 @@ _SCIM_ALLOW: tuple[tuple[str, re.Pattern], ...] = tuple(
 # integration configuration, user and token administration).
 _READONLY_DENY_GET: tuple[re.Pattern, ...] = tuple(
     re.compile(f"^{_API}{p}(/.*)?$")
-    for p in (r"/admin", r"/auth/oidc/configs", r"/connectors", r"/integrations", r"/threat-feeds", r"/retention")
+    for p in (r"/admin", r"/auth/oidc/configs", r"/connectors", r"/integrations", r"/threat-feeds", r"/retention", r"/remote")
 )
 # readonly: the only POSTs allowed — none of them stores or changes anything,
 # except /demo/replay, which only replays the scripted demo (rate-limited), and
