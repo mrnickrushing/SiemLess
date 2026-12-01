@@ -127,6 +127,7 @@ export async function deleteAccount(password: string): Promise<void> {
   if (r.status === 404 || r.status === 405) throw new Error('This server cannot delete accounts from the app. Ask its administrator.');
   const data = await json(r);
   if (!r.ok) throw new Error(reason(data, r.status >= 500 ? SERVER_TROUBLE : 'The account could not be deleted.'));
+  await unpairAll(session!).catch(() => undefined);
   await clear();
 }
 
@@ -143,6 +144,7 @@ export async function signOut(): Promise<void> {
   const old = session;
   await clear();
   if (!old) return;
+  if (!old.demo) await unpairAll(old).catch(() => undefined);
   const path = old.demo ? '/api/v1/auth/logout' : '/api/v1/auth/mobile/logout';
   await post(old.api_url + path, old.demo ? {} : { refresh_token: old.refresh_token }).catch(() => undefined);
 }
@@ -193,6 +195,48 @@ export async function call(method: Method, path: string, body?: unknown): Promis
     if (/^Parse error/.test(detail)) throw new Error('That search is incomplete or not valid.');
     throw new Error(detail && r.status !== 500 ? detail : r.status >= 500 ? SERVER_TROUBLE : 'The request failed (' + r.status + ').');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pairings: what this phone needs to approve things on computers. They stay here and are never sent anywhere.
+
+/** `host` is what the user called it when pairing: a server that mixes names up cannot change what is being approved. */
+export type Pairing = { id: string; host: string; approver: string; secret: string };
+const PAIRS_KEY = 'pairings', MAX_PAIRS = 12; // the Keychain is meant for small values
+let pairing: Promise<unknown> = Promise.resolve();
+
+async function stored(): Promise<(Pairing & { owner: string })[]> {
+  const raw = await SecureStore.getItemAsync(PAIRS_KEY);
+  const v = raw ? JSON.parse(raw) : [];
+  return Array.isArray(v) ? v : [];
+}
+const owner = () => { if (!session || session.demo) throw new Error('Sign in first.'); return session.api_url + ' ' + session.username; };
+
+/** Those of the account that is signed in. */
+export async function pairings(): Promise<Pairing[]> {
+  if (!session || session.demo) return [];
+  const me = owner();
+  return (await stored()).filter((p) => p.owner === me);
+}
+
+/** Pairs with a computer, or forgets it. */
+export function pair(p: Pairing | { id: string; secret: null }): Promise<void> {
+  const next = pairing.catch(() => undefined).then(async () => {
+    const me = owner(), rest = (await stored()).filter((x) => x.owner !== me || x.id !== p.id);
+    if (p.secret !== null) {
+      if (rest.length >= MAX_PAIRS) throw new Error(`A phone can be paired with ${MAX_PAIRS} computers. Remove one first.`);
+      rest.push({ ...(p as Pairing), owner: me });
+    }
+    await SecureStore.setItemAsync(PAIRS_KEY, JSON.stringify(rest), STORE);
+  });
+  pairing = next;
+  return next;
+}
+
+/** Signing out takes this account's pairings along. */
+async function unpairAll(of: Session): Promise<void> {
+  const rest = (await stored().catch(() => [])).filter((p) => p.owner !== of.api_url + ' ' + of.username);
+  if (rest.length) await SecureStore.setItemAsync(PAIRS_KEY, JSON.stringify(rest), STORE); else await SecureStore.deleteItemAsync(PAIRS_KEY);
 }
 
 export const get = (path: string) => call('GET', path);

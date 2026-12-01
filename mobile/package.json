@@ -7,6 +7,7 @@
     "start": "expo start",
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
+    "test": "node --test --import ./tests/resolve.mjs tests/approve.test.mjs",
     "export:ios": "expo export --platform ios"
   },
   "dependencies": {
