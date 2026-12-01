@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -145,6 +146,15 @@ func TestADescriptionElsewhereIsNotFetched(t *testing.T) {
 	}
 	if _, err := c.Get("http://localhost:1/"); err == nil || !strings.Contains(err.Error(), "another address") {
 		t.Error(err)
+	}
+}
+
+func TestNothingIsSentToAQuietPort(t *testing.T) {
+	a, _ := lab(yes)
+	for p := range quietPorts {
+		if _, err := a.client().Get("http://127.0.0.1:" + strconv.Itoa(p) + "/"); err == nil || !strings.Contains(err.Error(), "nothing is sent") {
+			t.Error(p, err)
+		}
 	}
 }
 

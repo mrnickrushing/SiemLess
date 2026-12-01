@@ -73,6 +73,7 @@ async def test_hostile_answers_are_cut_down(ready):
     assert x["ports"] == [80, 443] and x["every"] is False
     assert x["facts"][0] == {"section": "ab", "label": "x" * 60, "value": "y" * 300} and x["facts"][1] == {"section": "Other", "label": "n", "value": "5"}
     assert len(x["facts"]) <= 400
+    assert all(f["label"] and f["value"] for f in x["facts"]) and len(x["facts"]) == 400 - 4
     for bad in ({"facts": "x", "ports": {"a": 1}}, {"facts": None, "ports": None}):
         await ask(p, d)
         await answer(p, **bad)
@@ -123,7 +124,10 @@ async def test_an_agent_that_never_answers_does_not_block(ready):
         await db.commit()
     x = (await seen(p, d))["inspection"]
     assert x["status"] == "failed" and "did not finish" in x["error"]
+    old = [c for c in await p.commands() if c["kind"] == "net_tool"]
     assert (await ask(p, d)).status_code == 202
+    await answer(p, cid=old[0]["id"])  # too late: it answers a question nobody asks any more
+    assert (await seen(p, d))["inspection"]["status"] == "waiting"
 
 
 async def test_a_probe_gets_only_so_many_at_once(ready):
@@ -176,6 +180,7 @@ async def test_vendors(ready):
 
     p, d = ready
     assert vendor("00:00:0c:01:02:03") == "Cisco Systems, Inc" and vendor("00:00:0C:01:02:03") and vendor(None) is None
+    assert vendor("02:60:8c:01:02:03") is None  # on the list, but this bit says that the device made it up
     assert vendor("02:00:0c:01:02:03") is None and vendor("zz") is None and vendor("ff") is None
     assert d["192.168.77.1"]["vendor"] == vendor(MAC)
 

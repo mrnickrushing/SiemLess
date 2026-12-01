@@ -113,6 +113,9 @@ func (a *asker) dial(network string, port int, d time.Duration) (net.Conn, error
 	if err := a.may(); err != nil {
 		return nil, err
 	}
+	if network == "tcp" && quietPorts[port] { // a device may name one of them as the place of its description
+		return nil, errors.New("nothing is sent to that port")
+	}
 	c, err := (&net.Dialer{Timeout: d}).DialContext(a.ctx, network, netip.AddrPortFrom(a.ip, uint16(port)).String())
 	if err != nil {
 		return nil, err
