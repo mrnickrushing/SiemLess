@@ -3,6 +3,16 @@
   "releases": [
     {
       "version": "1.0.0",
+      "build": 5,
+      "date": "2026-12-01",
+      "notes": [
+        "Network scanner on the phone: find and inspect the devices of the Wi-Fi it is on",
+        "Deep inspection of devices, and the Wi-Fi around a computer that runs the agent",
+        "Ready for the pocket radio, which shows the Wi-Fi around the phone"
+      ]
+    },
+    {
+      "version": "1.0.0",
       "build": 4,
       "date": "2026-12-01",
       "notes": [
