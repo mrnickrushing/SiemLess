@@ -128,7 +128,7 @@ async def test_many_new_devices_are_one_alert_and_can_be_switched_off(probe):
     await probe.scan(*[host(n, f"a4:2b:b0:00:01:{n:02x}") for n in range(10, 30)])
     assert len(await probe.alerts("network-new")) == 1
     r = await probe.admin.patch(f"/network/probes/{probe.id}", json={"alert_new": False, "scan_interval_hours": 24})
-    assert r.json() == {"alert_new": False, "scan_interval_hours": 24}
+    assert r.json() == {"alert_new": False, "scan_interval_hours": 24, "cve_daily": False}
     await probe.scan(host(99, "a4:2b:b0:00:00:99"))
     assert len(await probe.alerts("network-new")) == 1
 

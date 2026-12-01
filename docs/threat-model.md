@@ -66,6 +66,10 @@ risks that are **accepted** or **open**.
 | **Elevation**: reaching internal services through the server itself | Scanning from the server is off unless `NETWORK_SCAN_FROM_SERVER`, then admin only and private ranges only (no loopback, no cloud metadata) |
 | **Tampering**: a device or a hijacked agent reporting hostile names or addresses | An agent reports only its own scans and devices, inside the scanned network. Sizes are bounded, names reduced to `A-Z a-z 0-9 . _ -`, and alert mails and Slack messages escape them |
 | **Information disclosure**: a customer seeing another's network | Row-level security on every network table; rows inherit the probe's tenant |
+| **Information disclosure**: SNMP credentials | Only in the agent's own config, which it refuses to load if others can read it. Never sent to the server, never logged. SNMPv3 with SHA-256 and AES supported. *Accepted*: a v2c community is readable on the wire |
+| **Elevation**: changing a device over SNMP | The agent has no code for SNMP writes and reads a fixed list of values from devices listed in its own config |
+| **Tampering**: a device answering SNMP with hostile data | Own BER decoder with bounded sizes, walks and time, fuzz-tested; text is cleaned and bounded by the agent and again by the server. A device can lie about itself and its neighbours, so the map shows how it knows each connection |
+| **Information disclosure**: vulnerability lookups | Off by default. Only a product name and version go to NVD, never addresses, names or serial numbers |
 | **Denial of service** | One scan at a time, 64 connections at once, networks of /20 at most, five waiting tool runs per probe |
 
 ### 3b. Identity provider → SCIM

@@ -1,29 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { NotData, NotFound } from '../api';
 import { call, changed, get, useAction, useLoad, useMe } from '../data';
 import { ScreenProps, useNav } from '../nav';
 import { ago, C, MONO, when, words } from '../theme';
 import { Ask, Badge, Button, Chips, Confirm, Empty, Facts, Field, Link, Loading, Notice, Page, Panel, Row, Section } from '../ui';
+import { HealthSections, KINDS, loadNetwork, meta, scanning, useRefresh } from './health';
 import { Feed, Plain, SearchBox } from './lists';
 
-type Show = 'all' | 'new' | 'down' | 'watched' | 'risky';
-const meta = (...parts: any[]) => parts.filter(Boolean).join('  ·  ');
-const KINDS: Record<string, string> = { printer: 'Printer', camera: 'Camera', server: 'Server', storage: 'Storage', windows: 'Windows computer', router: 'Router', unknown: '' };
-const scanning = (p: any) => ['queued', 'running'].includes(p?.scan?.status);
+type Show = 'all' | 'new' | 'down' | 'watched' | 'risky' | 'problems';
 const state = (d: any) => (d.down_since ? 'down' : !d.known ? 'new' : d.online ? 'online' : 'offline');
 const span = (o: any) => { const m = Math.max(1, Math.round((+new Date(o.end) - +new Date(o.start)) / 60000)); return m < 120 ? m + ' min' : Math.round(m / 60) + ' h'; };
 
-/** The probes; false from a server that does not have this section yet. */
-const loadNetwork = (path: string) => get(path).catch((e) => { if (e instanceof NotData || e instanceof NotFound) return false; throw e; });
-/** Reloads while something is going on, and now and then otherwise. */
-function useRefresh(reload: () => void, busy: boolean) {
-  useFocusEffect(useCallback(() => {
-    const t = setInterval(() => { if (AppState.currentState !== 'background') reload(); }, busy ? 4000 : 30000);
-    return () => clearInterval(t);
-  }, [reload, busy]));
-}
 const Old = () => <Empty icon="git-network-outline" title="Your server needs an update" text="It does not have the network section yet." />;
 
 function Probe({ p, onScan, busy }: { p: any; onScan: (cidr: string) => void; busy: boolean }) {
@@ -38,6 +26,7 @@ function Probe({ p, onScan, busy }: { p: any; onScan: (cidr: string) => void; bu
     {canWrite && p.networks.length ? <View style={n.pair}>
       <View style={n.half}><Button title="Scan now" busy={busy} disabled={!p.online || p.isolated || scanning(p)} onPress={() => (one ? onScan(p.networks[0]) : nav.push('Probe', { id: p.id }))} /></View>
       <View style={n.half}><Button title="Tools" kind="secondary" disabled={!p.online || p.isolated} onPress={() => nav.push('NetworkTools', { probe: p.id })} /></View></View> : null}
+    {p.snmp !== undefined ? <View style={n.map}><Button title="Map" kind="secondary" onPress={() => nav.push('Map', { probe: p.id })} /></View> : null}
   </Panel>;
 }
 
@@ -70,9 +59,9 @@ export function NetworkScreen() {
     {!canWrite ? <Text style={n.readonly}>{session.demo ? 'The demo is read-only.' : 'Your account is read-only.'}</Text> : null}
   </View>;
   return <Plain><Feed path={'/network/devices' + (q ? '?' + q : '')} top={top}
-    header={<View><SearchBox placeholder="Search name, address or MAC" onSearch={setSearch} /><Chips label="Show" value={show} onChange={setShow} options={[['all', 'All ' + s.devices], ['new', 'New ' + s.new], ['down', 'Down ' + s.down], ['watched', 'Watched ' + s.watched], ['risky', 'Risky ports']]} /></View>}
-    render={(r) => <Row title={r.label} badge={state(r)} sub={meta(r.label !== r.ip_address && r.ip_address, KINDS[r.kind], r.ports.length && r.ports.length + (r.ports.length === 1 ? ' open port' : ' open ports'))}
-      meta={meta(r.watched && 'watched', r.down_since ? 'down since ' + ago(r.down_since) : 'seen ' + ago(r.last_seen))} onPress={() => nav.push('Device', { id: r.id })} />}
+    header={<View><SearchBox placeholder="Search name, address or MAC" onSearch={setSearch} /><Chips label="Show" value={show} onChange={setShow} options={[['all', 'All ' + s.devices], ['new', 'New ' + s.new], ['down', 'Down ' + s.down], ['watched', 'Watched ' + s.watched], ['problems', 'Problems'], ['risky', 'Risky ports']]} /></View>}
+    render={(r) => <Row title={r.label} badge={state(r)} stripe={r.health?.problems.length || r.health?.cves?.exploited ? 'down' : undefined} sub={meta(r.label !== r.ip_address && r.ip_address, KINDS[r.kind], r.ports.length && r.ports.length + (r.ports.length === 1 ? ' open port' : ' open ports'))}
+      meta={meta(r.health?.problems[0], r.health?.cves?.exploited > 0 && 'vulnerabilities in use', r.watched && 'watched', r.down_since ? 'down since ' + ago(r.down_since) : 'seen ' + ago(r.last_seen))} onPress={() => nav.push('Device', { id: r.id })} />}
     empty={show === 'all' && !search ? <Empty icon="git-network-outline" title="No devices yet" text="They appear here when the first scan ends." /> : <Empty icon="checkmark-done-outline" title="Nothing here" text="No device matches." />} />
     <Confirm ask={ask} busy={!!act.busy} error={act.error} onClose={() => setAsk(null)} /></Plain>;
 }
@@ -103,8 +92,9 @@ export function DeviceScreen({ route, navigation }: ScreenProps<'Device'>) {
   const id = route.params.id, path = '/network/devices/' + encodeURIComponent(id), { session, canWrite } = useMe(), act = useAction();
   const { data: d, setData, error, busy, reload } = useLoad<any>(path);
   const [ask, setAsk] = useState<Ask | null>(null);
-  useRefresh(reload, false);
-  useEffect(() => { if (d) changed({ id, patch: d }); }, [d, id]); // the list behind this screen
+  useRefresh(reload, ['queued', 'checking'].includes(d?.health?.cve?.state));
+  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
+  useEffect(() => { if (d) { const { health, ...rest } = d; changed({ id, patch: rest }); } }, [d, id]); // the list behind this screen
   const patch = (name: string, body: any) => act.run(name, async () => { const r = await call('PATCH', path, body); setData((old: any) => ({ ...old, ...r })); changed({ id, patch: r }); });
   const open = (a: Ask) => { act.setError(''); setAsk(a); };
   return <Page loading={!d} error={error} busy={busy} onRefresh={() => void reload()}>{d ? <>
@@ -122,6 +112,7 @@ export function DeviceScreen({ route, navigation }: ScreenProps<'Device'>) {
         {d.known ? <Link title="Mark as new" disabled={!!act.busy} onPress={() => void patch('known', { known: false })} /> : null}
         <Link title="Forget" color={C.red} disabled={!!act.busy} onPress={() => open({ title: 'Forget this device?', text: 'Its name and history are deleted, which cannot be undone. If it is still there, the next scan finds it as a new device.', confirm: 'Forget', danger: true, run: async () => { const ok = await act.run('forget', async () => { await call('DELETE', path); changed('reload'); }); if (ok) navigation.goBack(); return ok; } })} /></View>
     </View> : <Text style={n.readonly}>{session.demo ? 'The demo is read-only.' : 'Your account is read-only.'}</Text>}
+    <HealthSections d={d} />
     {d.watched && canWrite && d.ports.length ? <Section title="What to watch"><View style={n.bleed}><Chips label="What to watch" value={String(d.watch_port || 0)} onChange={(v) => void patch('port', { watch_port: Number(v) })}
       options={[['0', 'The device'], ...d.ports.map((p: any) => [String(p.port), 'Port ' + p.port + (p.service ? ', ' + p.service : '')] as const)]} /></View></Section> : null}
     {d.watched || d.history.length ? <Section title="Checks"><Day rows={d.history} label="Up" /></Section> : null}
@@ -151,10 +142,12 @@ export function ProbeScreen({ route, navigation }: ScreenProps<'Probe'>) {
       {canWrite ? <Link title={act.busy === c ? 'Asking' : 'Scan now'} disabled={!!act.busy || !p.online || p.isolated || live} onPress={() => void act.run(c, async () => { await call('POST', '/network/scans', { endpoint_id: id, cidr: c }); await reload(); })} /> : null}</Panel>)}
       <Text style={n.muted}>Set in the agent's own config file. They cannot be changed from here.</Text></Section>
     {canWrite ? <><Section title="Scan by itself"><View style={n.bleed}><Chips label="Scan by itself" value={String(p.scan_interval_hours) as (typeof EVERY)[number][0]} onChange={(v) => void patch('every', { scan_interval_hours: Number(v) })} options={EVERY} /></View></Section>
-      <Section title="Alert about new devices"><View style={n.bleed}><Chips label="Alert about new devices" value={p.alert_new ? 'on' : 'off'} onChange={(v) => void patch('new', { alert_new: v === 'on' })} options={[['on', 'On'], ['off', 'Off']]} /></View></Section></> : null}
+      <Section title="Alert about new devices"><View style={n.bleed}><Chips label="Alert about new devices" value={p.alert_new ? 'on' : 'off'} onChange={(v) => void patch('new', { alert_new: v === 'on' })} options={[['on', 'On'], ['off', 'Off']]} /></View></Section>
+      {p.snmp ? <Section title="Look for known vulnerabilities daily"><View style={n.bleed}><Chips label="Look for known vulnerabilities daily" value={p.cve_daily ? 'on' : 'off'} onChange={(v) => void patch('cve', { cve_daily: v === 'on' })} options={[['on', 'On'], ['off', 'Off']]} /></View><Text style={n.muted}>Sends the product and version of devices read over SNMP to the US National Vulnerability Database.</Text></Section> : null}</> : null}
     <Section title="Internet connection"><Day rows={day.data || []} label="Worked in" />{p.outages.length ? <Facts items={p.outages.slice(0, 10).map((o: any, i: number): [string, any] => [when(o.start) + (i ? '' : ', the last outage'), 'Down for ' + span(o)])} /> : null}</Section>
     {mine.length ? <Section title="Scans">{mine.map((x) => <Row key={x.id} title={x.cidr} badge={x.status} sub={x.error || (x.status === 'completed' ? x.devices + (x.devices === 1 ? ' device' : ' devices') : null)} meta={meta(ago(x.created_at), x.created_by === 'schedule' ? 'by itself' : x.created_by)} />)}</Section> : null}
-    {canWrite ? <View style={{ marginTop: 26 }}><Button title="Tools" kind="secondary" disabled={!p.online || p.isolated} onPress={() => navigation.push('NetworkTools', { probe: id })} /></View> : null}
+    {p.snmp !== undefined ? <View style={{ marginTop: 26 }}><Button title="Map" kind="secondary" onPress={() => navigation.push('Map', { probe: id })} /></View> : null}
+    {canWrite ? <View style={{ marginTop: 10 }}><Button title="Tools" kind="secondary" disabled={!p.online || p.isolated} onPress={() => navigation.push('NetworkTools', { probe: id })} /></View> : null}
   </> : null}</Page>;
 }
 
@@ -196,7 +189,7 @@ export function NetworkToolsScreen({ route }: ScreenProps<'NetworkTools'>) {
 
 const n = StyleSheet.create({
   pad: { paddingHorizontal: 18 }, top: { gap: 12, marginBottom: 12 }, probe: { padding: 16 }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, host: { flex: 1, color: C.white, fontSize: 17, fontWeight: '800' },
-  state: { fontFamily: MONO, fontSize: 12 }, mono: { fontFamily: MONO, color: C.white, fontSize: 13, marginTop: 6 }, muted: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }, pair: { flexDirection: 'row', gap: 10, marginTop: 14 }, half: { flex: 1 }, grow: { flex: 1, marginTop: 0 },
+  state: { fontFamily: MONO, fontSize: 12 }, mono: { fontFamily: MONO, color: C.white, fontSize: 13, marginTop: 6 }, muted: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }, pair: { flexDirection: 'row', gap: 10, marginTop: 14 }, half: { flex: 1 }, map: { marginTop: 10 }, grow: { flex: 1, marginTop: 0 },
   readonly: { color: C.amber, fontSize: 14 }, step: { flexDirection: 'row', gap: 12 }, number: { fontFamily: MONO, color: C.pink, fontSize: 15, lineHeight: 22 }, text: { flex: 1, color: C.white, fontSize: 15, lineHeight: 22 }, code: { fontFamily: MONO, color: C.yellow, fontSize: 13, padding: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#05060F' },
   day: { padding: 16 }, cells: { flexDirection: 'row', gap: 1, height: 26, marginTop: 12, marginBottom: 6 }, cell: { flex: 1 }, axis: { fontFamily: MONO, color: C.muted, fontSize: 11 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }, title: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: C.white, marginTop: 14 }, actions: { marginTop: 18, gap: 10 }, links: { flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap' },

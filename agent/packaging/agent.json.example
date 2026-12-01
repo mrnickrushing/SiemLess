@@ -6,5 +6,6 @@
   "fim_interval_sec": 300,
   "poll_sec": 15,
   "allow_atomic": false,
-  "networks": []
+  "networks": [],
+  "snmp": []
 }

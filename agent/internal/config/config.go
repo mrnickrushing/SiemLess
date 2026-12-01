@@ -6,12 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"runtime"
 
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
+	"github.com/mrnickrushing/siemless/agent/internal/snmp"
 )
+
+// MaxSNMP bounds how many devices are read over SNMP.
+const MaxSNMP = 50
 
 type Config struct {
 	// Server is the SiemLess base URL, e.g. https://siemless.example.com
@@ -33,6 +38,8 @@ type Config struct {
 	Networks []string `json:"networks,omitempty"`
 	// InternetTargets (host:port) tell whether the internet connection works. Only used with Networks.
 	InternetTargets []string `json:"internet_targets,omitempty"`
+	// SNMP says which devices in Networks to read, and how. It never leaves this host.
+	SNMP []snmp.Credential `json:"snmp,omitempty"`
 }
 
 func Defaults() Config {
@@ -63,6 +70,9 @@ func Load(path string) (Config, error) {
 			if err := json.Unmarshal(data, &c); err != nil {
 				return c, fmt.Errorf("%s: %w", path, err)
 			}
+			if err := private(path, c); err != nil {
+				return c, err
+			}
 		}
 	}
 	return c, c.Validate()
@@ -85,6 +95,46 @@ func (c Config) Validate() error {
 	if len(c.InternetTargets) > 8 {
 		return fmt.Errorf("at most 8 internet_targets")
 	}
-	_, err = netscan.ParseAllow(c.Networks)
-	return err
+	allow, err := netscan.ParseAllow(c.Networks)
+	if err != nil {
+		return err
+	}
+	seen := map[netip.Addr]bool{}
+	for _, cred := range c.SNMP {
+		if err := cred.Validate(); err != nil {
+			return err
+		}
+		if len(cred.Devices) == 0 {
+			return errors.New("snmp: list the devices a credential is for")
+		}
+		for _, d := range cred.Devices {
+			ip, err := allow.Address(d)
+			if err != nil {
+				return fmt.Errorf("snmp: %w", err)
+			}
+			if seen[ip] {
+				return fmt.Errorf("snmp: %s is listed twice", ip)
+			}
+			seen[ip] = true
+		}
+	}
+	if len(seen) > MaxSNMP {
+		return fmt.Errorf("snmp: at most %d devices", MaxSNMP)
+	}
+	return nil
+}
+
+// private refuses a config that holds SNMP credentials and that every user of this host can read.
+func private(path string, c Config) error {
+	if len(c.SNMP) == 0 || runtime.GOOS == "windows" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode().Perm()&0o007 != 0 {
+		return fmt.Errorf("%s holds SNMP credentials and is open to every user: run chmod 600 %s", path, path)
+	}
+	return nil
 }
