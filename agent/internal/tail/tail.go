@@ -56,3 +56,15 @@ func ReadNew(path string, offset int64) ([]string, int64, error) {
 	}
 	return lines, offset + int64(last) + 1, nil
 }
+
+// End is the size of a file: where to start to read only what is written from now on. A missing file is empty.
+func End(path string) (int64, error) {
+	st, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return st.Size(), nil
+}

@@ -35,7 +35,7 @@ import (
 	"github.com/mrnickrushing/siemless/agent/internal/tail"
 )
 
-var version = "1.4.0" // set by -ldflags "-X main.version=..."
+var version = "1.5.0" // set by -ldflags "-X main.version=..."
 
 const maxBatchLines = 2000
 
@@ -49,6 +49,7 @@ type agent struct {
 	shipped  int
 	errors   syncatomic.Int64
 	net      *network // nil unless the config lists networks
+	isolated syncatomic.Bool
 }
 
 func main() {
@@ -83,6 +84,7 @@ func main() {
 	}
 	host, _ := os.Hostname()
 	a := &agent{cfg: cfg, st: st, api: api, hostname: host}
+	a.isolated.Store(st.Isolated)
 	a.net = newNetwork(a)
 
 	if st.Token == "" {
@@ -114,6 +116,12 @@ func main() {
 		if a.net.configs != nil {
 			go a.net.configs.loop(ctx)
 		}
+	}
+	if cfg.Computer != nil && !*once {
+		go newComputer(a).loop(ctx)
+	}
+	if w := newApps(a); w != nil && !*once {
+		go w.loop(ctx)
 	}
 	for {
 		a.cycle(ctx)
@@ -147,7 +155,8 @@ func (a *agent) capabilities() map[string]any {
 	return map[string]any{"logs": true, "fim": true, "inventory": true,
 		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": a.cfg.AllowAtomic, "atomic_tests": ids,
 		"network": a.net != nil, "snmp": a.net != nil && len(a.cfg.SNMP) > 0,
-		"flows": a.net != nil && a.cfg.Flows != nil, "configs": a.net != nil && a.net.configs != nil}
+		"flows": a.net != nil && a.cfg.Flows != nil, "configs": a.net != nil && a.net.configs != nil,
+		"computer": a.cfg.Computer != nil, "apps": watchesApps(a.cfg)}
 }
 
 func localIPs() []string {
@@ -182,6 +191,7 @@ func (a *agent) cycle(ctx context.Context) {
 	if time.Since(a.lastInv) >= 24*time.Hour {
 		a.sendInventory(ctx)
 	}
+	a.isolated.Store(a.st.Isolated)
 	if a.net != nil {
 		a.net.isolated.Store(a.st.Isolated)
 	}
@@ -300,6 +310,7 @@ func (a *agent) execute(ctx context.Context, c client.Command) client.Result {
 			return client.Result{OK: false, Output: out + err.Error()}
 		}
 		a.st.Isolated = c.Kind == "isolate"
+		a.isolated.Store(a.st.Isolated)
 		if a.net != nil {
 			a.net.isolated.Store(a.st.Isolated)
 		}

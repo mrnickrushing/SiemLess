@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/mrnickrushing/siemless/agent/internal/computer"
 	"github.com/mrnickrushing/siemless/agent/internal/devconf"
 	"github.com/mrnickrushing/siemless/agent/internal/flow"
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
@@ -52,6 +53,10 @@ type Config struct {
 	Configs []devconf.Device `json:"configs,omitempty"`
 	// BackupDir holds complete configurations, secrets included. By default it is next to StateFile.
 	BackupDir string `json:"backup_dir,omitempty"`
+	// Computer turns on reading this machine's own health.
+	Computer *computer.Config `json:"computer,omitempty"`
+	// DNSLogs are logs of a DNS server on this machine. Cloud apps that devices in Networks use are recognized in them.
+	DNSLogs []string `json:"dns_logs,omitempty"`
 }
 
 func Defaults() Config {
@@ -153,6 +158,22 @@ func (c Config) Validate() error {
 	}
 	if c.BackupDir != "" && !filepath.IsAbs(c.BackupDir) {
 		return errors.New("backup_dir is a full path")
+	}
+	if c.Computer != nil {
+		if err := c.Computer.Validate(); err != nil {
+			return err
+		}
+	}
+	if len(c.DNSLogs) > 4 {
+		return errors.New("dns_logs: at most 4 files")
+	}
+	for _, p := range c.DNSLogs {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("dns_logs: %q is not a full path", p)
+		}
+		if len(allow) == 0 {
+			return errors.New("dns_logs: list the networks whose devices it is about")
+		}
 	}
 	return nil
 }
