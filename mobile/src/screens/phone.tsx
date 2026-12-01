@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { AppState, Share, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Lan, { Fact, Wifi } from '../../modules/lan-scan';
+import Radio from '../../modules/pocket-radio';
 import { call, get, saveWifi, Saved, savedWifi } from '../api';
 import { useAction, useMe } from '../data';
 import { byAddress, grouped, Near, parseNear, report, sum } from '../lan';
+import { Heard, heard as hear } from '../radio';
 import { ScreenProps } from '../nav';
 import { C, MONO, when } from '../theme';
 import { Ask, Button, Confirm, Empty, Facts, Field, Link, Notice, Page, Panel, Row, Section } from '../ui';
@@ -98,10 +100,29 @@ function Agents() {
     {found ? <Section title={found.list.length + ' near ' + found.host}>{found.list.length ? found.list.map((x, i) => <Row key={i} title={x.ssid || 'Hidden network'} sub={x.bssid} meta={meta(x.joined && 'joined', x.signal && x.signal + '% signal', x.channel && 'channel ' + x.channel, x.security)} />) : <Text style={p.muted}>It found none.</Text>}</Section> : null}</>;
 }
 
+let found: { at: string; list: Heard[] } | null = null;
+/** A small board that listens for Wi-Fi and tells this phone over Bluetooth. Nothing of it is stored or sent. */
+function Pocket() {
+  const act = useAction(), [step, setStep] = useState('');
+  useEffect(() => { const s = Radio?.addListener('step', (e) => setStep(e.what)); return () => { s?.remove(); Radio?.cancel(); }; }, []);
+  if (!Radio) return null;
+  const go = () => act.run('radio', async () => {
+    const round = Math.floor(Math.random() * 256); setStep('');
+    found = { list: hear(await Radio!.scan(round), round), at: new Date().toISOString() }; tell();
+  });
+  return <><Section title="From the pocket radio"><Text style={p.muted}>A small board you carry. It only listens, and nobody else's Wi-Fi is touched. To pair a new phone, plug the radio in and scan within two minutes.</Text>
+    {act.error ? <View style={p.gap}><Notice text={act.error} /></View> : null}
+    <View style={p.gap}>{act.busy ? <Text style={p.text} accessibilityLiveRegion="polite">{step || 'Starting'}</Text> : null}
+      <Button title={found ? 'Scan again' : 'Scan with the radio'} kind="secondary" busy={!!act.busy} onPress={() => void go()} />{act.busy ? <Link title="Stop" onPress={() => Radio!.cancel()} /> : null}</View></Section>
+    {found ? <Section title={found.list.length + (found.list.length === 1 ? ' router' : ' routers') + ' here'}><Text style={p.muted}>{when(found.at)}</Text>{found.list.map((x) => <Row key={x.bssid} title={x.ssid || 'Hidden network'} sub={x.bssid}
+      meta={meta(x.rssi !== null && x.rssi + ' dBm, ' + (x.rssi > -55 ? 'strong' : x.rssi > -70 ? 'good' : 'weak'), x.channel !== null && 'channel ' + x.channel, x.security)} />)}</Section> : null}</>;
+}
+
 export function NearWifiScreen() {
   useScan();
   const [text, setText] = useState(''), [none, setNone] = useState(false);
   return <Page>
+    <Pocket />
     <Agents />
     <Text style={p.text}>iOS shows no app the Wi-Fi around you, except Apple's own AirPort Utility. SiemLess can read what that one finds.</Text>
     <Section title="How">{['Install AirPort Utility from the App Store.', 'In Settings, Apps, AirPort Utility, switch on Wi-Fi Scanner.', 'Open it, tap Wi-Fi Scan, then Scan. Stop it after a while.', 'Tap the share button, choose Copy, and paste here.'].map((t, i) => <View key={t} style={p.line}><Text style={p.number}>{i + 1}</Text><Text style={[p.text, p.grow]}>{t}</Text></View>)}</Section>

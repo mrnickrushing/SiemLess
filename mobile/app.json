@@ -19,6 +19,7 @@
       "infoPlist": {
         "CFBundleDisplayName": "SiemLess",
         "LSApplicationCategoryType": "public.app-category.business",
+        "NSBluetoothAlwaysUsageDescription": "SiemLess reads your pocket radio, which lists the Wi-Fi routers in reach. Other Bluetooth devices are not touched.",
         "NSLocalNetworkUsageDescription": "SiemLess scans the Wi-Fi you are on when you ask it to: which devices are there and what they say about themselves. The results stay on this phone unless you share them."
       },
       "entitlements": {

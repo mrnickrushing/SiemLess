@@ -36,12 +36,12 @@ jobs:
           "$RUNNER_TEMP/lan" fuzz 60
       - run: npm ci
       - name: Expo finds the scanner
-        run: npx expo-modules-autolinking resolve -p apple --json | grep -q LanScanModule
+        run: npx expo-modules-autolinking resolve -p apple --json | grep -q LanScanModule && npx expo-modules-autolinking resolve -p apple --json | grep -q PocketRadioModule
       - name: Build the app for the simulator
         run: |
           npx expo prebuild --platform ios --no-install
           cd ios && pod install
           set -o pipefail
           xcodebuild -workspace *.xcworkspace -scheme "$(ls -d *.xcworkspace | sed 's/.xcworkspace//')" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -40; tail -20 "$RUNNER_TEMP/build.log"; exit 1; }
-          grep -E "lan-scan.*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -20 || true
+          grep -E "(lan-scan|pocket-radio).*warning:" "$RUNNER_TEMP/build.log" | sort -u | head -20 || true
           grep -A20 -i "entitlements" */*.entitlements | head -20 || true
