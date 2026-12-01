@@ -205,6 +205,9 @@ func private(path string, c Config) error {
 	if err != nil {
 		return err
 	}
+	if c.Remote != nil && !ours(info) {
+		return fmt.Errorf("%s allows remote control and belongs to another user: make it belong to the user the agent runs as", path)
+	}
 	if c.Remote != nil && info.Mode().Perm()&0o022 != 0 {
 		return fmt.Errorf("%s allows remote control and can be changed by others: run chmod 600 %s", path, path)
 	}

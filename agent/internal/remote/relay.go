@@ -18,6 +18,7 @@ const (
 	relayChunk = 64 << 10
 	relayWait  = 45 * time.Second // the server answers within 20
 	relayTries = 6
+	relayPause = 200 * time.Millisecond // a server that answers at once cannot keep the agent busy
 )
 
 // relayConn is a connection through the server, made of ordinary requests: they get through proxies and firewalls
@@ -36,9 +37,8 @@ type relayConn struct {
 	got  int64
 	left []byte
 
-	dmu   sync.Mutex
-	timer *time.Timer
-	late  bool
+	rlimit, wlimit limit
+	close          sync.Once
 }
 
 // Relay connects to one end of a session at the server.
@@ -52,8 +52,8 @@ func Relay(ctx context.Context, h *http.Client, base, token string) net.Conn {
 
 var errEnded = errors.New("ended")
 
-func (c *relayConn) request(method, path string, body []byte) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(c.ctx, relayWait)
+func (c *relayConn) request(ctx context.Context, method, path string, body []byte) ([]byte, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, relayWait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
@@ -75,13 +75,25 @@ func (c *relayConn) request(method, path string, body []byte) ([]byte, int, erro
 }
 
 // again repeats a request that did not get through. Only when the server says so is the session over.
-func (c *relayConn) again(method string, path func() string, body []byte) ([]byte, error) {
+func (c *relayConn) again(l *limit, method, path string, body []byte) ([]byte, error) {
+	ctx, done := l.begin(c.ctx)
+	defer done()
+	stopped := func() error {
+		if c.ctx.Err() == nil && l.over() {
+			return os.ErrDeadlineExceeded
+		}
+		return net.ErrClosed
+	}
+	if ctx.Err() != nil {
+		return nil, stopped()
+	}
 	var last error
 	for try := 0; try < relayTries; try++ {
-		b, code, err := c.request(method, path(), body)
+		began := time.Now()
+		b, code, err := c.request(ctx, method, path, body)
 		switch {
-		case c.ctx.Err() != nil:
-			return nil, c.gone()
+		case ctx.Err() != nil:
+			return nil, stopped()
 		case err != nil:
 			last = err
 		case code == http.StatusOK:
@@ -89,7 +101,9 @@ func (c *relayConn) again(method string, path func() string, body []byte) ([]byt
 		case code == http.StatusNoContent: // nothing yet, or no room yet
 			try = -1
 			last = nil
-			continue
+			if time.Since(began) > relayPause { // the server waited, as it should
+				continue
+			}
 		case code == http.StatusGone:
 			return nil, errEnded
 		case code == http.StatusTooManyRequests || code >= 500:
@@ -98,21 +112,12 @@ func (c *relayConn) again(method string, path func() string, body []byte) ([]byt
 			return nil, fmt.Errorf("the server refused (%d)", code)
 		}
 		select {
-		case <-c.ctx.Done():
-			return nil, c.gone()
-		case <-time.After(time.Duration(try+1) * 300 * time.Millisecond):
+		case <-ctx.Done():
+			return nil, stopped()
+		case <-time.After(max(relayPause, time.Duration(try+1)*300*time.Millisecond)):
 		}
 	}
 	return nil, last
-}
-
-func (c *relayConn) gone() error {
-	c.dmu.Lock()
-	defer c.dmu.Unlock()
-	if c.late {
-		return os.ErrDeadlineExceeded
-	}
-	return net.ErrClosed
 }
 
 func (c *relayConn) Read(p []byte) (int, error) {
@@ -122,7 +127,7 @@ func (c *relayConn) Read(p []byte) (int, error) {
 		return 0, nil
 	}
 	if len(c.left) == 0 {
-		b, err := c.again("GET", func() string { return "/recv?after=" + strconv.FormatInt(c.got, 10) }, nil)
+		b, err := c.again(&c.rlimit, "GET", "/recv?after="+strconv.FormatInt(c.got, 10), nil)
 		if errors.Is(err, errEnded) {
 			return 0, io.EOF
 		}
@@ -146,7 +151,7 @@ func (c *relayConn) Write(p []byte) (int, error) {
 	done := 0
 	for done < len(p) {
 		n := min(len(p)-done, relayChunk)
-		_, err := c.again("POST", func() string { return "/send?at=" + strconv.FormatInt(c.sent, 10) }, p[done:done+n])
+		_, err := c.again(&c.wlimit, "POST", "/send?at="+strconv.FormatInt(c.sent, 10), p[done:done+n])
 		if errors.Is(err, errEnded) {
 			err = net.ErrClosed
 		}
@@ -160,11 +165,11 @@ func (c *relayConn) Write(p []byte) (int, error) {
 }
 
 func (c *relayConn) Close() error {
-	c.dmu.Lock()
-	defer c.dmu.Unlock()
-	if c.ctx.Err() != nil {
-		return nil
-	}
+	c.close.Do(c.end)
+	return nil
+}
+
+func (c *relayConn) end() {
 	c.cancel()
 	go func() { // tell the other side, without making anybody wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -178,31 +183,68 @@ func (c *relayConn) Close() error {
 			resp.Body.Close()
 		}
 	}()
-	return nil
 }
 
-// SetDeadline ends the whole connection when the time comes. That is all TLS needs it for here: it sets one for its
-// last words, and gives up.
-func (c *relayConn) SetDeadline(t time.Time) error {
-	c.dmu.Lock()
-	defer c.dmu.Unlock()
-	if c.timer != nil {
-		c.timer.Stop()
-		c.timer = nil
+// limit is the deadline of one direction. TLS needs them to be separate: to say that it sends no more, it sets the
+// one for writing to this very moment, and goes on reading.
+type limit struct {
+	mu    sync.Mutex
+	at    time.Time
+	timer *time.Timer
+	stop  context.CancelFunc // of the request that is under way
+}
+
+func (l *limit) set(t time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.timer != nil {
+		l.timer.Stop()
+		l.timer = nil
 	}
+	l.at = t
 	if !t.IsZero() {
-		c.timer = time.AfterFunc(time.Until(t), func() {
-			c.dmu.Lock()
-			c.late = true
-			c.dmu.Unlock()
-			c.Close()
+		l.timer = time.AfterFunc(time.Until(t), func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.past() && l.stop != nil { // and not moved meanwhile
+				l.stop()
+			}
 		})
 	}
-	return nil
 }
 
-func (c *relayConn) SetReadDeadline(t time.Time) error  { return c.SetDeadline(t) }
-func (c *relayConn) SetWriteDeadline(t time.Time) error { return c.SetDeadline(t) }
+func (l *limit) past() bool { return !l.at.IsZero() && !time.Now().Before(l.at) }
+
+func (l *limit) over() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.past()
+}
+
+// begin gives an operation a context that ends with the deadline.
+func (l *limit) begin(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.past() {
+		cancel()
+	}
+	l.stop = cancel
+	return ctx, func() {
+		l.mu.Lock()
+		l.stop = nil
+		l.mu.Unlock()
+		cancel()
+	}
+}
+
+func (c *relayConn) SetDeadline(t time.Time) error {
+	c.rlimit.set(t)
+	c.wlimit.set(t)
+	return nil
+}
+func (c *relayConn) SetReadDeadline(t time.Time) error  { c.rlimit.set(t); return nil }
+func (c *relayConn) SetWriteDeadline(t time.Time) error { c.wlimit.set(t); return nil }
 
 type relayAddr struct{}
 

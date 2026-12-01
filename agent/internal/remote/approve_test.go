@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,14 @@ import (
 
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 )
+
+// prog is the full path of a program, which looks different on Windows.
+var prog = func() string {
+	if runtime.GOOS == "windows" {
+		return `C:\Windows\System32\net.exe`
+	}
+	return "/bin/true"
+}()
 
 const ep = "11111111-2222-3333-4444-555555555555"
 
@@ -36,7 +45,7 @@ func newKit(t *testing.T) *kit {
 	}
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cfg := Config{Approvers: []Approver{{Name: "phone", Secret: s}, {Name: "laptop", Key: base64.StdEncoding.EncodeToString(pub)}},
-		Services: []string{"nginx"}, Commands: map[string][]string{"disk": {"/bin/df"}}, Reboot: true}
+		Services: []string{"nginx"}, Commands: map[string][]string{"disk": {prog}}, Reboot: true}
 	if err := cfg.Validate(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +169,7 @@ func TestOnlyForAFewMinutes(t *testing.T) {
 
 func TestOnlyWhatTheConfigLists(t *testing.T) {
 	for _, a := range []Approval{{Action: Restart, Target: "ssh"}, {Action: Restart}, {Action: Run, Target: "nginx"},
-		{Action: Run, Target: "/bin/df"}, {Action: Reboot, Target: "now"}, {Action: "terminal"}, {Action: ""}} {
+		{Action: Run, Target: prog}, {Action: Reboot, Target: "now"}, {Action: "terminal"}, {Action: ""}} {
 		k := newKit(t)
 		if k.Check(k.sign(a)) == nil {
 			t.Error("accepted", a)
@@ -262,7 +271,7 @@ func TestConfig(t *testing.T) {
 	key := base64.StdEncoding.EncodeToString(pub)
 	ok := func() Config {
 		return Config{Approvers: []Approver{{Name: "phone", Secret: s}, {Name: "laptop", Key: key}},
-			Services: []string{"nginx", "a@b.service"}, Commands: map[string][]string{"x": {"/bin/true", "-a"}},
+			Services: []string{"nginx", "a@b.service"}, Commands: map[string][]string{"x": {prog, "-a"}},
 			Terminal: &Terminal{User: "ana"}, Tunnels: []string{"192.168.1.1:443", "127.0.0.1:3000"}}
 	}
 	if err := ok().Validate(allow); err != nil {
@@ -275,7 +284,7 @@ func TestConfig(t *testing.T) {
 		"same": func(c *Config) { c.Approvers[0] = Approver{Name: "other", Key: key} }, "name": func(c *Config) { c.Approvers[0].Name = "a\nb" },
 		"option": func(c *Config) { c.Services = []string{"--now"} }, "slash": func(c *Config) { c.Services = []string{"../x"} },
 		"relative": func(c *Config) { c.Commands["x"] = []string{"true"} }, "no argv": func(c *Config) { c.Commands["x"] = nil },
-		"zero": func(c *Config) { c.Commands["x"] = []string{"/bin/true", "a\x00b"} }, "cmd name": func(c *Config) { c.Commands["X y"] = []string{"/bin/true"} },
+		"zero": func(c *Config) { c.Commands["x"] = []string{prog, "a\x00b"} }, "cmd name": func(c *Config) { c.Commands["X y"] = []string{prog} },
 		"no user": func(c *Config) { c.Terminal.User = "" }, "user option": func(c *Config) { c.Terminal.User = "-x" },
 		"outside": func(c *Config) { c.Tunnels = []string{"192.168.2.1:443"} }, "public": func(c *Config) { c.Tunnels = []string{"1.1.1.1:443"} },
 		"host name": func(c *Config) { c.Tunnels = []string{"router.lan:443"} }, "port": func(c *Config) { c.Tunnels = []string{"192.168.1.1:0"} },
@@ -293,6 +302,28 @@ func TestConfig(t *testing.T) {
 		f(&c)
 		if c.Validate(allow) == nil {
 			t.Error(name, "accepted")
+		}
+	}
+}
+
+func TestEachPhoneOnlyInItsOwnName(t *testing.T) {
+	k := newKit(t)
+	s, _ := NewSecret()
+	raw, _ := decodeSecret(s)
+	k.Gate.cfg.Approvers = append(k.Gate.cfg.Approvers, Approver{Name: "tablet", Secret: s})
+	sign := func(secret []byte, name string) Approval {
+		k.at = k.at.Add(time.Second)
+		a := Approval{Approver: name, Action: Reboot, At: k.at.UnixMilli()}
+		a.Proof = hex.EncodeToString(mac(secret, a.message(ep)))
+		return a
+	}
+	for _, c := range []struct {
+		secret []byte
+		name   string
+		ok     bool
+	}{{k.secret, "phone", true}, {raw, "tablet", true}, {k.secret, "tablet", false}, {raw, "phone", false}, {k.secret, "nobody", false}, {k.secret, "laptop", false}, {raw, "tablet", true}} {
+		if err := k.Check(sign(c.secret, c.name)); (err == nil) != c.ok {
+			t.Error(c.name, c.ok, err)
 		}
 	}
 }

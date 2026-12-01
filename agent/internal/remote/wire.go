@@ -16,7 +16,8 @@ const (
 	frameResize = 'R' // terminal: columns and rows
 	frameExit   = 'X' // terminal: exit code
 	frameOpen   = 'O' // tunnel: a new connection
-	frameClose  = 'C' // tunnel: no more of this connection
+	frameClose  = 'C' // tunnel: this side sends no more of this connection
+	frameReset  = 'B' // tunnel: this connection is broken, in both directions
 	frameCredit = 'W' // tunnel: the receiver has room for this many more bytes
 	framePing   = 'P'
 

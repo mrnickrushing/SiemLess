@@ -32,7 +32,7 @@ On your own computer:
   siemless-agent remote terminal NAME CODE           a terminal on it
   siemless-agent remote tunnel NAME CODE TARGET      make TARGET (address:port) reachable on this computer
 
-CODE is made in SiemLess: open the machine, then Remote.
+CODE is made in SiemLess: Network, then Remote control.
 `
 
 // book is what this computer knows about machines. Keys in it are compared with, never taken from, what the server says.
@@ -109,7 +109,7 @@ func remoteCommand(args []string) (int, error) {
 		if err != nil {
 			return 1, err
 		}
-		fmt.Printf("%s\n\nEnter it in the agent's config, and in the app: the computer, then Remote, then Pair.\nUse a new one for every agent and every phone. Nobody else needs to see it.\n", s)
+		fmt.Printf("%s\n\nEnter it in the agent's config, and in the app: Network, Computers, Remote control.\nUse a new one for every agent and every phone. Nobody else needs to see it.\n", s)
 		return 0, nil
 	case "agent-key":
 		cfg, err := config.Load(*cfgPath)

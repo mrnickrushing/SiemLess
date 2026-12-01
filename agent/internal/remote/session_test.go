@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -476,5 +477,44 @@ func TestLoadKey(t *testing.T) {
 	_ = os.Chmod(p, 0o600)
 	if _, err := LoadKey(p); err == nil {
 		t.Fatal("damaged")
+	}
+}
+
+func TestABrokenConnectionIsBrokenOnBothSides(t *testing.T) {
+	dev, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer dev.Close()
+	go func() {
+		for {
+			c, err := dev.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = io.ReadFull(c, make([]byte, 10))
+			_ = c.(*net.TCPConn).SetLinger(0) // reset, with an upload going on
+			c.Close()
+		}
+	}()
+	w := newWorld(t, dev.Addr().String())
+	w.serve()
+	s, err := w.start(Hello{Kind: "tunnel", Target: dev.Addr().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	<-w.began
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	go s.Tunnel(l)
+	for range 2 * maxStreams { // none of them may stay behind, either
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+		_, err = io.Copy(c, io.LimitReader(zero{}, 64<<20))
+		var ne net.Error
+		if err == nil || errors.As(err, &ne) && ne.Timeout() {
+			t.Fatal("the upload hangs: ", err)
+		}
+		c.Close()
 	}
 }

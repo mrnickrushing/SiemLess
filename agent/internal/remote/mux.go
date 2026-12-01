@@ -119,6 +119,8 @@ func (m *mux) run() error {
 				s.room.Broadcast()
 			}
 			m.mu.Unlock()
+		case frameReset:
+			m.drop(f.stream)
 		case framePing:
 		default:
 			return errors.New("bad frame")
@@ -134,7 +136,7 @@ func (m *mux) open(id uint32) error {
 	}
 	m.last = id
 	if len(m.m) >= maxStreams {
-		go m.w.send(frameClose, id, nil)
+		go m.w.send(frameReset, id, nil)
 		return nil
 	}
 	s := m.add(id, nil)
@@ -147,8 +149,7 @@ func (m *mux) open(id uint32) error {
 		}
 		if err != nil {
 			m.mu.Unlock()
-			_ = m.w.send(frameClose, id, nil)
-			m.drop(id)
+			m.reset(id)
 			return
 		}
 		s.conn = c
@@ -181,8 +182,7 @@ func (m *mux) in(id uint32, s *stream) {
 		s.queue = s.queue[1:]
 		m.mu.Unlock()
 		if _, err := s.conn.Write(b); err != nil {
-			_ = m.w.send(frameClose, id, nil)
-			m.drop(id)
+			m.reset(id)
 			return
 		}
 		m.mu.Lock()
@@ -218,11 +218,11 @@ func (m *mux) out(id uint32, s *stream) {
 			}
 		}
 		if err != nil {
-			_ = m.w.send(frameClose, id, nil)
 			if !errors.Is(err, io.EOF) {
-				m.drop(id)
+				m.reset(id)
 				return
 			}
+			_ = m.w.send(frameClose, id, nil)
 			m.half(id, s)
 			return
 		}
@@ -238,6 +238,12 @@ func (m *mux) half(id uint32, s *stream) {
 	if over {
 		m.drop(id)
 	}
+}
+
+// reset gives a connection up, and tells the other side, where a program may be waiting on it.
+func (m *mux) reset(id uint32) {
+	_ = m.w.send(frameReset, id, nil)
+	m.drop(id)
 }
 
 func (m *mux) drop(id uint32) {

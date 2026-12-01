@@ -168,6 +168,7 @@ func serveTerminal(conn *tls.Conn, w *wire, t *term, idle *idle) error {
 		<-read
 		_ = w.send(frameExit, 0, u32(uint32(code)))
 		_ = conn.CloseWrite()
+		time.AfterFunc(helloTime, func() { conn.Close() }) // the other side normally hangs up now
 	}()
 	err := func() error {
 		for {
