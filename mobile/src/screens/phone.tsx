@@ -87,7 +87,7 @@ export function NearWifiScreen() {
   return <Page>
     <Text style={p.text}>iOS shows no app the Wi-Fi around you, except Apple's own AirPort Utility. SiemLess can read what that one finds.</Text>
     <Section title="How">{['Install AirPort Utility from the App Store.', 'In Settings, Apps, AirPort Utility, switch on Wi-Fi Scanner.', 'Open it, tap Wi-Fi Scan, then Scan. Stop it after a while.', 'Tap the share button, choose Copy, and paste here.'].map((t, i) => <View key={t} style={p.line}><Text style={p.number}>{i + 1}</Text><Text style={[p.text, p.grow]}>{t}</Text></View>)}</Section>
-    <Field label="Scan results" value={text} onChangeText={setText} multiline error={none ? 'No networks were found in that text.' : undefined} />
+    <View style={p.gap}><Field label="Scan results" value={text} onChangeText={setText} multiline error={none ? 'No networks were found in that text.' : undefined} /></View>
     <Button title="Read" disabled={!text.trim()} onPress={() => { const n = parseNear(text); setNone(!n.length); if (n.length) { near = n; setText(''); tell(); } }} />
     {near.length ? <Section title={near.length + (near.length === 1 ? ' router' : ' routers')}>{near.map((n) => <Row key={n.bssid} title={n.ssid || 'Hidden network'} sub={n.bssid} meta={meta(n.rssi !== null && n.rssi + ' dBm, ' + (n.rssi > -55 ? 'strong' : n.rssi > -70 ? 'good' : 'weak'), n.channel !== null && 'channel ' + n.channel)} />)}</Section> : null}
   </Page>;
