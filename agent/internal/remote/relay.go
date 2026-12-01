@@ -106,6 +106,8 @@ func (c *relayConn) again(l *limit, method, path string, body []byte) ([]byte, e
 			}
 		case code == http.StatusGone:
 			return nil, errEnded
+		case code == http.StatusNotFound:
+			return nil, errors.New("the server knows no such session: the code is wrong or too old, or the server was restarted")
 		case code == http.StatusTooManyRequests || code >= 500:
 			last = fmt.Errorf("the server answered %d", code)
 		default:
