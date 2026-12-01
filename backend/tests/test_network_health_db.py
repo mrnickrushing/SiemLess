@@ -179,6 +179,28 @@ async def test_a_device_that_never_answered_has_no_place_on_the_map(probe):  # n
     assert r.json()["kind"] == "switch"
 
 
+async def test_a_reading_that_goes_missing_while_the_load_is_high(probe):  # noqa: F811
+    await good(probe, times=5, cpu=95.0, mem_used=990)
+    await good(probe, cpu=None, mem_used=None, mem_total=None)
+    d = await detail(probe)
+    assert d["health"]["problems"] == ["Processor load was high", "Memory use was high"]
+    for path in (f"/network/probes/{probe.id}/map", "/network/devices"):
+        assert (await probe.admin.get(path)).status_code == 200
+
+
+async def test_a_missed_answer_does_not_keep_a_load_alert_open_for_ever(probe):  # noqa: F811
+    await good(probe, times=5, cpu=95.0, mem_used=990)
+    await send(probe, error="no answer")
+    await good(probe, cpu=10.0, mem_used=300)
+    for kind in ("cpu", "mem"):
+        [a] = await alerts(probe, kind)
+        assert a.status == "resolved", kind
+    await good(probe, times=4, cpu=95.0)
+    await send(probe, error="no answer")
+    await good(probe, cpu=95.0)
+    assert len(await alerts(probe, "cpu")) == 1  # the count starts over
+
+
 async def test_a_person_resolving_a_port_alert_is_not_told_again(probe):  # noqa: F811
     from app.models.alert import Alert
     await good(probe)

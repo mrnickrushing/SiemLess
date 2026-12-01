@@ -74,7 +74,8 @@ async def report(db: AsyncSession, ep: Endpoint, ip: str, error: Optional[str], 
 
 async def _silent(db: AsyncSession, ep: Endpoint, d: NetworkDevice, h: NetworkHealth, error: str) -> None:
     h.error, h.failures = error, h.failures + 1
-    h.high_cpu = h.high_mem = 0
+    # Below the limit the count starts over. Beyond it there is an alert, which a later normal reading has to close.
+    h.high_cpu, h.high_mem = (n if n >= HIGH_AFTER else 0 for n in (h.high_cpu, h.high_mem))
     # A device that is down already has its own alert, and one that never answered is a matter of its settings.
     if h.failures == SILENT_AFTER and h.answered_at is not None and d.down_since is None:
         await probes._raise(db, ep.tenant_id, f"network-snmp:{d.id}", f"{label(d)} stopped answering SNMP",
@@ -231,9 +232,10 @@ def problems(h: NetworkHealth) -> list[str]:
     if h.failures >= SILENT_AFTER or stale(h):
         return ["Stopped answering SNMP"]
     if h.high_cpu >= HIGH_AFTER:
-        out.append(f"Processor at {h.cpu:.0f}%")
+        out.append("Processor load was high" if h.cpu is None else f"Processor at {h.cpu:.0f}%")
     if h.high_mem >= HIGH_AFTER:
-        out.append(f"Memory at {memory(h):.0f}%")
+        mem = memory(h)
+        out.append("Memory use was high" if mem is None else f"Memory at {mem:.0f}%")
     down = [n for n, (_, told) in (h.ports_down or {}).items() if told]
     if len(down) > 2:
         out.append(f"{len(down)} ports down")

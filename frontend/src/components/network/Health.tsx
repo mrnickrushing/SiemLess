@@ -84,9 +84,9 @@ const Cves: React.FC<{ device: string; cve: Health['cve']; readOnly: boolean; on
       {cve.product ? <p className="text-xs text-cyber-text">Matched as <span className="font-mono">{cve.product_name}</span>{cve.given ? ', as entered here' : ''}</p> : <p className="text-xs text-cyber-text">Not matched. {cve.why} This does not mean it has none.</p>}
       <div role="status" className="text-xs text-cyber-text">
         {busy ? 'Looking it up. This takes a minute or two.' : cve.state === 'failed' ? 'The vulnerability database could not be reached. Try again later.'
-          : cve.state === 'unknown' ? 'The vulnerability database does not know this product, so nothing can be said.'
+          : cve.state === 'unknown' && !cve.outdated ? 'The vulnerability database does not know this product, so nothing can be said.'
+            : cve.at && cve.product && cve.outdated ? <span className="text-yellow-400">{live.length ? `${live.length} listed for another version, checked ${when(cve.at)}. ` : ''}This version has not been checked yet.</span>
             : cve.at && cve.product ? <>{live.length ? `${live.length}${cve.partial ? ' or more' : ''} listed for this version${parts.length ? `: ${parts.join(', ')}` : ''}` : 'None listed for this version'}<span className="text-cyber-muted">, checked {when(cve.at)}</span></> : cve.product ? 'Not checked yet.' : ''}
-        {!busy && cve.outdated && cve.items.length > 0 && <span className="block text-yellow-400">Its version changed since. Check again.</span>}
       </div>
       {shown.length > 0 && <ul className="space-y-1.5">{shown.map((c) => (
         <li key={c.id} className={`text-xs ${c.ignored ? 'opacity-60' : ''}`}>
