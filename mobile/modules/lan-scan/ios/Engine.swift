@@ -1,10 +1,10 @@
 import Foundation
 #if canImport(Darwin)
 import Darwin
-private let stream = SOCK_STREAM, dgram = SOCK_DGRAM, icmp = Int32(IPPROTO_ICMP), quiet: Int32 = 0
+let stream = SOCK_STREAM, dgram = SOCK_DGRAM, icmp = Int32(IPPROTO_ICMP), quiet: Int32 = 0
 #else
 import Glibc
-private let stream = Int32(SOCK_STREAM.rawValue), dgram = Int32(SOCK_DGRAM.rawValue), icmp = Int32(IPPROTO_ICMP), quiet = Int32(MSG_NOSIGNAL)
+let stream = Int32(SOCK_STREAM.rawValue), dgram = Int32(SOCK_DGRAM.rawValue), icmp = Int32(IPPROTO_ICMP), quiet = Int32(MSG_NOSIGNAL)
 #endif
 
 enum LanError: Error { case moved, stopped, outside, denied }
@@ -152,6 +152,7 @@ final class Engine: @unchecked Sendable {
   /// One TCP conversation: what is sent, and what came back until `enough`, the end, or the time is up.
   func talk(_ ip: UInt32, _ port: Int, _ send: [UInt8], limit: Int = 131072, timeout: Double = 2500, enough: ([UInt8]) -> Bool = { _ in false }, then: [UInt8]? = nil) throws -> [[UInt8]] {
     try ok(ip)
+    guard !Engine.silent.contains(port) else { return [] }  // a device may name one of them as the place of its description
     guard let fd = open(stream) else { return [] }
     defer { close(fd) }
     _ = with(ip, port) { sys_connect(fd, $0, $1) }
