@@ -159,7 +159,7 @@ async def test_what_a_machine_says_is_bounded(box):
     ok = {"name": "x", "state": "running"}
     for bad in ({"cpu": 101}, {"cpu": -1}, {"uptime": -1}, {"mem_used": -1}, {"mem_total": 2**61}, {"disks": [disk(1)] * 17}, {"services": [ok] * 21},
                 {"services": [{"name": "x", "state": "<b>"}]}, {"processes": [{"name": "x", "cpu": 1, "mem": 1}] * 11}, {"wifi": {"signal": 101}},
-                {"mbps": -1}, {"way": {"gateway_ms": -1}}, {"os": "x" * 201}):
+                {"mbps": -1}, {"in_bps": -1}, {"out_bps": 1e16}, {"way": {"gateway_ms": -1}}, {"os": "x" * 201}):
         await box.say(ok=422, **bad)
     for raw in ('{"cpu": NaN}', '{"in_bps": Infinity}', '{"wifi": {"signal": 1, "rate": NaN}}', '{"way": {"gateway_ms": NaN}}', '{"processes": [{"name": "x", "cpu": NaN, "mem": 1}]}'):
         assert (await box.c.post("/endpoints/self/computer", headers=box.h | {"Content-Type": "application/json"}, content=raw)).status_code == 422, raw
@@ -210,6 +210,7 @@ async def test_services(box):
 
 @db_only
 async def test_load(box):
+    assert (pc.HIGH_AFTER, pc.STOPPED_AFTER) == (5, 3)  # as the documentation says
     for _ in range(pc.HIGH_AFTER - 1):
         await box.say(cpu=99, mem_used=8 * GB)
     assert not await box.found("computer-cpu") and not await box.found("computer-mem")
@@ -279,10 +280,10 @@ async def test_a_server_that_goes_quiet(box):
 @db_only
 async def test_problems_come_first(box):
     other = Box(box.api, *await _enroll(box.api))
-    await box.say()
-    await other.say(disks=[disk(99)])
-    mine = [x["id"] for x in (await box.admin.get("/network/computers")).json() if x["id"] in (box.id, other.id)]
-    assert mine == [other.id, box.id]
+    for bad, good in ((other, box), (box, other)):
+        await good.say()
+        await bad.say(disks=[disk(99)])
+        assert [x["id"] for x in (await box.admin.get("/network/computers")).json() if x["id"] in (box.id, other.id)] == [bad.id, good.id]
 
 
 @db_only
@@ -299,6 +300,11 @@ async def test_clean_up(box):
         await db.commit()
         assert (await db.execute(select(func.count()).select_from(ComputerMetric).where(ComputerMetric.endpoint_id == box.id))).scalar() == 1
         assert set((await db.execute(select(CloudAppUse.app_id).where(CloudAppUse.endpoint_id == box.id))).scalars()) == {"slack", "box"}
+        for days, offline, left in ((29, None, True), (31, old, True), (31, None, False)):
+            await db.execute(update(Computer).where(Computer.endpoint_id == box.id).values(reported_at=old - timedelta(days=days), offline_since=offline))
+            await pc.clean_up(db)
+            assert ((await db.execute(select(Computer.endpoint_id).where(Computer.endpoint_id == box.id))).first() is not None) == left
+        await db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -400,11 +406,11 @@ async def test_an_app_that_is_not_allowed(box):
 
 @db_only
 async def test_what_needs_a_decision_comes_first(box):
-    await box.uses(*((None, a) for a in ("figma", "slack", "dropbox", "anydesk")))
+    await box.uses(*((None, a) for a in ("figma", "slack", "dropbox", "teamviewer")))
     await box.decide("figma", "approved")
     await box.decide("dropbox", "blocked")
     await box.decide("mega", "blocked")
-    assert list(await box.apps()) == ["dropbox", "anydesk", "slack", "figma", "mega"]
+    assert list(await box.apps()) == ["dropbox", "teamviewer", "slack", "figma", "mega"]
 
 
 # ---------------------------------------------------------------------------

@@ -76,6 +76,10 @@ risks that are **accepted** or **open**.
 | **Spoofing**: another host answering as the device | Host keys must be pinned in a file beforehand; keys only, no agent, no forwarding, no user or system SSH config |
 | **Elevation**: the server using the agent's SSH access | One constant, reading command per type of device. The server can only name a device that is in the agent's own list |
 | **Tampering**: a hostile configuration | Text only, 512 KB at most, control and direction characters removed. The comparison has fixed bounds on work |
+| **Information disclosure**: computer health showing what people do | Off without a `computer` block in the agent's own config, and each part of it is separate. Programs by name only, no arguments, users or paths. Kept for 7 days |
+| **Information disclosure**: cloud app lookups as surveillance | Off by default. Names are matched on the agent against a built-in list of apps; all others stay there. Only device, app and day are stored, for 30 days, and only analysts see which device. Devices outside `networks` are dropped twice. *Accepted*: an administrator of the host can still read its DNS log |
+| **Elevation**: changing a computer through its health report | The report is one-way. Service names come from the agent's own config, and the agent only asks for their state |
+| **Tampering**: a hijacked agent making up health or apps | Only about itself, and devices inside its own networks. Bounded, cleaned, unknown apps ignored |
 | **Denial of service** | One scan at a time, 64 connections at once, networks of /20 at most, five waiting tool runs per probe |
 
 ### 3b. Identity provider → SCIM

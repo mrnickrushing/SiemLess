@@ -329,3 +329,53 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestDisksAreBounded(t *testing.T) {
+	got := bounded(append(make([]Disk, maxDisks+3), Disk{}))
+	if len(got) != 16 {
+		t.Error(len(got))
+	}
+	if got := bounded([]Disk{{Name: "/a\x1bb" + strings.Repeat("x", 300)}}); !strings.HasPrefix(got[0].Name, "/abxx") || len(got[0].Name) > 200 {
+		t.Error(got)
+	}
+}
+
+func TestCountersThatStartedOver(t *testing.T) {
+	now := time.Now()
+	before := counters{at: now.Add(-time.Minute), ifIndex: "2", in: 100, out: 100}
+	for _, after := range []counters{{at: now, ifIndex: "2", in: 50, out: 200}, {at: now, ifIndex: "2", in: 200, out: 50}} {
+		if _, in, out := rates(before, after); in != nil || out != nil {
+			t.Error(after)
+		}
+	}
+}
+
+type answers func(*http.Request) *http.Response
+
+func (f answers) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
+
+type endless struct{ n int }
+
+func (e *endless) Read(b []byte) (int, error) { e.n += len(b); return len(b), nil }
+func (e *endless) Close() error               { return nil }
+
+func TestSpeedDoesNotFallBackToHTTP(t *testing.T) {
+	asked := 0
+	_, err := Speed(context.Background(), "https://files.example/x", answers(func(r *http.Request) *http.Response {
+		asked++
+		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"http://files.example/x"}}, Body: http.NoBody, Request: r}
+	}))
+	if err == nil || asked != 1 {
+		t.Error(err, asked)
+	}
+}
+
+func TestSpeedStopsAfterSoMuch(t *testing.T) {
+	body := &endless{}
+	mbps, err := Speed(context.Background(), "https://files.example/x", answers(func(r *http.Request) *http.Response {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: body, Request: r}
+	}))
+	if err != nil || mbps <= 0 || body.n > speedBytes+64<<10 {
+		t.Error(mbps, err, body.n)
+	}
+}

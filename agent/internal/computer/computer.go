@@ -132,10 +132,7 @@ func NewReader(cfg Config) *Reader { return &Reader{cfg: cfg} }
 func (r *Reader) Read(ctx context.Context) Report {
 	out := Report{AlwaysOn: r.cfg.AlwaysOn, Disks: []Disk{}, Services: []Service{}, Processes: []Process{}}
 	now, mem := r.measure(&out)
-	for i := range out.Disks {
-		out.Disks[i].Name = printable(out.Disks[i].Name, 200)
-	}
-	out.Disks = out.Disks[:min(len(out.Disks), maxDisks)]
+	out.Disks = bounded(out.Disks)
 	out.CPU, out.InBps, out.OutBps = rates(r.last, now)
 	if r.cfg.Processes {
 		out.Processes = top(r.last, now, mem)
@@ -148,6 +145,14 @@ func (r *Reader) Read(ctx context.Context) Report {
 	}
 	r.last = now
 	return out
+}
+
+// bounded keeps to what the server takes: it would refuse the whole report otherwise.
+func bounded(disks []Disk) []Disk {
+	for i := range disks {
+		disks[i].Name = printable(disks[i].Name, 200)
+	}
+	return disks[:min(len(disks), maxDisks)]
 }
 
 // complete puts in what could not be found out, so that it does not look as if the config no longer names it.

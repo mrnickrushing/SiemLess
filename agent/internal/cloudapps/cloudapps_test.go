@@ -171,3 +171,12 @@ func FuzzLookup(f *testing.F) {
 		}
 	})
 }
+
+func TestLookupsThatAreLeftOut(t *testing.T) {
+	long := strings.Repeat("x", maxLine)
+	for _, l := range []string{long + " query[A] slack.com from 192.168.1.5", `{"IP":"fd00::5","QH":"slack.com","QT":"A"}`, `{"IP":"","QH":"slack.com","QT":"A"}`} {
+		if _, _, ok := Lookup(l); ok {
+			t.Error(l[max(0, len(l)-60):])
+		}
+	}
+}

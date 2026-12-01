@@ -1,7 +1,7 @@
 # siemless-agent
 
 The SiemLess endpoint agent is a single static Go binary for Linux (amd64 and
-arm64) and Windows, built from the standard library only. It does six jobs:
+arm64) and Windows, built from the standard library only. It does these jobs:
 - ships log files (with offsets saved across restarts, and rotation handled);
 - runs file integrity monitoring;
 - reports installed software into the asset inventory;
@@ -11,6 +11,7 @@ arm64) and Windows, built from the standard library only. It does six jobs:
 - reads the health of the switches and routers you list there, over SNMP, read-only;
 - adds up the traffic summaries (NetFlow, IPFIX, sFlow) that routers you list send it;
 - backs up the configurations of devices you list, over SSH, and tells the server what changed, without passwords;
+- reports the health of its own machine, and the cloud apps that were looked up (both off by default);
 - runs purple-team tests, on lab hosts only.
 
 ## Install (Linux)
@@ -31,7 +32,7 @@ reach only:
 - its own heartbeat;
 - its command queue;
 - its inventory upload;
-- its network reports;
+- its network, health and cloud app reports;
 - `POST /ingest/lines`.
 
 The host's token is stored in the state file with mode `0600`. Revoking the
@@ -67,6 +68,12 @@ and one constant command per type of device, once an hour. Complete configuratio
 stay in `/var/lib/siemless-agent/configs`; secrets are removed from what is sent
 (`internal/devconf`, tested with planted secrets). See [docs/network.md](../docs/network.md).
 
+With `computer` set, it reports the machine's load, disks and connection every two
+minutes, the state of the services named there, and what else that block switches on.
+With `dns_logs` or `"apps": true`, it compares looked up names with a built-in list of
+cloud apps and reports only which of them it saw. The server cannot switch any of this
+on, and gets no way to change the machine. See [docs/network.md](../docs/network.md).
+
 Atomic tests (`internal/atomic`) are benign emulations that clean up after
 themselves:
 - **T1018**: read the ARP cache.
@@ -80,7 +87,7 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.4.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.5.0" -o dist/ ./cmd/siemless-agent
 ```
 
 The SNMP client is also tested against Net-SNMP, if you have it (not in CI). Passwords

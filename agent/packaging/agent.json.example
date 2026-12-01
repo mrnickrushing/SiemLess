@@ -8,5 +8,6 @@
   "allow_atomic": false,
   "networks": [],
   "snmp": [],
-  "configs": []
+  "configs": [],
+  "dns_logs": []
 }

@@ -6,8 +6,9 @@
 // It ships log files and file-integrity events to SiemLess, reports installed
 // software, and carries out a fixed set of commands: isolate / unisolate the
 // host, refresh inventory, (only with --allow-atomic) run a purple-team test from
-// its built-in catalog, and look at the networks listed in its own config. It
-// never executes command lines it receives.
+// its built-in catalog, and look at the networks listed in its own config. If that
+// config says so, it also reports the health of this machine and the cloud apps that
+// were looked up. It never executes command lines it receives.
 package main
 
 import (

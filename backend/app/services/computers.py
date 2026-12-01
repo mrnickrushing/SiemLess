@@ -22,6 +22,7 @@ HIGH_MEM, CALM_MEM = 95, 90
 HIGH_AFTER = 5                   # reports in a row, about ten minutes
 STOPPED_AFTER = 3
 STALE = timedelta(minutes=10)
+FORGET = timedelta(days=30)
 POINTS = 96
 GB = 10 ** 9
 SERIES = ("cpu", "mem", "signal", "in_bps", "out_bps", "gateway_ms", "internet_ms", "mbps")
@@ -205,3 +206,5 @@ async def sweep(db: AsyncSession) -> int:
 
 async def clean_up(db: AsyncSession) -> None:
     await db.execute(delete(ComputerMetric).where(ComputerMetric.bucket < func.now() - HISTORY))
+    # No longer in its agent's config, or gone. A server that went quiet stays, so that its alert can end by itself.
+    await db.execute(delete(Computer).where(Computer.reported_at < func.now() - FORGET, Computer.offline_since.is_(None)))
