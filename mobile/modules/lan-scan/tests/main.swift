@@ -55,6 +55,15 @@ case "unit":
   eq(MDNS.types(DNS.query(MDNS.all, type: 12)), [])
   if let p = SSDP.location(Array("HTTP/1.1 200 OK\r\nLOCATION: http://10.0.0.1/a b\r\n\r\n".utf8), host: "10.0.0.1")?.1 { eq(p, "/a%20b") }  // never a bare space, which could end the request line
   for p in [9100, 515, 102, 502, 47808] { eq(Engine.silent.contains(p), true) }
+  // Nothing is ever sent to those, not even if a device says that its description is there.
+  let trap = socket(AF_INET, stream, 0); var one: Int32 = 1; setsockopt(trap, SOL_SOCKET, SO_REUSEADDR, &one, 4)
+  let me = subnets().first
+  if let me, let e = Optional(Engine(net: me)) {
+    var at = sockaddr_in(); at.sin_family = sa_family_t(AF_INET); at.sin_port = in_port_t(9100).bigEndian; at.sin_addr.s_addr = me.address.bigEndian
+    let bound = withUnsafePointer(to: &at) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(trap, $0, 16) } } == 0 && listen(trap, 4) == 0
+    if bound { _ = try? e.talk(me.address, 9100, HTTP.get(ipText(me.address), "/x")); var q = pollfd(fd: trap, events: Int16(POLLIN), revents: 0); eq(poll(&q, 1, 300), 0) }
+  }
+  close(trap)
   print("unit done"); if bad > 0 { exit(1) }
 default: break
 }
