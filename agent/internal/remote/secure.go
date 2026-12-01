@@ -18,6 +18,9 @@ import (
 	"time"
 )
 
+// ErrKey means that somebody tried to open a session without a key that is allowed to.
+var ErrKey = errors.New("the other side does not have the key that was written down for it")
+
 const (
 	protocol      = "siemless-remote-1"
 	handshakeTime = 30 * time.Second
@@ -90,7 +93,7 @@ func tlsConfig(key ed25519.PrivateKey, known func(ed25519.PublicKey) bool) (*tls
 				return errors.New("not a SiemLess session")
 			}
 			if k, ok := s.PeerCertificates[0].PublicKey.(ed25519.PublicKey); !ok || !known(k) {
-				return errors.New("the other side does not have the key that was written down for it")
+				return ErrKey
 			}
 			return nil
 		},

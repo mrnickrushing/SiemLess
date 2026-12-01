@@ -240,7 +240,7 @@ func TestAtOnce(t *testing.T) {
 	}
 }
 
-// The app computes the same (mobile/src/approve.test.mjs has this very example).
+// The app computes the same (mobile/tests/approve.test.mjs has this very example).
 func TestKnownAnswer(t *testing.T) {
 	secret, err := decodeSecret("aaaq-eayE AUDA OCAJ BIFQ YDIO B4IB CEQT")
 	if err != nil {

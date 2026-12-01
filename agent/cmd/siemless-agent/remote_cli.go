@@ -156,6 +156,10 @@ func remoteCommand(args []string) (int, error) {
 	h := remote.Hello{Kind: args[0]}
 	if args[0] == "tunnel" {
 		h.Target = a[2]
+		host, _, err := net.SplitHostPort(*listen)
+		if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+			return 1, errors.New("a tunnel listens on this computer only, like 127.0.0.1:8443")
+		}
 	} else if h.Cols, h.Rows, err = windowSize(); err != nil {
 		return 1, err
 	}
@@ -217,10 +221,6 @@ func open(ctx context.Context, m machine, code string, h remote.Hello) (*remote.
 }
 
 func tunnelTo(ctx context.Context, s *remote.Session, listen, target string) error {
-	host, _, err := net.SplitHostPort(listen)
-	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
-		return errors.New("a tunnel listens on this computer only, like 127.0.0.1:8443")
-	}
 	l, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err

@@ -25,6 +25,9 @@ const (
 	pingEvery    = 15 * time.Second
 )
 
+// ErrNotAllowed means that somebody who may open sessions asked for something the config does not list.
+var ErrNotAllowed = errors.New("this agent's config does not allow")
+
 // Outcome is what is logged and reported about a session. Not what was typed or transferred: only the two ends know.
 type Outcome struct {
 	Approver string
@@ -78,7 +81,7 @@ func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config
 	case "terminal":
 		o.Target = ""
 		if cfg.Terminal == nil {
-			return refuse(errors.New("this agent's config does not allow a terminal"))
+			return refuse(fmt.Errorf("%w a terminal", ErrNotAllowed))
 		}
 		o.Target = cfg.Terminal.User
 		t, err := openTerminal(cfg.Terminal.User, h.Cols, h.Rows)
@@ -102,7 +105,7 @@ func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config
 		o.Err = m.run()
 	default:
 		o.Kind, o.Target = "", ""
-		return refuse(errors.New("this agent does not know that kind of session"))
+		return refuse(fmt.Errorf("%w that kind of session", ErrNotAllowed))
 	}
 	if idle.over.Load() {
 		o.Err = errors.New("ended after 10 minutes without use")
@@ -122,7 +125,7 @@ func (c Config) tunnelTo(target string, allow netscan.Allow) (string, error) {
 			return a.String(), err
 		}
 	}
-	return "", errors.New("this agent's config does not list that target")
+	return "", fmt.Errorf("%w that target", ErrNotAllowed)
 }
 
 // drain lets the last words arrive before the connection goes.

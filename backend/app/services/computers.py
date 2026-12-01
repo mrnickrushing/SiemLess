@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.computer import Computer, ComputerMetric
 from app.models.endpoint import Endpoint
+from app.services import remote
 from app.services.network_probe import BUCKET_SECONDS, HISTORY, OFFLINE_AFTER, _minutes, _raise, clean, host_name, now_utc, recovered
 
 HIGH_CPU, CALM_CPU = 95, 85      # percent
@@ -178,7 +179,7 @@ async def detail(db: AsyncSession, endpoint_id: str, hours: int) -> Optional[dic
             "mbps": c.mbps, "mbps_at": c.mbps_at.isoformat() if c.mbps_at else None,
             "disks": [{**d, "percent": percent(d["used"], d["total"]), "full": d["name"] in (c.full or [])} for d in c.disks or []],
             "services": c.services or [], "processes": c.processes or [], "ip_addresses": _ips(ep), "agent_version": ep.agent_version,
-            "hours": hours, "step_s": step,
+            "remote": remote.offers(ep) is not None, "hours": hours, "step_s": step,
             "series": [{"at": datetime.fromtimestamp(int(r[0]) * step, timezone.utc).isoformat(),
                         **{k: round(float(v), 1) if v is not None else None for k, v in zip(SERIES, r[1:])}} for r in rows]}
 

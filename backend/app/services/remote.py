@@ -255,8 +255,8 @@ async def finished(db: AsyncSession, c: EndpointCommand, ok: bool, output: str, 
         ep = await db.get(Endpoint, use.endpoint_id)
         host = host_name(ep.hostname) if ep else ""
         await _raise(db, use.tenant_id, f"remote-refused:{use.endpoint_id}", f"{host or 'A computer'} refused remote control",
-                     f"It was asked to: {use.kind} {use.target}. Asked for by {use.requested_by[:80]}. The approval was not valid, too old, used "
-                     "before, or for something its config does not allow. If nobody was trying this, the account or the server may be misused.",
+                     f"It was asked for: {use.kind} {use.target}".rstrip() + f". Asked for by {use.requested_by[:80]}. The agent says: {output[-160:].strip()} "
+                     "Nothing was done. If nobody was trying this, the account, a code or the server may be misused.",
                      "high", [])
     await db.commit()
 

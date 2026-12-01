@@ -62,6 +62,12 @@ export interface CloudAppDetail extends Pick<CloudApp, 'id' | 'name' | 'kind_nam
   devices: { endpoint_id: string; ip: string | null; device_id: string | null; label: string | null; days: number; last_day: string }[]; installed: { endpoint_id: string; label: string }[];
 }
 
+export interface RemoteOffer { services: string[]; commands: string[]; reboot: boolean; terminal: boolean; tunnels: string[]; phones: string[]; computers: string[] }
+export interface RemoteComputer { id: string; hostname: string | null; os: string | null; online: boolean; offers: RemoteOffer }
+export type RemoteStatus = 'waiting' | 'sent' | 'running' | 'done' | 'failed' | 'refused' | 'expired' | 'stopped';
+export interface RemoteUse { id: string; endpoint_id: string; host: string; kind: 'restart' | 'reboot' | 'run' | 'session'; target: string; approver: string | null; status: RemoteStatus; requested_by: string; reason: string; created_at: string; began_at: string | null; ended_at: string | null; stopped_by: string | null; transferred_kb: number; output: string }
+export interface RemoteOverview { enabled: boolean; may_use: boolean; computers: RemoteComputer[]; uses: RemoteUse[] }
+
 const id = encodeURIComponent;
 export const getNetwork = async () => (await client.get<Overview>('/network')).data;
 export const getDevices = async (show: DeviceFilter, search: string, page: number) =>
@@ -90,6 +96,10 @@ export const getComputer = async (c: string, hours: number) => (await client.get
 export const getApps = async () => (await client.get<{ apps: CloudApp[]; watching: number; known: number; days: number }>('/network/apps')).data;
 export const getApp = async (a: string) => (await client.get<CloudAppDetail>(`/network/apps/${id(a)}`)).data;
 export const decideApp = async (a: string, state: AppState) => { await client.patch(`/network/apps/${id(a)}`, { state }); };
+
+export const getRemote = async () => (await client.get<RemoteOverview>('/remote')).data;
+export const openRemote = async (endpoint_id: string, reason: string) => (await client.post<{ id: string; code: string; minutes: number }>('/remote/sessions', { endpoint_id, reason })).data;
+export const stopRemote = async (u: string) => { await client.post(`/remote/uses/${id(u)}/stop`); };
 
 /** Marks what is new right now as known. The list comes in pages, and marking shortens it. */
 export async function markAllKnown(): Promise<void> {

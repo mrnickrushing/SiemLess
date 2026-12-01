@@ -12,6 +12,7 @@ import { ConfigSection } from '../components/network/Configs';
 import { NetworkMapView } from '../components/network/Map';
 import { TrafficView } from '../components/network/Traffic';
 import { AppsView } from '../components/network/Apps';
+import { RemoteView } from '../components/network/Remote';
 import { ComputersView } from '../components/network/Computers';
 import { useReadOnly } from '../context/AuthContext';
 
@@ -185,7 +186,7 @@ const Setup: React.FC<{ readOnly: boolean }> = ({ readOnly }) => (
 
 export default function Network() {
   const qc = useQueryClient(), readOnly = useReadOnly();
-  const [view, setView] = useState<'list' | 'map' | 'traffic' | 'computers' | 'apps'>('list'), [mapOf, setMapOf] = useState('');
+  const [view, setView] = useState<'list' | 'map' | 'traffic' | 'computers' | 'apps' | 'remote'>('list'), [mapOf, setMapOf] = useState('');
   const [show, setShow] = useState<DeviceFilter>('all'), [typed, setTyped] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(1), [open, setOpen] = useState<string | null>(null), [target, setTarget] = useState<{ ip: string } | null>(null), [sure, setSure] = useState(false);
   useEffect(() => { const t = setTimeout(() => { setSearch(typed.trim()); setPage(1); }, 350); return () => clearTimeout(t); }, [typed]);
   const { data, error } = useQuery({ queryKey: ['network', 'overview'], queryFn: getNetwork, refetchInterval: (q) => (q.state.data?.probes.some(scanning) ? 4000 : 20000) });
@@ -194,7 +195,7 @@ export default function Network() {
   useEffect(() => { if (!busy) void qc.invalidateQueries({ queryKey: ['network', 'devices'] }); }, [busy, qc]);
   const known = useMutation({ mutationFn: markAllKnown, onSettled: () => { setSure(false); void qc.invalidateQueries({ queryKey: ['network'] }); } });
   const mapProbe = data?.probes.find((p) => p.id === mapOf)?.id ?? data?.probes[0]?.id ?? '';
-  const own = view === 'computers' || view === 'apps';
+  const own = view === 'computers' || view === 'apps' || view === 'remote';
   const s = data?.summary, pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.page_size)) : 1;
   const filters: [DeviceFilter, string][] = [['all', `All ${s?.devices ?? ''}`], ['new', `New ${s?.new ?? ''}`], ['down', `Down ${s?.down ?? ''}`], ['watched', `Watched ${s?.watched ?? ''}`], ['problems', 'Problems'], ['risky', 'Risky ports']];
   return (
@@ -204,10 +205,11 @@ export default function Network() {
         <p className="text-sm text-cyber-muted mt-1 max-w-3xl">What is on your own networks, found and watched by agents there.</p>
       </div>
       <Trouble text={message(error)} />
-      {data && <div className="flex flex-wrap gap-2 items-center"><div className="flex flex-wrap gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map'], ['traffic', 'Traffic'], ['computers', 'Computers'], ['apps', 'Cloud apps']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+      {data && <div className="flex flex-wrap gap-2 items-center"><div className="flex flex-wrap gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map'], ['traffic', 'Traffic'], ['computers', 'Computers'], ['apps', 'Cloud apps'], ['remote', 'Remote control']] as const).filter(([v]) => v !== 'remote' || !readOnly).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
         {(view === 'map' || view === 'traffic') && data.probes.length > 1 && <select className="cyber-select text-sm" aria-label="Network" value={mapProbe} onChange={(e) => setMapOf(e.target.value)}>{data.probes.map((p) => <option key={p.id} value={p.id}>{p.hostname}</option>)}</select>}</div>}
       {data && view === 'computers' && <ComputersView />}
       {data && view === 'apps' && <AppsView />}
+      {data && view === 'remote' && !readOnly && <RemoteView />}
       {data && !own && !data.probes.length && <Setup readOnly={readOnly} />}
       {data && !own && data.probes.length > 0 && (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">

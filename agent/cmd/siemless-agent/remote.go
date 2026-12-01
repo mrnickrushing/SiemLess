@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -147,6 +148,9 @@ func (r *remoteControl) session(ctx context.Context, id string) client.Result {
 		"target": o.Target, "seconds": int(took.Seconds())}}
 	if o.Err != nil {
 		res.Output = fmt.Sprintf("%.300s", o.Err)
+		if errors.Is(o.Err, remote.ErrKey) || errors.Is(o.Err, remote.ErrNotAllowed) {
+			res.Details["refused"] = true
+		}
 	}
 	return res
 }
