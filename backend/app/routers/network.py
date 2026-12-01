@@ -20,7 +20,7 @@ from app.models.asset import Asset, NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
 from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkProbe, NetworkSample
 from app.routers.endpoints import online
-from app.services import (network_config as config_service, network_cve, network_health as health_service,
+from app.services import (cloud_apps, computers, network_config as config_service, network_cve, network_health as health_service,
                           network_probe as service, network_traffic as traffic_service)
 
 router = APIRouter(prefix="/network", tags=["network"], dependencies=[Depends(get_current_user)])
@@ -61,7 +61,47 @@ async def overview(db: AsyncSession = Depends(get_db)) -> dict:
     scans = (await db.execute(select(NetworkScan).where(NetworkScan.endpoint_id.in_(ids)).distinct(NetworkScan.endpoint_id)
                               .order_by(NetworkScan.endpoint_id, NetworkScan.created_at.desc()))).scalars().all()
     latest = {s.endpoint_id: s for s in scans}
-    return {"probes": [_probe_dict(p, ep, counts, latest.get(ep.id)) for p, ep in rows], "summary": summary}
+    agents = (await db.execute(select(Endpoint.capabilities).where(Endpoint.revoked.is_(False)))).scalars().all()
+    return {"probes": [_probe_dict(p, ep, counts, latest.get(ep.id)) for p, ep in rows], "summary": summary,
+            "computers": sum(1 for c in agents if (c or {}).get("computer")), "apps": sum(1 for c in agents if (c or {}).get("apps"))}
+
+
+@router.get("/computers", summary="How the machines with an agent are doing")
+async def list_computers(db: AsyncSession = Depends(get_db)) -> list[dict]:
+    return await computers.listing(db)
+
+
+@router.get("/computers/{endpoint_id}", summary="One machine, and its history")
+async def get_computer(endpoint_id: str, hours: Literal["1", "24", "168"] = "24", db: AsyncSession = Depends(get_db)) -> dict:
+    out = await computers.detail(db, endpoint_id, int(hours))
+    if out is None:
+        raise HTTPException(status_code=404, detail="Computer not found")
+    return out
+
+
+@router.get("/apps", summary="Cloud apps that were looked up or are installed")
+async def list_apps(db: AsyncSession = Depends(get_db)) -> dict:
+    return await cloud_apps.listing(db)
+
+
+# Who uses what is about people.
+@router.get("/apps/{app_id}", dependencies=WRITE, summary="Which devices looked an app up")
+async def get_app(app_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+    out = await cloud_apps.detail(db, app_id)
+    if out is None:
+        raise HTTPException(status_code=404, detail="App not found")
+    return out
+
+
+class AppIn(BaseModel):
+    state: Literal["new", "approved", "blocked"]
+
+
+@router.patch("/apps/{app_id}", dependencies=WRITE, summary="Whether an app is allowed")
+async def change_app(app_id: str, body: AppIn, db: AsyncSession = Depends(get_db), username: str = Depends(require_human)) -> dict:
+    if not await cloud_apps.decide(db, app_id, body.state, username):
+        raise HTTPException(status_code=404, detail="App not found")
+    return {"id": app_id, "state": body.state}
 
 
 class ProbeIn(BaseModel):

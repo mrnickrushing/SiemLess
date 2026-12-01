@@ -24,7 +24,7 @@ from ipaddress import IPv4Address
 from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -379,6 +379,87 @@ async def network_scan_update(scan_id: str, body: ScanUpdateIn, ep: Endpoint = D
     hosts = [{**h.model_dump(), "ip": str(h.ip)} for h in body.hosts]
     if not await network_probe.scan_update(db, ep, scan_id, body.scanned, body.total, body.final, body.error, hosts):
         raise HTTPException(status_code=404, detail="no such scan for this endpoint")
+    return {"ok": True}
+
+
+_Size = Annotated[int, Field(ge=0, le=2**60)]
+_Ms = Annotated[float, Field(ge=0, le=600_000)]
+_Percent = Annotated[float, Field(ge=0, le=100)]
+_Rate = Annotated[float, Field(ge=0, le=1e15)]
+
+
+class DiskIn(BaseModel):
+    name: str = Field(..., max_length=200)
+    used: _Size
+    total: _Size
+
+
+class ServiceIn(BaseModel):
+    name: str = Field(..., max_length=100)
+    state: Literal["running", "stopped", "changing", "missing", "unknown"]
+
+
+class ProcessIn(BaseModel):
+    name: str = Field(..., max_length=100)
+    cpu: _Percent
+    mem: _Size
+
+
+class WifiIn(BaseModel):
+    name: str = Field("", max_length=100)
+    signal: int = Field(..., ge=0, le=100)
+    rate: float = Field(0, ge=0, le=1e6)
+
+
+class WayIn(BaseModel):
+    gateway_ms: Optional[_Ms] = None
+    internet_ms: Optional[_Ms] = None
+
+
+class ComputerIn(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    always_on: bool = False
+    os: str = Field("", max_length=200)
+    uptime: int = Field(0, ge=0, le=2**40)
+    cores: int = Field(0, ge=0, le=4096)
+    cpu: Optional[_Percent] = None
+    mem_used: _Size = 0
+    mem_total: _Size = 0
+    swap_used: _Size = 0
+    swap_total: _Size = 0
+    disks: list[DiskIn] = Field(default_factory=list, max_length=16)
+    in_bps: Optional[_Rate] = None
+    out_bps: Optional[_Rate] = None
+    services: list[ServiceIn] = Field(default_factory=list, max_length=20)
+    processes: list[ProcessIn] = Field(default_factory=list, max_length=10)
+    wifi: Optional[WifiIn] = None
+    way: Optional[WayIn] = None
+    mbps: Optional[float] = Field(None, ge=0, le=1e6)
+
+
+@router.post("/self/computer", summary="How the machine itself is doing (endpoint token)")
+async def computer_report(body: ComputerIn, ep: Endpoint = Depends(current_endpoint), db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import computers
+
+    await computers.report(db, ep, body.model_dump())
+    return {"ok": True}
+
+
+class AppUseIn(BaseModel):
+    device: Optional[IPv4Address] = None
+    app: str = Field(..., pattern=r"^[a-z0-9]{1,30}$")
+
+
+class AppsIn(BaseModel):
+    uses: list[AppUseIn] = Field(default_factory=list, max_length=5000)
+
+
+@router.post("/self/apps", summary="Cloud apps that were looked up (endpoint token)")
+async def apps_report(body: AppsIn, ep: Endpoint = Depends(current_endpoint), db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import cloud_apps
+
+    await cloud_apps.report(db, ep, [u.model_dump() for u in body.uses])
     return {"ok": True}
 
 

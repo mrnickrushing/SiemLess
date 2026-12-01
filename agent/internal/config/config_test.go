@@ -72,3 +72,20 @@ func TestFlowsAndConfigsStayInsideTheNetworks(t *testing.T) {
 		}
 	}
 }
+
+func TestComputerAndDNSLogs(t *testing.T) {
+	if err := load(t, `"computer":{"always_on":true,"services":["nginx"],"wifi":true,"apps":true,"processes":true},"dns_logs":["/var/log/pihole/pihole.log"]`, 0o644); err != nil {
+		t.Error(err)
+	}
+	for why, body := range map[string]string{
+		"is not the name of a service": `"computer":{"services":["-x"]}`,
+		"is a https address":           `"computer":{"speed_url":"http://x.example/f"}`,
+		"is not a full path":           `"dns_logs":["pihole.log"]`,
+		"at most 4 files":              `"dns_logs":["/a","/b","/c","/d","/e"]`,
+		"list the networks":            `"networks":[],"dns_logs":["/a"]`,
+	} {
+		if err := load(t, body, 0o600); err == nil || !strings.Contains(err.Error(), why) {
+			t.Error(why, err)
+		}
+	}
+}

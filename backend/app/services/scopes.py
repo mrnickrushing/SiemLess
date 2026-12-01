@@ -9,7 +9,7 @@ API token scopes — the server-side guardrail for machine clients.
                /ingest/* only.
 * ``enroll`` — handed to hosts to enrol the endpoint agent: POST /endpoints/enroll only.
 * ``endpoint`` — one enrolled endpoint agent: its heartbeat, command queue,
-               inventory, network reports and POST /ingest/lines.
+               inventory, health, network reports and POST /ingest/lines.
 * ``scim``   — an identity provider's provisioning connector (Okta, Entra
                ID): /scim/v2/Users and discovery endpoints only.
 * ``readonly`` — the public demo login (and any viewer token): every GET
@@ -65,7 +65,7 @@ _ENROLL_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
 # endpoint: one enrolled endpoint agent: its own heartbeat, commands, inventory, and log shipping.
 _ENDPOINT_ALLOW: tuple[tuple[str, re.Pattern], ...] = (
     ("POST", re.compile(f"^{_API}/ingest/lines$")),
-    ("POST", re.compile(f"^{_API}/endpoints/self/(heartbeat|inventory|network|network/(health|traffic|config))$")),
+    ("POST", re.compile(f"^{_API}/endpoints/self/(heartbeat|inventory|computer|apps|network|network/(health|traffic|config))$")),
     ("POST", re.compile(f"^{_API}/endpoints/self/network/scans/[0-9a-fA-F-]{{36}}$")),
     ("GET", re.compile(f"^{_API}/endpoints/self/commands$")),
     ("POST", re.compile(f"^{_API}/endpoints/self/commands/[0-9a-fA-F-]{{36}}/result$")),

@@ -2,12 +2,13 @@
 
 Finds the devices on your own networks, tells you about new ones, watches the ones you choose, and reads the health of
 switches and routers: load, ports, traffic, how they are connected, and known vulnerabilities. It also shows what the
-traffic is about and notices when a device's configuration changes. It is in the web console under **Investigate → Network** and in the iOS app under **More → Network**.
+traffic is about and notices when a device's configuration changes, how your computers are doing, and which cloud apps
+are in use. It is in the web console under **Investigate → Network** and in the iOS app under **More → Network**.
 
 ## How it works
 
 A hosted server cannot see your network, so the work is done by the [endpoint agent](../agent/README.md) (1.2.0 or
-later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations) on a machine there. An agent becomes a *probe* when its own config file lists networks:
+later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps) on a machine there. An agent becomes a *probe* when its own config file lists networks:
 
 ```json
 { "networks": ["192.168.1.0/24"] }
@@ -173,7 +174,72 @@ The agent logs in over SSH once an hour, runs one command that prints the config
 The server keeps 50 versions of each device. A change raises a medium alert, and so do three failed backups in a row of a
 device that worked before; that one resolves itself. Nothing is ever written to a device, so restoring is up to you.
 
+## Computers
+
+An agent can report how its own machine is doing, every two minutes. It does so only if its config has a `computer` block,
+and only what is in it. No networks are needed.
+
+```json
+{
+  "computer": {
+    "always_on": true,
+    "services": ["nginx", "postgresql"],
+    "processes": true,
+    "wifi": true,
+    "speed_url": "https://files.example.com/25MB.bin"
+  }
+}
+```
+
+| | |
+| --- | --- |
+| Always | System, uptime, processor, memory, swap, disks, traffic of the connection in use, and how long the router (ping) and `internet_targets` take to answer |
+| `always_on` | It is a server: alert when it restarts (low) or stops reporting for five minutes (high). Leave it out for laptops |
+| `services` | Up to 20 systemd or Windows services: running, stopped or missing. Their names come from this file only |
+| `processes` | The five busiest programs and the five with the most memory, **by name only**: no arguments, users or paths |
+| `wifi` | The network's name, signal and link speed |
+| `speed_url` | Downloads up to 25 MB from this https address every six hours and measures how fast. Off unless set: pick a file of your own, as it costs traffic |
+| `apps` | See [Cloud apps](#cloud-apps) |
+
+| Alert | When |
+| --- | --- |
+| Disk almost full | 95 %, or 90 % with less than 10 GB left (high at 98 %, else medium) |
+| Service not running | Three reports in a row, about six minutes (high). A service whose state cannot be read changes nothing |
+| Processor or memory busy | 95 % in five reports in a row, about ten minutes (medium, or low if it is not `always_on`) |
+| Restarted, stopped reporting | `always_on` only. An agent that also watches networks already has an alert for going quiet |
+
+All but the restart resolve themselves. History is kept for 7 days, and a computer that no longer reports for 30. **Nothing here changes anything on a computer**: the
+server cannot start or stop a service, add one to the list, or ask for anything the file leaves out. While a host is
+isolated, it does not measure the router, the internet or the speed.
+
+## Cloud apps
+
+Shows which well-known cloud apps are in use, from a built-in list of work apps (file storage, AI, remote access, chat and
+so on), and lets you say which are allowed.
+
+- **One Windows computer**: `"computer": {"apps": true}` lets the agent read the names in the computer's own DNS cache.
+- **A whole network**: run the agent on the machine that answers lookups, with `networks` set, and name its log. It reads
+  dnsmasq, Pi-hole, Unbound (`log-queries`), BIND (`querylog`) and AdGuard Home. The agent must be allowed to read the file.
+
+```json
+{ "networks": ["192.168.1.0/24"], "dns_logs": ["/var/log/pihole/pihole.log"] }
+```
+
+- **Only apps on the list leave the machine**, and only as "this device, this app". Every other name stays there, and so do
+  the address looked up, the time and how often. The server adds the day, and keeps it for 30 days.
+- What was in a log before the agent started is not read. Devices outside `networks` are left out, by the agent and again by
+  the server.
+- **A lookup does not prove that somebody used an app**: a page can load something from it.
+- Installed software from the agents' inventories is compared with the same list, without any of this.
+- *Allow* and *Do not allow* are yours. An app that is not allowed raises a medium alert when it is looked up by a device
+  that did not yet do so that day. **It does not block anything.** After the first day, a new app for remote access, tunnels or file
+  transfer raises a low alert. Allowing an app resolves its alerts.
+- Who looked an app up is shown to analysts only. Others, the AI agent and the demo do not see it. Alerts, and so e-mails
+  and notifications, name the app and not the device.
+- It is about people. **Tell those on your network, and check what your law says**, before you switch it on.
+
 ## Limits
+
 
 - A device is recognized by its hardware address. Beyond a router the agent cannot see those, so it goes by IP address.
   A phone that changes its private address looks like a new device.
@@ -185,6 +251,10 @@ device that worked before; that one resolves itself. Nothing is ever written to 
 - Traffic is the average between two readings, so short peaks do not show.
 - Scan and tool requests reach the agent the next time it asks, within about 15 seconds.
 - An isolated host does not scan or check anything.
+- Service names are those of systemd or Windows, so services show on neither OpenRC nor containers.
+- Devices with encrypted DNS (DoH, a VPN, iCloud Private Relay) do not show up in a DNS log.
+- The Windows parts of 1.5.0 were tested under Wine, and reading the DNS cache and Wi-Fi only with sample output. Of the
+  DNS logs, only dnsmasq's was tested with the real program.
 
 ## Scanning from the server
 

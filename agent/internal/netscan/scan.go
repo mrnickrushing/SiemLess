@@ -282,3 +282,10 @@ func Tool(ctx context.Context, allow Allow, tool, target string, ports []int) (m
 	}
 	return nil, fmt.Errorf("unknown tool %q", tool)
 }
+
+// Gateway pings the router this computer itself uses. It is not limited to the listed networks, since a laptop's router is
+// wherever the laptop is. The address comes from this computer's own routes, never from the server.
+func Gateway(ctx context.Context, ip netip.Addr) (float64, bool) {
+	took, ok, _ := ping(ctx, ip, 1500*time.Millisecond)
+	return ms(took), ok
+}

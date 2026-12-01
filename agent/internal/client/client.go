@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mrnickrushing/siemless/agent/internal/cloudapps"
+	"github.com/mrnickrushing/siemless/agent/internal/computer"
 	"github.com/mrnickrushing/siemless/agent/internal/flow"
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 	"github.com/mrnickrushing/siemless/agent/internal/snmp"
@@ -265,6 +267,15 @@ type ConfigReport struct {
 
 func (c *Client) Config(r ConfigReport) error {
 	return c.json("POST", "/endpoints/self/network/config", r, nil)
+}
+
+func (c *Client) Computer(r computer.Report) error {
+	return c.json("POST", "/endpoints/self/computer", r, nil)
+}
+
+// Apps reports cloud apps that were used since the last report.
+func (c *Client) Apps(uses []cloudapps.Use) error {
+	return c.json("POST", "/endpoints/self/apps", map[string]any{"uses": uses}, nil)
 }
 
 // ScanUpdate reports progress (Final false) or the outcome of a network scan.

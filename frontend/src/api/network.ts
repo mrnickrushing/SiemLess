@@ -43,7 +43,24 @@ export interface DeviceDetail extends Omit<Device, 'health'> {
   alerts: { id: string; title: string; severity: string; status: string; created_at: string }[];
 }
 export interface ToolRun { id: string; tool: 'ping' | 'dns' | 'port'; status: string; error: string | null; result: { address?: string; sent?: number; received?: number; ms?: number[]; ports?: Record<string, string>; addresses?: string[]; names?: string[] } | null }
-export interface Overview { probes: Probe[]; summary: { devices: number; online: number; new: number; down: number; watched: number } }
+export interface Overview { probes: Probe[]; summary: { devices: number; online: number; new: number; down: number; watched: number }; computers: number; apps: number }
+
+export interface Computer {
+  id: string; hostname: string | null; os: string | null; always_on: boolean; stale: boolean; reported_at: string; uptime_s: number; cpu: number | null; mem: number | null; disk: number | null;
+  wifi: { name: string | null; signal: number; rate: number } | null; isolated: boolean; problems: string[];
+}
+export interface ComputerSample { at: string; cpu: number | null; mem: number | null; signal: number | null; in_bps: number | null; out_bps: number | null; gateway_ms: number | null; internet_ms: number | null; mbps: number | null }
+export interface ComputerDetail extends Computer {
+  cores: number; mem_used: number; mem_total: number; swap_used: number; swap_total: number; in_bps: number | null; out_bps: number | null; gateway_ms: number | null; internet_ms: number | null; mbps: number | null; mbps_at: string | null;
+  disks: { name: string; used: number; total: number; percent: number; full: boolean }[]; services: { name: string; state: 'running' | 'stopped' | 'changing' | 'missing' | 'unknown' }[]; processes: { name: string; cpu: number; mem: number }[];
+  ip_addresses: string[]; agent_version: string | null; hours: number; step_s: number; series: ComputerSample[];
+}
+export type AppState = 'new' | 'approved' | 'blocked';
+export interface CloudApp { id: string; name: string; kind: string; kind_name: string; why: string | null; state: AppState; devices: number; installed: number; last_day: string | null; first_seen: string | null }
+export interface CloudAppDetail extends Pick<CloudApp, 'id' | 'name' | 'kind_name' | 'why' | 'state' | 'first_seen'> {
+  domains: string[]; decided_by: string | null; decided_at: string | null; days: number;
+  devices: { endpoint_id: string; ip: string | null; device_id: string | null; label: string | null; days: number; last_day: string }[]; installed: { endpoint_id: string; label: string }[];
+}
 
 const id = encodeURIComponent;
 export const getNetwork = async () => (await client.get<Overview>('/network')).data;
@@ -67,6 +84,12 @@ export const ignoreCve = async (d: string, cve: string, ignored: boolean) => { a
 export const getFlows = async (p: string, hours: number, exporter: string, device: string) => (await client.get<Traffic>(`/network/probes/${id(p)}/traffic`, { params: { hours, exporter: exporter || undefined, device: device || undefined } })).data;
 export const getConfig = async (d: string, version: string) => (await client.get<ConfigText>(`/network/devices/${id(d)}/configs/${id(version)}`)).data;
 export const backUpNow = async (d: string) => { await client.post(`/network/devices/${id(d)}/configs`); };
+
+export const getComputers = async () => (await client.get<Computer[]>('/network/computers')).data;
+export const getComputer = async (c: string, hours: number) => (await client.get<ComputerDetail>(`/network/computers/${id(c)}`, { params: { hours } })).data;
+export const getApps = async () => (await client.get<{ apps: CloudApp[]; watching: number; known: number; days: number }>('/network/apps')).data;
+export const getApp = async (a: string) => (await client.get<CloudAppDetail>(`/network/apps/${id(a)}`)).data;
+export const decideApp = async (a: string, state: AppState) => { await client.patch(`/network/apps/${id(a)}`, { state }); };
 
 /** Marks what is new right now as known. The list comes in pages, and marking shortens it. */
 export async function markAllKnown(): Promise<void> {
