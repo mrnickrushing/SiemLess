@@ -8,7 +8,9 @@ import {
 } from '../api/network';
 import { KINDS, message, when } from '../components/network/common';
 import { HealthSection } from '../components/network/Health';
+import { ConfigSection } from '../components/network/Configs';
 import { NetworkMapView } from '../components/network/Map';
+import { TrafficView } from '../components/network/Traffic';
 import { useReadOnly } from '../context/AuthContext';
 
 const scanning = (p: Probe) => p.scan?.status === 'queued' || p.scan?.status === 'running';
@@ -116,7 +118,7 @@ const Tools: React.FC<{ probes: Probe[]; target: { ip: string } | null }> = ({ p
 
 const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: string) => void }> = ({ id, onClose, onTool }) => {
   const qc = useQueryClient(), readOnly = useReadOnly(), key = ['network', 'device', id];
-  const { data: d, error } = useQuery({ queryKey: key, queryFn: () => getDevice(id), refetchInterval: (q) => (['queued', 'checking'].includes(q.state.data?.health?.cve.state ?? '') ? 5000 : 30000) });
+  const { data: d, error } = useQuery({ queryKey: key, queryFn: () => getDevice(id), refetchInterval: (q) => (['queued', 'checking'].includes(q.state.data?.health?.cve.state ?? '') || q.state.data?.config?.waiting ? 5000 : 30000) });
   const [name, setName] = useState<string | null>(null), [sure, setSure] = useState(false);
   const box = useRef<HTMLElement>(null);
   // On a narrow screen it opens below the list.
@@ -147,6 +149,7 @@ const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: stri
           <select className="cyber-select w-full text-sm mt-1" value={d.watch_port ?? 0} disabled={change.isPending} onChange={(e) => change.mutate({ watch_port: Number(e.target.value) })}><option value={0}>The device</option>
             {[...new Set([...d.ports.map((p) => p.port), ...(d.watch_port ? [d.watch_port] : [])])].map((p) => <option key={p} value={p}>Port {p}{d.ports.find((x) => x.port === p)?.service ? `, ${d.ports.find((x) => x.port === p)?.service}` : ''}</option>)}</select></label>}
         {d.health && <HealthSection device={d.id} h={d.health} readOnly={readOnly} />}
+        {d.config && <ConfigSection device={d.id} label={d.label} b={d.config} online={d.probe_online} />}
         {(d.watched || d.history.length > 0) && <Day rows={d.history} label="Up" />}
         <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           {([['Address', d.ip_address], ['Hardware address', d.mac_address ? d.mac_address + (d.private_mac ? ' (private)' : '') : null], ['Reports name', d.hostname], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Found by', d.probe]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text font-mono break-all">{v}</dd></React.Fragment>)}
@@ -180,7 +183,7 @@ const Setup: React.FC<{ readOnly: boolean }> = ({ readOnly }) => (
 
 export default function Network() {
   const qc = useQueryClient(), readOnly = useReadOnly();
-  const [view, setView] = useState<'list' | 'map'>('list'), [mapOf, setMapOf] = useState('');
+  const [view, setView] = useState<'list' | 'map' | 'traffic'>('list'), [mapOf, setMapOf] = useState('');
   const [show, setShow] = useState<DeviceFilter>('all'), [typed, setTyped] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(1), [open, setOpen] = useState<string | null>(null), [target, setTarget] = useState<{ ip: string } | null>(null), [sure, setSure] = useState(false);
   useEffect(() => { const t = setTimeout(() => { setSearch(typed.trim()); setPage(1); }, 350); return () => clearTimeout(t); }, [typed]);
   const { data, error } = useQuery({ queryKey: ['network', 'overview'], queryFn: getNetwork, refetchInterval: (q) => (q.state.data?.probes.some(scanning) ? 4000 : 20000) });
@@ -202,9 +205,9 @@ export default function Network() {
       {data && data.probes.length > 0 && (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
           <div className="min-w-0 space-y-3">
-          <div className="flex gap-2 items-center"><div className="flex gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
-            {view === 'map' && data.probes.length > 1 && <select className="cyber-select text-sm ml-auto" aria-label="Network" value={mapProbe} onChange={(e) => setMapOf(e.target.value)}>{data.probes.map((p) => <option key={p.id} value={p.id}>{p.hostname}</option>)}</select>}</div>
-          {view === 'map' ? <div className="cyber-card min-w-0"><NetworkMapView key={mapProbe} probe={mapProbe} open={open} onOpen={setOpen} /></div> : <div className="cyber-card min-w-0">
+          <div className="flex gap-2 items-center"><div className="flex gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map'], ['traffic', 'Traffic']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+            {view !== 'list' && data.probes.length > 1 && <select className="cyber-select text-sm ml-auto" aria-label="Network" value={mapProbe} onChange={(e) => setMapOf(e.target.value)}>{data.probes.map((p) => <option key={p.id} value={p.id}>{p.hostname}</option>)}</select>}</div>
+          {view === 'map' ? <div className="cyber-card min-w-0"><NetworkMapView key={mapProbe} probe={mapProbe} open={open} onOpen={setOpen} /></div> : view === 'traffic' ? <TrafficView key={mapProbe} probe={mapProbe} onOpen={setOpen} /> : <div className="cyber-card min-w-0">
             <div className="p-3 border-b border-cyber-border flex flex-wrap gap-2 items-center">
               <div className="relative flex-1 min-w-[12rem]"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-cyber-muted" /><input className="cyber-input w-full pl-8 text-sm" aria-label="Search devices" placeholder="Search name, address or MAC" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
               <div className="flex flex-wrap gap-1" role="group" aria-label="Show">{filters.map(([v, t]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => { setShow(v); setPage(1); setSure(false); }} className={`text-xs px-2.5 py-1.5 rounded border ${show === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>

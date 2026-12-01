@@ -36,9 +36,9 @@ var (
 	userinfo = re(`://([^\s/@]+)@`)
 	query    = re(`(?i)[?&][a-z0-9_-]*(?:key|token|pass|secret|auth|sig)[a-z0-9_-]*=([^\s&"']+)`)
 	hashed   = re(`\$[0-9a-zA-Z][0-9a-zA-Z_-]{0,15}\$[^\s"'<>;]+`)
-	hexBlob  = re(`\b[0-9A-Fa-f]{32,}\b`)
+	hexBlob  = re(`[0-9A-Fa-f]{32,}`)
 	blob     = re(`[A-Za-z0-9+/_=:.-]{24,}`)
-	hexLine  = re(`^\s+(?:[0-9A-Fa-f]{8}\s+){2,}`)
+	port     = re(`^[A-Za-z-]{2,30}\d{1,3}(?:[/.:]\d{1,4})+$`) // TenGigabitEthernet1/0/24.100
 	begin    = re(`-----BEGIN [A-Z0-9 ]+-----`)
 	end      = re(`-----END [A-Z0-9 ]+-----`)
 	xmlTag   = re(`<([A-Za-z_][\w.-]*)([^<>]*?)(/?)>`)
@@ -99,7 +99,7 @@ func (r redactor) Redact(name, s string) string {
 			until = end.MatchString
 			continue
 		}
-		if hexLine.MatchString(line) || (len(out) > 0 && strings.TrimSpace(line) != "" && hexOnly(line)) {
+		if len(out) > 0 && hexOnly(line) {
 			out = append(out, " ")
 			held, until = []string{line}, nil
 			for i+1 < len(lines) && strings.TrimSpace(lines[i+1]) != "quit" && hexOnly(lines[i+1]) {
@@ -221,31 +221,32 @@ func (r redactor) line(s string) string {
 	})
 }
 
-// random says whether a long word looks like a key rather than a name, a path or an address.
+// random says whether a long word looks like a key rather than a name, a path or an address. Of random letters and
+// digits, well over half follow one of another kind. Long names of interfaces come close to the limit, so they are known
+// by their form. Other names that are taken for keys are marked like them, and still show when they change.
 func random(s string) bool {
-	var upper, lower, digit, switches int
-	class := 0
+	if port.MatchString(s) {
+		return false
+	}
+	switches, last := 0, 0
 	for _, c := range s {
-		k := 0
+		kind := 0
 		switch {
 		case c >= 'A' && c <= 'Z':
-			upper++
-			k = 1
+			kind = 1
 		case c >= 'a' && c <= 'z':
-			lower++
-			k = 2
+			kind = 2
 		case c >= '0' && c <= '9':
-			digit++
-			k = 3
+			kind = 3
 		}
-		if k != 0 && class != 0 && k != class {
-			switches++
-		}
-		if k != 0 {
-			class = k
+		if kind != 0 {
+			if last != 0 && kind != last {
+				switches++
+			}
+			last = kind
 		}
 	}
-	return upper > 0 && lower > 0 && digit > 0 && switches*4 >= len(s)
+	return switches*4 >= len(s)
 }
 
 // xml empties elements whose name suggests a secret.

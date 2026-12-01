@@ -16,6 +16,7 @@ import { ApprovalScreen, AssetScreen, EventScreen, SourceScreen, TriageScreen } 
 import { Home } from './screens/home';
 import { ApprovalsScreen, AssetsScreen, SourcesScreen, TriageListScreen } from './screens/lists';
 import { CvesScreen, MapScreen, PortScreen, PortsScreen } from './screens/health';
+import { ConfigScreen, ConfigsScreen, TrafficScreen } from './screens/traffic';
 import { DeviceScreen, NetworkScreen, NetworkToolsScreen, ProbeScreen } from './screens/network';
 import { NotificationsScreen } from './screens/notifications';
 import { UpdatesScreen } from './screens/updates';
@@ -79,6 +80,9 @@ function Main({ session, onEnded }: { session: Session; onEnded: (message: strin
         <Stack.Screen name="Ports" component={PortsScreen} />
         <Stack.Screen name="Port" component={PortScreen} />
         <Stack.Screen name="Cves" component={CvesScreen} options={{ title: 'Vulnerabilities' }} />
+        <Stack.Screen name="Traffic" component={TrafficScreen} />
+        <Stack.Screen name="Configs" component={ConfigsScreen} options={{ title: 'Configuration' }} />
+        <Stack.Screen name="Config" component={ConfigScreen} options={{ title: 'Configuration' }} />
         <Stack.Screen name="NetworkTools" component={NetworkToolsScreen} options={{ title: 'Network tools' }} />
         <Stack.Screen name="Sources" component={SourcesScreen} />
         <Stack.Screen name="Source" component={SourceScreen} options={{ title: 'Data source' }} />

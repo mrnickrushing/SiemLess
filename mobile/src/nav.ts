@@ -5,7 +5,7 @@ export type Routes = {
   Home: undefined;
   Alert: { id: string }; Case: { id: string }; Event: { id: string; triage?: boolean }; Asset: { id: string };
   Triage: { id: string }; Approval: { id: string };
-  Approvals: undefined; TriageList: undefined; Assets: undefined; Network: undefined; Device: { id: string }; Probe: { id: string }; Map: { probe: string }; Ports: { device: string }; Port: { device: string; index: number }; Cves: { device: string }; NetworkTools: { probe: string; target?: string }; Sources: undefined; Source: { id: string }; Notifications: undefined; Updates: undefined;
+  Approvals: undefined; TriageList: undefined; Assets: undefined; Network: undefined; Device: { id: string }; Probe: { id: string }; Map: { probe: string }; Ports: { device: string }; Port: { device: string; index: number }; Cves: { device: string }; Traffic: { probe: string; device?: string }; Configs: { device: string }; Config: { device: string; version: string }; NetworkTools: { probe: string; target?: string }; Sources: undefined; Source: { id: string }; Notifications: undefined; Updates: undefined;
 };
 export type ScreenProps<T extends keyof Routes> = NativeStackScreenProps<Routes, T>;
 export const navRef = createNavigationContainerRef<Routes>();

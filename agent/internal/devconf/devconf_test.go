@@ -1,6 +1,7 @@
 package devconf
 
 import (
+	"encoding/base64"
 	"fmt"
 	"math/rand"
 	"os"
@@ -95,6 +96,40 @@ func TestAWrappedLineDoesNotSplitAPasswordFromItsName(t *testing.T) {
 	out := redact("routeros", "/ppp secret\nadd name=a password=\\\n    ZQ123 service=any\nadd name=b pass\\\n    word=ZQ456\n")
 	if strings.Contains(out, "ZQ") {
 		t.Error(out)
+	}
+}
+
+func TestSecretsWithoutAWordThatHintsAtThem(t *testing.T) {
+	for kind, text := range map[string]string{
+		"ios":      "alias exec x $6$salt$zqhash.with/chars\n description see https://joe:zqpw@example.com/x and http://h/?sig=zqsig&a=1\n",
+		"junos":    "set apply-macro x $9$zqjunos\nset x k0123456789abcdef0123456789abcdef\nset y zqA1b2C3d4E5f6G7h8I9j0K1l2M3n4\n",
+		"pfsense":  "<pfsense>\n<a>1</a>\n<bindpw>zqone\nzqtwo\n",
+		"opnsense": "<opnsense>\n<password attr=\"1\">zqone</password><x>2</x>\n<otp_seed>zqtwo</otp_seed>\n</opnsense>\n",
+	} {
+		if out := redact(kind, text); strings.Contains(strings.ToLower(out), "zq") || strings.Contains(out, "cdef") {
+			t.Error(kind, out)
+		}
+	}
+	rnd := rand.New(rand.NewSource(3))
+	missed := 0
+	for i := 0; i < 100000; i++ { // keys as they are usually written, without anything that hints at them
+		b := make([]byte, 24)
+		rnd.Read(b)
+		if k := base64.StdEncoding.EncodeToString(b); strings.Contains(redact("ios", "x "+k), k[8:20]) {
+			missed++
+		}
+	}
+	if t.Logf("%d of 100000 missed", missed); missed > 10 { // a few look like words by chance
+		t.Error(missed, "keys come out")
+	}
+	for _, name := range []string{"TenGigabitEthernet1/0/24", "TwentyFiveGigE1/0/24", "HundredGigabitEthernet1/0/24.100", "FortyGigabitEthernet1/1/1",
+		"fd00:1234:5678:9abc:def0:1234:5678:9abc/128"} {
+		if out := redact("ios", "interface "+name); out != "interface "+name+"\n" {
+			t.Error("a name is taken for a secret", out)
+		}
+	}
+	if out := redact("ios", "interface TenGigabitEthernet1/0/24\n ip address 192.168.100.200 255.255.255.0\n"); strings.Contains(out, "removed") {
+		t.Error("ordinary words are taken for secrets", out)
 	}
 }
 

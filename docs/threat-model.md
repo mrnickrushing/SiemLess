@@ -70,6 +70,12 @@ risks that are **accepted** or **open**.
 | **Elevation**: changing a device over SNMP | The agent has no code for SNMP writes and reads a fixed list of values from devices listed in its own config |
 | **Tampering**: a device answering SNMP with hostile data | Own BER decoder with bounded sizes, walks and time, fuzz-tested; text is cleaned and bounded by the agent and again by the server. A device can lie about itself and its neighbours, so the map shows how it knows each connection |
 | **Information disclosure**: vulnerability lookups | Off by default. Only a product name and version go to NVD, never addresses, names or serial numbers |
+| **Information disclosure**: traffic summaries showing what people do | Only device, service and amounts leave the agent. Whom they talk to is off unless the agent's own config switches it on. Kept for 7 days |
+| **Tampering**: forged or hostile NetFlow, IPFIX or sFlow packets | Senders not in the agent's config are dropped before decoding. Own decoder with bounded templates, fields and memory, fuzz-tested. *Accepted*: UDP senders can be forged from inside the network, so amounts can be made up |
+| **Information disclosure**: passwords in device configurations | Complete backups stay on the agent's host (0700/0600). The server gets a copy with secrets replaced by keyed marks, and only analysts can read it. *Accepted*: recognizing secrets goes by words and shapes, so one in an unexpected place (a description, a banner) is not recognized |
+| **Spoofing**: another host answering as the device | Host keys must be pinned in a file beforehand; keys only, no agent, no forwarding, no user or system SSH config |
+| **Elevation**: the server using the agent's SSH access | One constant, reading command per type of device. The server can only name a device that is in the agent's own list |
+| **Tampering**: a hostile configuration | Text only, 512 KB at most, control and direction characters removed. The comparison has fixed bounds on work |
 | **Denial of service** | One scan at a time, 64 connections at once, networks of /20 at most, five waiting tool runs per probe |
 
 ### 3b. Identity provider → SCIM

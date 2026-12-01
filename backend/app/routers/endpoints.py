@@ -7,7 +7,7 @@ Trust model
   ``endpoint``-scoped token, which reaches only ``/endpoints/self/*`` and
   ``POST /ingest/lines``. Revoking an endpoint deletes that token.
 * Commands are a fixed set (``isolate``, ``unisolate``, ``inventory``,
-  ``atomic``, ``net_scan``, ``net_tool``). The agent implements each one itself;
+  ``atomic``, ``net_scan``, ``net_tool``, ``net_config``). The agent implements each one itself;
   the server never sends a command line. The network ones name an address, which
   the agent refuses unless its own config lists that network. ``atomic`` sends a test id from the agent's built-in catalog,
   and the agent refuses it unless it was started with ``--allow-atomic``.
@@ -289,6 +289,68 @@ async def network_health_report(body: HealthIn, ep: Endpoint = Depends(current_e
         raise HTTPException(status_code=422, detail="not a private address")
     data = body.health.model_dump(mode="json") if body.health else None
     if not await network_health.report(db, ep, str(body.ip), body.error, data):
+        raise HTTPException(status_code=409, detail="this probe has too many devices")
+    return {"ok": True}
+
+
+_Bytes = Annotated[int, Field(ge=0, le=2**50)]
+
+
+class FlowRowIn(BaseModel):
+    device: IPv4Address
+    peer: Optional[IPv4Address] = None
+    proto: int = Field(..., ge=0, le=255)
+    port: int = Field(..., ge=0, le=65535)
+    in_: _Bytes = Field(..., alias="in")
+    out: _Bytes
+
+
+class ExporterIn(BaseModel):
+    exporter: IPv4Address
+    format: str = Field("", max_length=20, pattern=r"^[A-Za-z0-9 .]*$")
+    sampled: bool = False
+    bad: _Bytes = 0
+    in_: _Bytes = Field(0, alias="in")
+    out: _Bytes = 0
+    internal: _Bytes = 0
+    v6: _Bytes = 0
+    other: _Bytes = 0
+    rows: list[FlowRowIn] = Field(default_factory=list, max_length=1000)
+
+
+class TrafficIn(BaseModel):
+    id: str = Field(..., pattern=r"^[0-9a-f]{32}$")
+    age_s: int = Field(0, ge=0, le=7 * 86400)
+    seconds: int = Field(..., ge=1, le=3600)
+    peers: bool = False
+    exporters: list[ExporterIn] = Field(default_factory=list, max_length=8)
+
+
+@router.post("/self/network/traffic", summary="What routers and switches counted (endpoint token)")
+async def network_traffic_report(body: TrafficIn, ep: Endpoint = Depends(current_endpoint),
+                                 db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import network_traffic
+
+    await network_traffic.report(db, ep, body.id, body.age_s, body.seconds, body.peers,
+                                 [x.model_dump(by_alias=True) for x in body.exporters])
+    return {"ok": True}
+
+
+class ConfigIn(BaseModel):
+    ip: IPv4Address
+    type: Literal["ios", "nxos", "eos", "junos", "routeros", "fortios", "openwrt", "pfsense", "opnsense"]
+    error: Optional[str] = Field(None, max_length=500)
+    text: Optional[str] = Field(None, max_length=512 * 1024)
+
+
+@router.post("/self/network/config", summary="A device's configuration without its secrets (endpoint token)")
+async def network_config_report(body: ConfigIn, ep: Endpoint = Depends(current_endpoint),
+                                db: AsyncSession = Depends(get_db)) -> dict:
+    from app.services import network_config, network_probe
+
+    if not any(body.ip in net for net in network_probe.PRIVATE):
+        raise HTTPException(status_code=422, detail="not a private address")
+    if not await network_config.report(db, ep, str(body.ip), body.type, body.error, body.text):
         raise HTTPException(status_code=409, detail="this probe has too many devices")
     return {"ok": True}
 

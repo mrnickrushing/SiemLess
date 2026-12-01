@@ -9,6 +9,8 @@ arm64) and Windows, built from the standard library only. It does six jobs:
 - finds and watches devices on the networks you list in its config, and no others
   (off by default, see [docs/network.md](../docs/network.md));
 - reads the health of the switches and routers you list there, over SNMP, read-only;
+- adds up the traffic summaries (NetFlow, IPFIX, sFlow) that routers you list send it;
+- backs up the configurations of devices you list, over SSH, and tells the server what changed, without passwords;
 - runs purple-team tests, on lab hosts only.
 
 ## Install (Linux)
@@ -49,6 +51,7 @@ which the agent refuses unless it lies in the `networks` of its own config:
 | `atomic` | runs one purple-team test from the catalog compiled into the binary, **only if the agent was started with `--allow-atomic`** |
 | `net_scan` | looks for devices and open TCP ports on one network, **only inside the config's `networks`** (private IPv4, empty by default) |
 | `net_tool` | pings or tries TCP ports of one device **inside `networks`**, or looks up one name or address in DNS; nothing without `networks` |
+| `net_config` | backs up one device **of the config's own `configs` list** now, with one fixed command that only reads |
 
 With `networks` set, the agent also checks once a minute the devices you chose to
 watch, again only inside `networks`, and connects to its `internet_targets`.
@@ -57,6 +60,12 @@ With `snmp` set, it also reads those devices every two minutes. The server canno
 change that list, ask for other values or see the credentials, and the agent has no
 code to write over SNMP. Because the config then holds secrets, it must be `chmod 600`
 (on Windows, restrict it with its file permissions; the agent does not check there).
+
+With `flows` set, it listens on the addresses there and only accepts packets from the
+exporters listed. With `configs` set, it runs the system's `ssh` with fixed settings
+and one constant command per type of device, once an hour. Complete configurations
+stay in `/var/lib/siemless-agent/configs`; secrets are removed from what is sent
+(`internal/devconf`, tested with planted secrets). See [docs/network.md](../docs/network.md).
 
 Atomic tests (`internal/atomic`) are benign emulations that clean up after
 themselves:
@@ -71,7 +80,7 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.3.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.4.0" -o dist/ ./cmd/siemless-agent
 ```
 
 The SNMP client is also tested against Net-SNMP, if you have it (not in CI). Passwords

@@ -7,6 +7,7 @@ import { ago, C, MONO, when, words } from '../theme';
 import { Ask, Badge, Button, Chips, Confirm, Empty, Facts, Field, Link, Loading, Notice, Page, Panel, Row, Section } from '../ui';
 import { HealthSections, KINDS, loadNetwork, meta, scanning, useRefresh } from './health';
 import { Feed, Plain, SearchBox } from './lists';
+import { ConfigRow } from './traffic';
 
 type Show = 'all' | 'new' | 'down' | 'watched' | 'risky' | 'problems';
 const state = (d: any) => (d.down_since ? 'down' : !d.known ? 'new' : d.online ? 'online' : 'offline');
@@ -26,7 +27,8 @@ function Probe({ p, onScan, busy }: { p: any; onScan: (cidr: string) => void; bu
     {canWrite && p.networks.length ? <View style={n.pair}>
       <View style={n.half}><Button title="Scan now" busy={busy} disabled={!p.online || p.isolated || scanning(p)} onPress={() => (one ? onScan(p.networks[0]) : nav.push('Probe', { id: p.id }))} /></View>
       <View style={n.half}><Button title="Tools" kind="secondary" disabled={!p.online || p.isolated} onPress={() => nav.push('NetworkTools', { probe: p.id })} /></View></View> : null}
-    {p.snmp !== undefined ? <View style={n.map}><Button title="Map" kind="secondary" onPress={() => nav.push('Map', { probe: p.id })} /></View> : null}
+    {p.snmp !== undefined ? <View style={n.pair2}><View style={n.half}><Button title="Map" kind="secondary" onPress={() => nav.push('Map', { probe: p.id })} /></View>
+      {p.flows !== undefined ? <View style={n.half}><Button title="Traffic" kind="secondary" onPress={() => nav.push('Traffic', { probe: p.id })} /></View> : null}</View> : null}
   </Panel>;
 }
 
@@ -94,7 +96,7 @@ export function DeviceScreen({ route, navigation }: ScreenProps<'Device'>) {
   const [ask, setAsk] = useState<Ask | null>(null);
   useRefresh(reload, ['queued', 'checking'].includes(d?.health?.cve?.state));
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
-  useEffect(() => { if (d) { const { health, ...rest } = d; changed({ id, patch: rest }); } }, [d, id]); // the list behind this screen
+  useEffect(() => { if (d) { const { health, config, ...rest } = d; changed({ id, patch: rest }); } }, [d, id]); // the list behind this screen
   const patch = (name: string, body: any) => act.run(name, async () => { const r = await call('PATCH', path, body); setData((old: any) => ({ ...old, ...r })); changed({ id, patch: r }); });
   const open = (a: Ask) => { act.setError(''); setAsk(a); };
   return <Page loading={!d} error={error} busy={busy} onRefresh={() => void reload()}>{d ? <>
@@ -113,6 +115,7 @@ export function DeviceScreen({ route, navigation }: ScreenProps<'Device'>) {
         <Link title="Forget" color={C.red} disabled={!!act.busy} onPress={() => open({ title: 'Forget this device?', text: 'Its name and history are deleted, which cannot be undone. If it is still there, the next scan finds it as a new device.', confirm: 'Forget', danger: true, run: async () => { const ok = await act.run('forget', async () => { await call('DELETE', path); changed('reload'); }); if (ok) navigation.goBack(); return ok; } })} /></View>
     </View> : <Text style={n.readonly}>{session.demo ? 'The demo is read-only.' : 'Your account is read-only.'}</Text>}
     <HealthSections d={d} />
+    <ConfigRow d={d} />
     {d.watched && canWrite && d.ports.length ? <Section title="What to watch"><View style={n.bleed}><Chips label="What to watch" value={String(d.watch_port || 0)} onChange={(v) => void patch('port', { watch_port: Number(v) })}
       options={[['0', 'The device'], ...d.ports.map((p: any) => [String(p.port), 'Port ' + p.port + (p.service ? ', ' + p.service : '')] as const)]} /></View></Section> : null}
     {d.watched || d.history.length ? <Section title="Checks"><Day rows={d.history} label="Up" /></Section> : null}
@@ -147,6 +150,7 @@ export function ProbeScreen({ route, navigation }: ScreenProps<'Probe'>) {
     <Section title="Internet connection"><Day rows={day.data || []} label="Worked in" />{p.outages.length ? <Facts items={p.outages.slice(0, 10).map((o: any, i: number): [string, any] => [when(o.start) + (i ? '' : ', the last outage'), 'Down for ' + span(o)])} /> : null}</Section>
     {mine.length ? <Section title="Scans">{mine.map((x) => <Row key={x.id} title={x.cidr} badge={x.status} sub={x.error || (x.status === 'completed' ? x.devices + (x.devices === 1 ? ' device' : ' devices') : null)} meta={meta(ago(x.created_at), x.created_by === 'schedule' ? 'by itself' : x.created_by)} />)}</Section> : null}
     {p.snmp !== undefined ? <View style={{ marginTop: 26 }}><Button title="Map" kind="secondary" onPress={() => navigation.push('Map', { probe: id })} /></View> : null}
+    {p.flows !== undefined ? <View style={{ marginTop: 10 }}><Button title="Traffic" kind="secondary" onPress={() => navigation.push('Traffic', { probe: id })} /></View> : null}
     {canWrite ? <View style={{ marginTop: 10 }}><Button title="Tools" kind="secondary" disabled={!p.online || p.isolated} onPress={() => navigation.push('NetworkTools', { probe: id })} /></View> : null}
   </> : null}</Page>;
 }
@@ -189,7 +193,7 @@ export function NetworkToolsScreen({ route }: ScreenProps<'NetworkTools'>) {
 
 const n = StyleSheet.create({
   pad: { paddingHorizontal: 18 }, top: { gap: 12, marginBottom: 12 }, probe: { padding: 16 }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, host: { flex: 1, color: C.white, fontSize: 17, fontWeight: '800' },
-  state: { fontFamily: MONO, fontSize: 12 }, mono: { fontFamily: MONO, color: C.white, fontSize: 13, marginTop: 6 }, muted: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }, pair: { flexDirection: 'row', gap: 10, marginTop: 14 }, half: { flex: 1 }, map: { marginTop: 10 }, grow: { flex: 1, marginTop: 0 },
+  state: { fontFamily: MONO, fontSize: 12 }, mono: { fontFamily: MONO, color: C.white, fontSize: 13, marginTop: 6 }, muted: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }, pair: { flexDirection: 'row', gap: 10, marginTop: 14 }, half: { flex: 1 }, pair2: { flexDirection: 'row', gap: 10, marginTop: 10 }, grow: { flex: 1, marginTop: 0 },
   readonly: { color: C.amber, fontSize: 14 }, step: { flexDirection: 'row', gap: 12 }, number: { fontFamily: MONO, color: C.pink, fontSize: 15, lineHeight: 22 }, text: { flex: 1, color: C.white, fontSize: 15, lineHeight: 22 }, code: { fontFamily: MONO, color: C.yellow, fontSize: 13, padding: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#05060F' },
   day: { padding: 16 }, cells: { flexDirection: 'row', gap: 1, height: 26, marginTop: 12, marginBottom: 6 }, cell: { flex: 1 }, axis: { fontFamily: MONO, color: C.muted, fontSize: 11 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }, title: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: C.white, marginTop: 14 }, actions: { marginTop: 18, gap: 10 }, links: { flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap' },
