@@ -113,10 +113,12 @@ def label(d: NetworkDevice) -> str:
 
 
 def device_dict(d: NetworkDevice) -> dict:
+    from app.services import network_inspect
+
     ports = d.open_ports or []
     return {"id": d.id, "endpoint_id": d.endpoint_id, "label": label(d), "name": d.name, "hostname": d.hostname,
             "ip_address": d.ip_address, "mac_address": d.mac_address, "private_mac": private_mac(d.mac_address),
-            "kind": kind(ports), "ports": [{"port": p, "service": SERVICES.get(p)} for p in ports],
+            "vendor": network_inspect.vendor(d.mac_address), "kind": kind(ports), "ports": [{"port": p, "service": SERVICES.get(p)} for p in ports],
             "risks": [{"port": p, "why": RISKS[p]} for p in ports if p in RISKS],
             "online": d.online, "latency_ms": d.latency_ms, "known": d.known, "watched": d.watched,
             "watch_port": d.watch_port, "down_since": d.down_since.isoformat() if d.down_since else None,

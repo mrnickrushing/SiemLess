@@ -21,8 +21,10 @@ export interface Health {
 export interface MapLink { how: 'reported' | 'seen' | 'shared'; port: string | null; far_port: string | null; up: boolean; speed: number; in_bps: number | null; out_bps: number | null }
 export interface MapNode { id: string; device_id: string | null; label: string; ip: string | null; kind: string; state: string; problems: string[]; cves: CveCounts | null; managed: boolean; parent: string | null; depth: number; link: MapLink | null }
 export interface NetworkMap { probe: string; networks: string[]; nodes: MapNode[]; unplaced: MapNode[]; hidden: number; loops: ({ from: string; to: string } & MapLink)[]; managed: number; mapped_at: string | null }
+export interface Inspection { status: 'waiting' | 'done' | 'failed'; error: string | null; asked_at: string; asked_by: string; every: boolean; done_at: string | null; ports: number[]; facts: { section: string; label: string; value: string }[] }
 export interface Device {
   id: string; endpoint_id: string; label: string; name: string | null; hostname: string | null; ip_address: string; mac_address: string | null; private_mac: boolean; kind: string;
+  vendor: string | null;
   ports: { port: number; service: string | null }[]; risks: { port: number; why: string }[]; online: boolean; latency_ms: number | null; known: boolean; watched: boolean;
   watch_port: number | null; down_since: string | null; first_seen: string; last_seen: string; health?: HealthSummary | null;
 }
@@ -38,6 +40,7 @@ export interface Traffic {
 }
 export interface Sample { at: string; ok: number; failed: number; ms: number | null }
 export interface DeviceDetail extends Omit<Device, 'health'> {
+  inspect: boolean; inspection: Inspection | null;
   health: Health | null; config?: Backup | null;
   probe: string | null; probe_online: boolean; history: Sample[]; asset: { id: string; hostname: string; cve_count: number } | null;
   alerts: { id: string; title: string; severity: string; status: string; created_at: string }[];
@@ -74,6 +77,7 @@ export const getDevices = async (show: DeviceFilter, search: string, page: numbe
   (await client.get<{ total: number; page_size: number; items: Device[] }>('/network/devices', { params: { show, search: search || undefined, page, page_size: 50 } })).data;
 export const getDevice = async (d: string) => (await client.get<DeviceDetail>(`/network/devices/${id(d)}`)).data;
 export const changeDevice = async (d: string, body: { name?: string; known?: boolean; watched?: boolean; watch_port?: number }) => (await client.patch<Device>(`/network/devices/${id(d)}`, body)).data;
+export const inspectDevice = async (d: string, every: boolean) => (await client.post<Inspection>(`/network/devices/${id(d)}/inspect`, { every })).data;
 export const forgetDevice = async (d: string) => { await client.delete(`/network/devices/${id(d)}`); };
 export const changeProbe = async (p: string, body: { scan_interval_hours?: number; alert_new?: boolean; cve_daily?: boolean }) => { await client.patch(`/network/probes/${id(p)}`, body); };
 export const getProbeHistory = async (p: string) => (await client.get<Sample[]>(`/network/probes/${id(p)}/history`)).data;

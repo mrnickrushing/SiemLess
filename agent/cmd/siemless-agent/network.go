@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -173,7 +174,16 @@ func (n *network) start(ctx context.Context, a *agent, c client.Command) {
 		}
 		go func() {
 			defer func() { <-n.tools }()
-			out, err := netscan.Tool(ctx, n.allow, n.home, tool, target, ports)
+			var out map[string]any
+			var err error
+			if every, _ := c.Params["every"].(bool); tool == "inspect" {
+				out, err = netscan.Inspect(ctx, n.allow, n.home, target, every)
+			} else {
+				out, err = netscan.Tool(ctx, n.allow, n.home, tool, target, ports)
+			}
+			if err == nil && n.isolated.Load() {
+				err = errors.New("this host was isolated meanwhile")
+			}
 			if err != nil {
 				report(client.Result{OK: false, Output: err.Error()})
 				return

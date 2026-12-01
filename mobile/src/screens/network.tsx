@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { call, changed, get, useAction, useLoad, useMe } from '../data';
+import { grouped, sum } from '../lan';
 import { ScreenProps, useNav } from '../nav';
 import { ago, C, MONO, when, words } from '../theme';
 import { Ask, Badge, Button, Chips, Confirm, Empty, Facts, Field, Link, Loading, Notice, Page, Panel, Row, Section } from '../ui';
@@ -66,7 +67,7 @@ export function NetworkScreen() {
   </View>;
   return <Plain><Feed path={'/network/devices' + (q ? '?' + q : '')} top={top}
     header={<View><SearchBox placeholder="Search name, address or MAC" onSearch={setSearch} /><Chips label="Show" value={show} onChange={setShow} options={[['all', 'All ' + s.devices], ['new', 'New ' + s.new], ['down', 'Down ' + s.down], ['watched', 'Watched ' + s.watched], ['problems', 'Problems'], ['risky', 'Risky ports']]} /></View>}
-    render={(r) => <Row title={r.label} badge={state(r)} stripe={r.health?.problems.length || r.health?.cves?.exploited ? 'down' : undefined} sub={meta(r.label !== r.ip_address && r.ip_address, KINDS[r.kind], r.ports.length && r.ports.length + (r.ports.length === 1 ? ' open port' : ' open ports'))}
+    render={(r) => <Row title={r.label} badge={state(r)} stripe={r.health?.problems.length || r.health?.cves?.exploited ? 'down' : undefined} sub={meta(r.label !== r.ip_address && r.ip_address, KINDS[r.kind], r.vendor, r.ports.length && r.ports.length + (r.ports.length === 1 ? ' open port' : ' open ports'))}
       meta={meta(r.health?.problems[0], r.health?.cves?.exploited > 0 && 'vulnerabilities in use', r.watched && 'watched', r.down_since ? 'down since ' + ago(r.down_since) : 'seen ' + ago(r.last_seen))} onPress={() => nav.push('Device', { id: r.id })} />}
     empty={show === 'all' && !search ? <Empty icon="git-network-outline" title="No devices yet" text="They appear here when the first scan ends." /> : <Empty icon="checkmark-done-outline" title="Nothing here" text="No device matches." />} />
     <Confirm ask={ask} busy={!!act.busy} error={act.error} onClose={() => setAsk(null)} /></Plain>;
@@ -98,9 +99,9 @@ export function DeviceScreen({ route, navigation }: ScreenProps<'Device'>) {
   const id = route.params.id, path = '/network/devices/' + encodeURIComponent(id), { session, canWrite } = useMe(), act = useAction();
   const { data: d, setData, error, busy, reload } = useLoad<any>(path);
   const [ask, setAsk] = useState<Ask | null>(null);
-  useRefresh(reload, ['queued', 'checking'].includes(d?.health?.cve?.state));
+  useRefresh(reload, ['queued', 'checking'].includes(d?.health?.cve?.state) || d?.inspection?.status === 'waiting');
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
-  useEffect(() => { if (d) { const { health, config, ...rest } = d; changed({ id, patch: rest }); } }, [d, id]); // the list behind this screen
+  useEffect(() => { if (d) { const { health, config, inspection, ...rest } = d; changed({ id, patch: rest }); } }, [d, id]); // the list behind this screen
   const patch = (name: string, body: any) => act.run(name, async () => { const r = await call('PATCH', path, body); setData((old: any) => ({ ...old, ...r })); changed({ id, patch: r }); });
   const open = (a: Ask) => { act.setError(''); setAsk(a); };
   return <Page loading={!d} error={error} busy={busy} onRefresh={() => void reload()}>{d ? <>
@@ -118,17 +119,35 @@ export function DeviceScreen({ route, navigation }: ScreenProps<'Device'>) {
         {d.known ? <Link title="Mark as new" disabled={!!act.busy} onPress={() => void patch('known', { known: false })} /> : null}
         <Link title="Forget" color={C.red} disabled={!!act.busy} onPress={() => open({ title: 'Forget this device?', text: 'Its name and history are deleted, which cannot be undone. If it is still there, the next scan finds it as a new device.', confirm: 'Forget', danger: true, run: async () => { const ok = await act.run('forget', async () => { await call('DELETE', path); changed('reload'); }); if (ok) navigation.goBack(); return ok; } })} /></View>
     </View> : <Text style={n.readonly}>{session.demo ? 'The demo is read-only.' : 'Your account is read-only.'}</Text>}
+    <Inspection d={d} act={act} path={path} reload={reload} />
     <HealthSections d={d} />
     <ConfigRow d={d} />
     {d.watched && canWrite && d.ports.length ? <Section title="What to watch"><View style={n.bleed}><Chips label="What to watch" value={String(d.watch_port || 0)} onChange={(v) => void patch('port', { watch_port: Number(v) })}
       options={[['0', 'The device'], ...d.ports.map((p: any) => [String(p.port), 'Port ' + p.port + (p.service ? ', ' + p.service : '')] as const)]} /></View></Section> : null}
     {d.watched || d.history.length ? <Section title="Checks"><Day rows={d.history} label="Up" /></Section> : null}
-    <Section title="Details"><Facts items={[['Address', d.ip_address], ['Hardware address', d.mac_address && d.mac_address + (d.private_mac ? ' (private, made up by the device)' : '')], ['Name it reports', d.hostname], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Found by', d.probe]]} /></Section>
+    <Section title="Details"><Facts items={[['Address', d.ip_address], ['Hardware address', d.mac_address && d.mac_address + (d.private_mac ? ' (private, made up by the device)' : '')], ['Maker of its network part', d.vendor], ['Name it reports', d.hostname], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Found by', d.probe]]} /></Section>
     <Section title={'Open ports (' + d.ports.length + ')'}>{d.ports.length ? <Facts items={d.ports.map((p: any): [string, any] => ['Port ' + p.port, p.service || 'Unknown service'])} /> : <Text style={n.muted}>None of the ports that were tried are open.</Text>}</Section>
     {d.asset ? <Section title="Asset"><Row title={d.asset.hostname} meta={meta('same name', d.asset.cve_count > 0 && d.asset.cve_count + ' vulnerabilities')} onPress={() => navigation.push('Asset', { id: d.asset.id })} /></Section> : null}
     {d.alerts.length ? <Section title="Alerts">{d.alerts.map((a: any) => <Row key={a.id} title={a.title} badge={a.severity} meta={meta(words(a.status), ago(a.created_at))} onPress={() => navigation.push('Alert', { id: a.id })} />)}</Section> : null}
     <Confirm ask={ask} busy={!!act.busy} error={act.error} onClose={() => setAsk(null)} />
   </> : null}</Page>;
+}
+
+/** Everything the device told the agent. An older server does not have it. */
+function Inspection({ d, act, path, reload }: { d: any; act: ReturnType<typeof useAction>; path: string; reload: () => Promise<void> | void }) {
+  const { canWrite } = useMe(), i = d.inspection, s = i?.facts?.length ? sum(i.facts) : null, [all, setAll] = useState(false);
+  if (d.inspect === undefined || (!d.inspect && !i)) return null;
+  const ask = (every: boolean) => void act.run('inspect', async () => { await call('POST', path + '/inspect', { every }); await reload(); });
+  const waiting = i?.status === 'waiting', off = !!act.busy || waiting || !d.probe_online;
+  return <Section title="What it says about itself">
+    {i?.done_at ? <><Facts items={[['Name', s?.name], ['Says it is', s?.what], ['System', s?.system], ['Open ports', i.ports.join(', ') || 'None of those tried'], ['Asked', when(i.done_at) + (i.every ? ', every port' : '')]]} />
+      {i.facts.length ? <Link title={all ? 'Hide the details' : 'Show all ' + i.facts.length + ' details'} onPress={() => setAll(!all)} /> : <Text style={n.muted}>It told nothing. Phones and computers with a firewall often answer no questions.</Text>}
+      {all ? grouped(i.facts).map(([name, f]) => <View key={name} style={{ marginTop: 14 }}><Text style={n.mono}>{name}</Text><Facts items={f.map((x): [string, any] => [x.label, x.value])} /></View>) : null}</> : null}
+    {i?.status === 'failed' ? <View style={{ marginTop: 10 }}><Notice text={words(i.error || 'The last try failed.')} /></View> : null}
+    {waiting ? <Text style={n.muted} accessibilityLiveRegion="polite">{i.every ? 'Asking it, on every port. This takes up to ten minutes.' : 'Asking it. This takes about a minute.'}</Text> : null}
+    {canWrite && d.inspect ? <View style={n.actions}><Button title={i?.done_at ? 'Inspect again' : 'Inspect this device'} kind="secondary" busy={act.busy === 'inspect' || waiting} disabled={off} onPress={() => ask(false)} />
+      <Link title="Inspect every port" disabled={off} onPress={() => ask(true)} /><Text style={n.muted}>The agent reads what the device tells anybody. No passwords are tried, and a device can claim anything.</Text></View> : null}
+  </Section>;
 }
 
 const EVERY = [['1', 'Every hour'], ['6', 'Every 6 hours'], ['24', 'Once a day'], ['0', 'Off']] as const;

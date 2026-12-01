@@ -99,7 +99,7 @@ host (**Purple Team** page).
 
 ```bash
 cd agent && go vet ./... && go test ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.7.0" -o dist/ ./cmd/siemless-agent
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.8.0" -o dist/ ./cmd/siemless-agent
 ```
 
 The SNMP client is also tested against Net-SNMP, if you have it (not in CI). Passwords

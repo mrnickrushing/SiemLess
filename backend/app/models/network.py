@@ -207,3 +207,21 @@ class NetworkConfig(TenantMixin, Base):
     added: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)    # lines, against the version before
     removed: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class NetworkInspection(TenantMixin, Base):
+    """What one device told the agent that asked it everything. All of it is the device's own word."""
+
+    __tablename__ = "network_inspections"
+
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("network_devices.id", ondelete="CASCADE"), primary_key=True)
+    endpoint_id: Mapped[str] = _endpoint_fk(nullable=False)
+    command_id: Mapped[str] = mapped_column(String(36), nullable=False)               # the last one asked for
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    asked_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)                   # waiting, done, failed
+    error: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # when the facts are from
+    every: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    ports: Mapped[list] = mapped_column(JSON, nullable=False)
+    facts: Mapped[list] = mapped_column(JSON, nullable=False)

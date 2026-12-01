@@ -200,6 +200,9 @@ async def command_result(command_id: str, body: ResultIn, ep: Endpoint = Depends
         ep.isolated = True
     elif body.ok and c.kind == "unisolate":
         ep.isolated = False
+    if c.kind == "net_tool" and (c.params or {}).get("tool") == "inspect":
+        from app.services import network_inspect
+        await network_inspect.finished(db, c)
     await db.commit()
     if c.kind == "atomic":
         from app.services.purple import record_atomic_result

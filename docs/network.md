@@ -8,7 +8,7 @@ are in use. If you allow it, it restarts services, runs commands and opens termi
 ## How it works
 
 A hosted server cannot see your network, so the work is done by the [endpoint agent](../agent/README.md) (1.2.0 or
-later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps, 1.6.0 for remote control, 1.7.0 for laptops) on a machine there. An agent becomes a *probe* when its own config file lists networks:
+later, 1.3.0 for SNMP, 1.4.0 for traffic and configurations, 1.5.0 for computers and cloud apps, 1.6.0 for remote control, 1.7.0 for laptops, 1.8.0 for inspecting devices) on a machine there. An agent becomes a *probe* when its own config file lists networks:
 
 ```json
 { "networks": ["192.168.1.0/24"] }
@@ -356,6 +356,19 @@ recorded: the server cannot read it. Opening a session raises a medium alert, an
 - The terminal opens from Linux (and macOS, if you build the program yourself), tunnels also from Windows.
 - The server must be a single process, as it is by default: both ends of a session have to reach the same one.
 - Tested on Linux with the real programs. On Windows, approvals, commands and tunnels were tested under Wine only.
+
+## Inspecting a device
+
+With an agent of version 1.8.0 or later, a device's page has **Inspect**: the agent asks the device everything it tells
+anybody, and the answer is kept on the server until the next one. It reads the same things as the phone's scanner (below), and also web
+pages behind TLS, every TLS version and the certificate's fingerprint. Every port means all 65,535.
+
+- The agent inspects only addresses in its own config's networks, and only behind the router named there, which it checks before
+  every packet. No passwords are tried, redirects are not followed, and no other address is fetched because a device says so.
+- An answer counts only for the device that was asked: if the hardware address is another by then, it is thrown away.
+- A device can claim anything. What it says is bounded, shown as text, and used for nothing else.
+- The maker of a device's network part comes from the IEEE's public list, which ships with the server. Phones and laptops make
+  their address up per network, so they have none.
 
 ## Scanning from the phone
 

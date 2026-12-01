@@ -18,9 +18,9 @@ from app.deps import get_current_user, require_analyst, require_human
 from app.models.alert import Alert
 from app.models.asset import Asset, NetworkScan, NetworkScanHost
 from app.models.endpoint import Endpoint, EndpointCommand
-from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkProbe, NetworkSample
+from app.models.network import NetworkCve, NetworkDevice, NetworkHealth, NetworkInspection, NetworkProbe, NetworkSample
 from app.routers.endpoints import online
-from app.services import (cloud_apps, computers, network_config as config_service, network_cve, network_health as health_service,
+from app.services import (cloud_apps, computers, network_config as config_service, network_cve, network_health as health_service, network_inspect,
                           network_probe as service, network_traffic as traffic_service)
 
 router = APIRouter(prefix="/network", tags=["network"], dependencies=[Depends(get_current_user)])
@@ -215,6 +215,8 @@ async def device(device_id: str, db: AsyncSession = Depends(get_db)) -> dict:
         .order_by(Alert.created_at.desc()).limit(5))).scalars()
     h = await db.get(NetworkHealth, d.id)
     return {**service.device_dict(d), "kind": health_service.kind(d, h),
+            "inspect": bool(ep and (ep.capabilities or {}).get("inspect")),
+            "inspection": network_inspect.summary(await db.get(NetworkInspection, d.id)),
             "health": await health_service.detail(db, d, h) if h else None, "config": await config_service.detail(db, d), "probe": ep.hostname if ep else None, "probe_online": bool(ep and online(ep)),
             "history": await service.history(db, d.id),
             "asset": {"id": asset.id, "hostname": asset.hostname, "cve_count": asset.cve_count} if asset else None,
@@ -252,6 +254,17 @@ async def change_device(device_id: str, body: DeviceIn, db: AsyncSession = Depen
         d.failures, d.down_since = 0, None
     await db.commit()
     return {**service.device_dict(d), "kind": health_service.kind(d, await db.get(NetworkHealth, d.id))}
+
+
+class InspectIn(BaseModel):
+    every: bool = False  # all 65,535 ports
+
+
+@router.post("/devices/{device_id}/inspect", dependencies=WRITE, status_code=status.HTTP_202_ACCEPTED,
+             summary="Ask a device everything it tells anybody")
+async def inspect_device(device_id: str, body: InspectIn, db: AsyncSession = Depends(get_db), username: str = Depends(get_current_user)) -> dict:
+    d = await _device(db, device_id)
+    return network_inspect.summary(await _ask(network_inspect.start(db, d, body.every, username)))
 
 
 @router.delete("/devices/{device_id}", dependencies=WRITE, status_code=status.HTTP_204_NO_CONTENT, summary="Forget a device")

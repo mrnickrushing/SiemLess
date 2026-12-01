@@ -100,7 +100,6 @@ final class Engine: @unchecked Sendable {
 
   /// Pings, where the system lets an app do that. Answers are matched by the address they come from.
   func ping(_ ips: [UInt32], wait: Double = 1200, each: (UInt32, Double) -> Void) throws {
-    for ip in ips { try ok(ip) }
     guard let fd = open(dgram, icmp) else { return }
     defer { close(fd) }
     var sent: [UInt32: DispatchTime] = [:], buf = [UInt8](repeating: 0, count: 2048)
