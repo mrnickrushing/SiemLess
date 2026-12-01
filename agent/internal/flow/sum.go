@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	maxKeys  = 20000 // per exporter and report; what is beyond is only counted per device
+	maxKeys  = 50000 // conversations per exporter and report; what is beyond is only counted per device
 	maxRows  = 150   // conversations in a report
 	maxPlain = 500   // devices in a report
 )
@@ -39,14 +39,34 @@ type Report struct {
 	Rows     []Row  `json:"rows"`
 }
 
+type class uint8
+
+const (
+	inward class = iota
+	outward
+	internal
+	v6
+	other
+)
+
+// conv is one direction of a conversation. Addresses of the networks are the ones behind NAT. The far port is not part of
+// it, since NAT changes it on the way through the router.
+type conv struct {
+	src, dst netip.Addr
+	proto    uint8
+	port     uint16
+	class    class
+}
+
 type key struct {
 	device, peer netip.Addr
 	proto        uint8
 	port         uint16
 }
 
-// way counts one direction. A router that counts packets both coming in and going out reports each twice, and one that
-// watches only its outside line reports downloads as coming in and uploads as going out. The larger of both is right for each.
+// way counts what was seen of a conversation. A router that counts packets both coming in and going out reports each
+// twice, so the larger of both is right. This holds for one conversation only: of two, one may be seen just coming in and
+// the other just going out.
 type way struct{ ingress, egress uint64 }
 
 func (w *way) add(r Record) {
@@ -59,21 +79,17 @@ func (w *way) add(r Record) {
 
 func (w way) total() uint64 { return max(w.ingress, w.egress) }
 
-type both struct{ in, out way }
-
 // Sum adds up the records of one exporter.
 type Sum struct {
 	allow netscan.Allow
 	peers bool
 
-	keys              map[key]*both
-	in, out, internal way
-	v6, other         way
-	packets, bad      uint64
+	convs        map[conv]*way
+	packets, bad uint64
 }
 
 func NewSum(allow netscan.Allow, peers bool) *Sum {
-	return &Sum{allow: allow, peers: peers, keys: map[key]*both{}}
+	return &Sum{allow: allow, peers: peers, convs: map[conv]*way{}}
 }
 
 // service is the port that says what a conversation is about: usually the lower one.
@@ -88,82 +104,107 @@ func (s *Sum) Add(r Record) {
 	if r.Bytes == 0 {
 		return
 	}
-	if r.Src.Is6() {
-		s.v6.add(r)
-		return
-	}
-	local := func(a, nat netip.Addr) (netip.Addr, bool) {
-		if s.allow.Contains(a) {
-			return a, true
+	c := conv{src: r.Src, dst: r.Dst, proto: r.Proto, port: service(r), class: v6}
+	if !r.Src.Is6() {
+		local := func(a, nat netip.Addr) (netip.Addr, bool) {
+			if s.allow.Contains(a) {
+				return a, true
+			}
+			if nat.IsValid() && s.allow.Contains(nat) {
+				return nat, true
+			}
+			return a, false
 		}
-		return nat, nat.IsValid() && s.allow.Contains(nat)
-	}
-	src, from := local(r.Src, r.NATSrc)
-	dst, to := local(r.Dst, r.NATDst)
-	port := service(r)
-	peer := func(inside bool, dev, outside netip.Addr) netip.Addr {
-		if !s.peers {
-			return netip.Addr{}
+		var from, to bool
+		c.src, from = local(r.Src, r.NATSrc)
+		c.dst, to = local(r.Dst, r.NATDst)
+		switch {
+		case from && to:
+			c.class = internal
+		case from:
+			c.class = outward
+		case to:
+			c.class = inward
+		default:
+			c.class = other
 		}
-		if inside {
-			return dev
-		}
-		return outside
 	}
-	if from {
-		k := s.at(key{src, peer(to, dst, r.Dst), r.Proto, port})
-		k.out.add(r)
-	}
-	if to {
-		k := s.at(key{dst, peer(from, src, r.Src), r.Proto, port})
-		k.in.add(r)
-	}
-	switch {
-	case from && to:
-		s.internal.add(r)
-	case from:
-		s.out.add(r)
-	case to:
-		s.in.add(r)
-	default:
-		s.other.add(r)
-	}
+	s.at(c).add(r)
 }
 
-func (s *Sum) at(k key) *both {
-	if b := s.keys[k]; b != nil {
-		return b
+func (s *Sum) at(c conv) *way {
+	if w := s.convs[c]; w != nil {
+		return w
 	}
-	if len(s.keys) >= maxKeys {
-		k = key{device: k.device}
-		if b := s.keys[k]; b != nil {
-			return b
+	if len(s.convs) >= maxKeys { // only whose it is, then not even that
+		rest := conv{class: c.class}
+		switch c.class {
+		case inward:
+			rest.dst = c.dst
+		case outward:
+			rest.src = c.src
+		case internal:
+			rest.src, rest.dst = c.src, c.dst
 		}
-		if len(s.keys) >= maxKeys+maxPlain {
-			return &both{} // beyond anything reasonable: only in the totals
+		if s.convs[rest] == nil && len(s.convs) >= maxKeys+2*maxPlain {
+			rest = conv{class: c.class}
 		}
+		if w := s.convs[rest]; w != nil {
+			return w
+		}
+		c = rest
 	}
-	b := &both{}
-	s.keys[k] = b
-	return b
+	w := &way{}
+	s.convs[c] = w
+	return w
 }
 
 // Flush returns what was added up and starts over.
 func (s *Sum) Flush(exporter string, d *Decoder) Report {
-	r := Report{Exporter: exporter, Format: d.Format, Sampled: d.Sampled, Packets: s.packets, Bad: s.bad, In: s.in.total(),
-		Out: s.out.total(), Internal: s.internal.total(), V6: s.v6.total(), Other: s.other.total(), Rows: []Row{}}
+	r := Report{Exporter: exporter, Format: d.Format, Sampled: d.Sampled, Packets: s.packets, Bad: s.bad, Rows: []Row{}}
+	sums := map[key]*Row{}
+	row := func(device, peer netip.Addr, c conv) *Row {
+		k := key{device: device, proto: c.proto, port: c.port}
+		if s.peers && (c.proto != 0 || c.port != 0) {
+			k.peer = peer
+		}
+		if sums[k] == nil {
+			sums[k] = &Row{Device: k.device.String(), Proto: k.proto, Port: k.port}
+			if k.peer.IsValid() {
+				sums[k].Peer = k.peer.String()
+			}
+		}
+		return sums[k]
+	}
+	for c, w := range s.convs {
+		n := w.total()
+		switch c.class {
+		case inward:
+			r.In += n
+		case outward:
+			r.Out += n
+		case internal:
+			r.Internal += n
+		case v6:
+			r.V6 += n
+		default:
+			r.Other += n
+		}
+		if (c.class == outward || c.class == internal) && c.src.IsValid() {
+			row(c.src, c.dst, c).Out += n
+		}
+		if (c.class == inward || c.class == internal) && c.dst.IsValid() {
+			row(c.dst, c.src, c).In += n
+		}
+	}
 	rest := map[netip.Addr]*Row{}
 	var rows []Row
-	for k, b := range s.keys {
-		row := Row{Device: k.device.String(), Proto: k.proto, Port: k.port, In: b.in.total(), Out: b.out.total()}
-		if k.peer.IsValid() {
-			row.Peer = k.peer.String()
-		}
-		if k.proto == 0 && k.port == 0 && row.Peer == "" {
-			rest[k.device] = &row
+	for k, x := range sums {
+		if k.proto == 0 && k.port == 0 && x.Peer == "" {
+			rest[k.device] = x
 			continue
 		}
-		rows = append(rows, row)
+		rows = append(rows, *x)
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]

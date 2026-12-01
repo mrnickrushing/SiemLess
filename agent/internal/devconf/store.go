@@ -70,6 +70,8 @@ func (s *Store) Clean(d Device, ip netip.Addr, raw string) (string, error) {
 }
 
 // Keep stores a version if it differs from the latest one. The file is complete: it can be loaded into a device again.
+// Where a change of password does not show (FortiOS), and for lines that are not compared, the latest file is replaced,
+// so that it always is what the device has now.
 func (s *Store) Keep(ip netip.Addr, raw, clean string, now time.Time) error {
 	dir := filepath.Join(s.dir, ip.String())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -82,7 +84,11 @@ func (s *Store) Keep(ip netip.Addr, raw, clean string, now time.Time) error {
 		return err
 	}
 	if len(files) > 0 && strings.HasSuffix(files[len(files)-1], "-"+tag+".conf") {
-		return nil
+		path := filepath.Join(dir, files[len(files)-1])
+		if old, err := os.ReadFile(path); err == nil && string(old) == raw {
+			return nil
+		}
+		return write(path, []byte(raw))
 	}
 	name := now.UTC().Format("20060102T150405.000Z") + "-" + tag + ".conf"
 	if err := write(filepath.Join(dir, name), []byte(raw)); err != nil {

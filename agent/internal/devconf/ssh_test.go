@@ -250,6 +250,15 @@ func TestOldVersionsGo(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(s.dir, "127.0.0.1", files[0])); string(b) != "raw 5" {
 		t.Error(string(b))
 	}
+	for _, raw := range []string{"set passwd ENC old", "set passwd ENC new"} { // FortiOS: the same once it is cleaned
+		if err := s.Keep(local, raw, "set passwd <removed>", now.Add(1000*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, _ = versions(filepath.Join(s.dir, "127.0.0.1"))
+	if b, _ := os.ReadFile(filepath.Join(s.dir, "127.0.0.1", files[len(files)-1])); len(files) != keepVersions || string(b) != "set passwd ENC new" {
+		t.Error("the backup has the old password", len(files), string(b))
+	}
 	if _, err := s.Clean(Device{Type: "ios"}, local, strings.Repeat("interface x\n", 60000)); err == nil {
 		t.Error("too large to send")
 	}
