@@ -11,6 +11,8 @@ from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -468,6 +470,15 @@ app.include_router(packs_router.router, prefix=_API_PREFIX)
 app.include_router(endpoints_router.router, prefix=_API_PREFIX)
 app.include_router(purple_router.router, prefix=_API_PREFIX)
 app.include_router(dashboards_router.router, prefix=_API_PREFIX)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request: Request, exc: RequestValidationError):
+    try:
+        return await request_validation_exception_handler(request, exc)
+    except ValueError:  # what was sent contains NaN or Infinity, which an answer cannot repeat
+        detail = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.exception_handler(scim._ScimError)
