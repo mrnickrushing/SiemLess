@@ -14,10 +14,7 @@ without a human, and the operational basics (SSO, MFA, SCIM, audit, metrics,
 backups, signed releases) that a security team would ask for before trusting
 it.
 
-**▶ [Live demo](https://siemless-production-d0e920dd.up.railway.app)**: click
-*Explore the demo* (read-only, no sign-up). Scripted attacks (cloud account
-takeover, Kubernetes breakout) replay every few minutes and become alerts,
-cases and playbook runs while you watch.
+The public live demo is paused at the moment. [How it works](docs/demo.md).
 
 ![Security overview](docs/images/demo-dashboard.png)
 
