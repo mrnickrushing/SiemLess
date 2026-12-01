@@ -26,6 +26,7 @@ type network struct {
 	isolated atomic.Bool
 	scanning atomic.Bool
 	tools    chan struct{}
+	configs  *configs // nil unless the config lists devices to back up
 
 	plan     client.NetworkPlan
 	downFrom time.Time
@@ -39,6 +40,7 @@ func newNetwork(a *agent) *network {
 	}
 	n := &network{a: a, allow: allow, tools: make(chan struct{}, toolsAtOnce)}
 	n.isolated.Store(a.st.Isolated)
+	n.configs = newConfigs(n)
 	return n
 }
 
@@ -132,6 +134,21 @@ func (n *network) start(ctx context.Context, a *agent, c client.Command) {
 	}
 	if n.isolated.Load() {
 		refuse("this host is isolated")
+		return
+	}
+	if c.Kind == "net_config" {
+		target, _ := c.Params["target"].(string)
+		if n.configs == nil {
+			refuse("this agent backs up no configurations")
+			return
+		}
+		go func() {
+			if err := n.configs.now(ctx, target); err != nil {
+				report(client.Result{OK: false, Output: err.Error()})
+				return
+			}
+			report(client.Result{OK: true})
+		}()
 		return
 	}
 	ports := intList(c.Params["ports"])

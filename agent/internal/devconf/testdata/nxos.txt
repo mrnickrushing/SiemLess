@@ -1,0 +1,19 @@
+!Command: show running-config
+!Time: Mon Nov 30 10:00:00 2026
+version 9.3(5)
+hostname leaf1
+feature bgp
+username admin password 5 $5$ZQsalt$ZQhash  role network-admin
+username ops sshkey ssh-rsa ZQAAAAB3NzaC1yc2E ops@host
+snmp-server user admin network-admin auth md5 0xZQ priv 0xZQ localizedkey
+snmp-server community ZQcomm group network-operator
+snmp-server host 10.0.0.9 traps version 2c ZQtrap
+radius-server host 10.0.0.8 key 7 "ZQrad" authentication accounting
+tacacs-server key 7 "ZQtac"
+vrf context management
+interface Ethernet1/1
+  description spine
+  ip ospf authentication-key 0 ZQospf
+router bgp 65001
+  neighbor 10.0.0.1
+    password 3 ZQbgp

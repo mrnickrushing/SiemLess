@@ -1,0 +1,4 @@
+host-name edge
+user joe class super-user
+address 192.168.1.1/24
+policy allow match application any

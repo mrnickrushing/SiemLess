@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mrnickrushing/siemless/agent/internal/flow"
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 	"github.com/mrnickrushing/siemless/agent/internal/snmp"
 )
@@ -238,6 +239,32 @@ type HealthReport struct {
 
 func (c *Client) Health(r HealthReport) error {
 	return c.json("POST", "/endpoints/self/network/health", r, nil)
+}
+
+// TrafficReport is what exporters counted since the last one. A report that could not be delivered is sent again, with
+// the same ID, so the server can tell.
+type TrafficReport struct {
+	ID        string        `json:"id"`
+	Age       int           `json:"age_s"`   // since the end of what it covers
+	Seconds   int           `json:"seconds"` // that it covers
+	Peers     bool          `json:"peers"`
+	Exporters []flow.Report `json:"exporters"`
+}
+
+func (c *Client) Traffic(r TrafficReport) error {
+	return c.json("POST", "/endpoints/self/network/traffic", r, nil)
+}
+
+// ConfigReport is a device's configuration without its secrets, or why there is none.
+type ConfigReport struct {
+	IP    string `json:"ip"`
+	Type  string `json:"type"`
+	Error string `json:"error,omitempty"`
+	Text  string `json:"text,omitempty"`
+}
+
+func (c *Client) Config(r ConfigReport) error {
+	return c.json("POST", "/endpoints/self/network/config", r, nil)
 }
 
 // ScanUpdate reports progress (Final false) or the outcome of a network scan.

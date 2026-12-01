@@ -1,0 +1,6 @@
+set hostname "fw1"
+set interface "wan1"
+set remote-gw 203.0.113.9
+set name "lan-to-wan"
+set action accept
+set srcintf "internal"

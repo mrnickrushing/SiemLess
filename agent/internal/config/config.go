@@ -9,14 +9,20 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 
+	"github.com/mrnickrushing/siemless/agent/internal/devconf"
+	"github.com/mrnickrushing/siemless/agent/internal/flow"
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 	"github.com/mrnickrushing/siemless/agent/internal/snmp"
 )
 
 // MaxSNMP bounds how many devices are read over SNMP.
 const MaxSNMP = 50
+
+// MaxConfigs bounds how many configurations are backed up.
+const MaxConfigs = 50
 
 type Config struct {
 	// Server is the SiemLess base URL, e.g. https://siemless.example.com
@@ -40,6 +46,12 @@ type Config struct {
 	InternetTargets []string `json:"internet_targets,omitempty"`
 	// SNMP says which devices in Networks to read, and how. It never leaves this host.
 	SNMP []snmp.Credential `json:"snmp,omitempty"`
+	// Flows makes the agent listen for traffic summaries from routers and switches in Networks.
+	Flows *flow.Config `json:"flows,omitempty"`
+	// Configs says whose configuration to back up over SSH. It never leaves this host.
+	Configs []devconf.Device `json:"configs,omitempty"`
+	// BackupDir holds complete configurations, secrets included. By default it is next to StateFile.
+	BackupDir string `json:"backup_dir,omitempty"`
 }
 
 func Defaults() Config {
@@ -121,7 +133,36 @@ func (c Config) Validate() error {
 	if len(seen) > MaxSNMP {
 		return fmt.Errorf("snmp: at most %d devices", MaxSNMP)
 	}
+	if c.Flows != nil {
+		if err := c.Flows.Validate(allow); err != nil {
+			return err
+		}
+	}
+	backed := map[string]bool{}
+	for _, d := range c.Configs {
+		if err := d.Validate(allow); err != nil {
+			return err
+		}
+		if backed[d.Address] {
+			return fmt.Errorf("configs: %s is listed twice", d.Address)
+		}
+		backed[d.Address] = true
+	}
+	if len(backed) > MaxConfigs {
+		return fmt.Errorf("configs: at most %d devices", MaxConfigs)
+	}
+	if c.BackupDir != "" && !filepath.IsAbs(c.BackupDir) {
+		return errors.New("backup_dir is a full path")
+	}
 	return nil
+}
+
+// Backups is where complete configurations are kept.
+func (c Config) Backups() string {
+	if c.BackupDir != "" {
+		return c.BackupDir
+	}
+	return filepath.Join(filepath.Dir(c.StateFile), "configs")
 }
 
 // private refuses a config that holds SNMP credentials and that every user of this host can read.

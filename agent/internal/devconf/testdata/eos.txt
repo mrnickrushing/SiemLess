@@ -1,0 +1,17 @@
+! Command: show running-config
+! device: sw1 (DCS-7050, EOS-4.28.3M)
+hostname sw1
+enable password sha512 $6$ZQ$ZQZQ
+username admin privilege 15 role network-admin secret sha512 $6$ZQa$ZQb
+snmp-server community ZQcom ro
+snmp-server host 10.0.0.5 version 2c ZQtrap
+snmp-server user u g v3 localized f5717f auth sha ZQaa priv aes ZQbb
+radius-server host 10.0.0.6 key 7 ZQradius
+interface Ethernet1
+   description to core
+   ip ospf authentication-key 7 ZQospf
+router bgp 65000
+   neighbor 10.1.1.1 password 7 ZQbgp
+management api http-commands
+   no shutdown
+end

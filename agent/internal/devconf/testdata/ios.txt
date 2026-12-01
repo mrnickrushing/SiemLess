@@ -1,0 +1,58 @@
+Building configuration...
+
+Current configuration : 5120 bytes
+!
+! Last configuration change at 10:00:00 UTC Mon Nov 30 2026 by admin
+version 15.2
+service password-encryption
+hostname core-switch
+!
+enable secret 9 $9$ZQ1abc$ZQdefghijk
+enable password 7 ZQ0822455D0A16
+!
+username admin privilege 15 secret 5 $1$ZQ$ZQabc
+username backup privilege 1 password 0 ZQplain word
+aaa new-model
+aaa authentication login default group tacacs+ local
+crypto pki certificate chain TP-self-signed-1
+ certificate self-signed 01
+  30820229 30820192 A0030201 02020101 300D0609 2A864886 F70D0101 05050030
+  ABCDEF01 23456789 ABCDEF01 23456789
+  ABCD
+  	quit
+crypto isakmp key ZQisakmp address 203.0.113.9
+interface GigabitEthernet0/1
+ description uplink to router
+ switchport mode trunk
+ ip ospf message-digest-key 1 md5 7 ZQospf
+ ip nhrp authentication ZQnhrp
+ standby 1 authentication ZQhsrp
+ standby 2 authentication md5 key-string ZQhsrp2
+!
+interface Tunnel0
+ tunnel key ZQ100
+ ppp chap password 7 ZQchap
+access-list 10 permit 192.168.1.0 0.0.0.255
+snmp-server community ZQpublic RO 10
+snmp-server host 192.168.1.5 version 2c ZQtrap
+snmp-server host 192.168.1.6 ZQtrap2
+snmp-server user joe grp v3 auth sha ZQauth priv aes 128 ZQpriv
+tacacs-server host 192.168.1.7 key 7 ZQtac
+radius-server key ZQrad
+radius server R1
+ address ipv4 192.168.1.8 auth-port 1812
+ key 7 ZQradkey
+ntp authentication-key 1 md5 ZQntp 7
+key chain K
+ key 1
+  key-string 7 ZQchain
+router bgp 65000
+ neighbor 10.0.0.1 password 7 ZQbgp
+archive
+ path ftp://user:ZQftp@192.168.1.9/backup
+wlan x 1 x
+ security wpa psk set-key ascii 0 ZQwifi
+line vty 0 4
+ password 7 ZQvty
+ transport input ssh
+end

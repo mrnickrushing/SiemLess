@@ -35,7 +35,7 @@ import (
 	"github.com/mrnickrushing/siemless/agent/internal/tail"
 )
 
-var version = "1.3.0" // set by -ldflags "-X main.version=..."
+var version = "1.4.0" // set by -ldflags "-X main.version=..."
 
 const maxBatchLines = 2000
 
@@ -108,6 +108,12 @@ func main() {
 		if len(cfg.SNMP) > 0 {
 			go newHealth(a.net).loop(ctx)
 		}
+		if cfg.Flows != nil {
+			go newTraffic(a.net).loop(ctx)
+		}
+		if a.net.configs != nil {
+			go a.net.configs.loop(ctx)
+		}
 	}
 	for {
 		a.cycle(ctx)
@@ -140,7 +146,8 @@ func (a *agent) capabilities() map[string]any {
 	sort.Strings(ids)
 	return map[string]any{"logs": true, "fim": true, "inventory": true,
 		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": a.cfg.AllowAtomic, "atomic_tests": ids,
-		"network": a.net != nil, "snmp": a.net != nil && len(a.cfg.SNMP) > 0}
+		"network": a.net != nil, "snmp": a.net != nil && len(a.cfg.SNMP) > 0,
+		"flows": a.net != nil && a.cfg.Flows != nil, "configs": a.net != nil && a.net.configs != nil}
 }
 
 func localIPs() []string {
@@ -253,7 +260,7 @@ func (a *agent) handleCommands(ctx context.Context) {
 		return
 	}
 	for _, c := range cmds {
-		if c.Kind == "net_scan" || c.Kind == "net_tool" {
+		if c.Kind == "net_scan" || c.Kind == "net_tool" || c.Kind == "net_config" {
 			a.net.start(ctx, a, c) // these take a while, and must not hold up containment
 			continue
 		}

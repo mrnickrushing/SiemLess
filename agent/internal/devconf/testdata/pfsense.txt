@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<pfsense>
+	<version>22.9</version>
+	<revision>
+		<time>1764500000</time>
+		<description>changed</description>
+	</revision>
+	<system>
+		<hostname>fw</hostname>
+		<user>
+			<name>admin</name>
+			<bcrypt-hash>$2y$10$ZQhash</bcrypt-hash>
+			<authorizedkeys>ZQkeys</authorizedkeys>
+			<ipsecpsk>ZQipsecpsk</ipsecpsk>
+		</user>
+	</system>
+	<snmpd>
+		<rocommunity>ZQpublic</rocommunity>
+	</snmpd>
+	<cert>
+		<refid>abc</refid>
+		<crt>ZQcrt</crt>
+		<prv>ZQprv</prv>
+	</cert>
+	<openvpn>
+		<openvpn-server>
+			<tls>ZQtls</tls>
+			<shared_key>ZQ
+shared
+ZQ</shared_key>
+			<custom_options>auth-user-pass ZQopt</custom_options>
+			<local_port>1194</local_port>
+		</openvpn-server>
+	</openvpn>
+	<ipsec>
+		<phase1>
+			<pre-shared-key>ZQpsk</pre-shared-key>
+		</phase1>
+	</ipsec>
+	<dyndnses>
+		<dyndns><username>u</username><password>ZQdyn</password><host>h.example</host></dyndns>
+	</dyndnses>
+	<authserver><radius_secret>ZQrad</radius_secret><ldap_bindpw>ZQldap</ldap_bindpw></authserver>
+	<filter>
+		<rule>
+			<type>pass</type>
+			<descr>allow web</descr>
+			<destination><port>443</port></destination>
+		</rule>
+	</filter>
+</pfsense>

@@ -1,0 +1,5 @@
+<hostname>fw</hostname>
+<local_port>1194</local_port>
+<descr>allow web</descr>
+<port>443</port>
+<host>h.example</host>

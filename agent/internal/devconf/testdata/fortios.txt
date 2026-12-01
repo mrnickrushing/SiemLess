@@ -1,0 +1,59 @@
+#config-version=FGT60F-7.2.5
+#conf_file_ver=123
+config system global
+    set hostname "fw1"
+end
+config system admin
+    edit "admin"
+        set accprofile "super_admin"
+        set password ENC SH2ZQadmin
+        set ssh-public-key1 "ssh-rsa ZQAAAA x"
+    next
+end
+config system snmp community
+    edit 1
+        set name "ZQcommunity"
+        config hosts
+            edit 1
+                set ip 192.168.1.5 255.255.255.255
+            next
+        end
+    next
+end
+config vpn ipsec phase1-interface
+    edit "vpn1"
+        set interface "wan1"
+        set psksecret ENC ZQpsk
+        set remote-gw 203.0.113.9
+    next
+end
+config vpn certificate local
+    edit "cert1"
+        set password ENC ZQcertpw
+        set private-key "-----BEGIN ENCRYPTED PRIVATE KEY-----
+ZQline1
+ZQline2
+-----END ENCRYPTED PRIVATE KEY-----"
+        set certificate "-----BEGIN CERTIFICATE-----
+ZQcert1
+-----END CERTIFICATE-----"
+    next
+end
+config user local
+    edit "joe"
+        set type password
+        set passwd ENC ZQjoe
+    next
+end
+config firewall policy
+    edit 1
+        set name "lan-to-wan"
+        set srcintf "internal"
+        set action accept
+    next
+end
+config wireless-controller vap
+    edit "wifi"
+        set passphrase ENC ZQwifi
+    next
+end
