@@ -75,3 +75,17 @@ func TestFramesAreBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAConnectionsNumberIsUsedOnce(t *testing.T) {
+	var b bytes.Buffer
+	w := newWire(&b)
+	_, _, _ = w.send(frameOpen, 5, nil), w.send(frameReset, 5, nil), w.send(frameOpen, 5, nil)
+	m := newMux(w, func() (net.Conn, error) { return nil, io.EOF }, func() {})
+	m.w = newWire(struct {
+		io.Reader
+		io.Writer
+	}{&b, io.Discard})
+	if err := m.run(); err == nil || err.Error() != "bad frame" {
+		t.Fatal(err)
+	}
+}

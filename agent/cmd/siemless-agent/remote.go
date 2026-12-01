@@ -114,13 +114,19 @@ func (r *remoteControl) start(ctx context.Context, a *agent, c client.Command) {
 	}
 	at, _ := c.Params["at"].(float64)
 	ap := remote.Approval{Approver: str(c, "approver"), Action: str(c, "action"), Target: str(c, "target"), At: int64(at), Proof: str(c, "proof")}
+	// Nothing waits in line here: an approval is for now, and one that waited for a long command could be carried out
+	// long after it ran out. One that comes at the wrong time is not used up.
+	if !r.one.TryLock() {
+		report(client.Result{Output: "busy with another action: nothing was done. Approve it again later."})
+		return
+	}
 	if err := r.gate.Check(ap); err != nil {
+		r.one.Unlock()
 		log.Printf("refused remote %q %q: %v", ap.Action, ap.Target, err)
 		report(client.Result{Output: "refused: " + err.Error(), Details: map[string]any{"refused": true}})
 		return
 	}
 	go func() {
-		r.one.Lock()
 		defer r.one.Unlock()
 		log.Printf("%s approved: %s %s", ap.Approver, ap.Action, ap.Target)
 		steps, err := r.cfg.Steps(ap)

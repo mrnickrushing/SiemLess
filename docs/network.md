@@ -285,7 +285,8 @@ The secret stays in the phone's Keychain. Approving makes a code from it that is
 this target, once, for five minutes. Signing out removes the account's pairings from the phone. A lost phone: remove its
 approver from the config and restart the agent.
 
-One command can be run on several machines at once. Each gets an approval of its own.
+One command can be run on several machines at once. Each gets an approval of its own. A machine does one thing at a time:
+while it is busy it says so, and nothing waits in line.
 
 ### On your computer: terminal and tunnels
 

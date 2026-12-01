@@ -103,6 +103,37 @@ func TestRemoteActions(t *testing.T) {
 	}
 }
 
+func TestNothingWaitsInLine(t *testing.T) {
+	r := newRemoteRig(t)
+	r.at -= 10_000
+	began, finish := make(chan bool, 5), make(chan bool)
+	r.remote.run = func(context.Context, [][]string) (string, error) { began <- true; <-finish; return "", nil }
+	r.remote.start(context.Background(), r.agent, r.command("run", "zz"))
+	<-began
+	later := r.command("run", "aa")
+	r.remote.start(context.Background(), r.agent, later)
+	if b := r.answer(t, 1); b["ok"] != false || !strings.HasPrefix(b["output"].(string), "busy") {
+		t.Fatal(b)
+	}
+	finish <- true
+	r.answer(t, 2)
+	select {
+	case <-began:
+		t.Fatal("it waited, and was carried out")
+	case <-time.After(100 * time.Millisecond):
+	}
+	for range 2 { // neither a refusal nor an action keeps it busy
+		r.remote.start(context.Background(), r.agent, client.Command{ID: "c", Kind: "remote_action"})
+	}
+	r.answer(t, 4)
+	r.remote.start(context.Background(), r.agent, later)
+	<-began
+	finish <- true
+	if b := r.answer(t, 5); b["ok"] != true {
+		t.Fatal(b)
+	}
+}
+
 func TestRemoteIsOffUnlessTheConfigAllowsIt(t *testing.T) {
 	a, calls := rig(t, "192.168.1.0/24")
 	got, err := newRemote(a)

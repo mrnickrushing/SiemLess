@@ -90,9 +90,9 @@ func TestComputerAndDNSLogs(t *testing.T) {
 	}
 }
 
-const remoteSecret = `"remote":{"approvers":[{"name":"phone","secret":"AAAQ-EAYE-AUDA-OCAJ-BIFQ-YDIO-B4IB-CEQT"}],"reboot":true}`
-
 func TestRemoteControlConfig(t *testing.T) {
+	made := strings.Repeat("ABCD-", 7) + "ABCD"
+	remoteSecret := `"remote":{"approvers":[{"name":"phone","secret":"` + made + `"}],"reboot":true}`
 	if err := load(t, remoteSecret, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestRemoteControlConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		return
 	}
-	key := `"remote":{"approvers":[{"name":"laptop","key":"EfuzEPzSfs1ZG6zXjQUO3dBLUlUGXBD6WJWG9lCMLn0="}],"tunnels":["192.168.1.1:443"]}`
+	key := `"remote":{"approvers":[{"name":"laptop","key":"` + strings.Repeat("A", 43) + `="}],"tunnels":["192.168.1.1:443"]}`
 	for _, c := range []struct {
 		body string
 		mode os.FileMode
