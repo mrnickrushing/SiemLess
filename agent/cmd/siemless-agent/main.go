@@ -8,7 +8,8 @@
 // host, refresh inventory, (only with --allow-atomic) run a purple-team test from
 // its built-in catalog, and look at the networks listed in its own config. If that
 // config says so, it also reports the health of this machine and the cloud apps that
-// were looked up. It never executes command lines it receives.
+// were looked up. It never executes command lines it receives. What "remote" in that config
+// lists can be done from afar, with an approval that the agent checks itself (see remote.go).
 package main
 
 import (
@@ -36,7 +37,7 @@ import (
 	"github.com/mrnickrushing/siemless/agent/internal/tail"
 )
 
-var version = "1.5.0" // set by -ldflags "-X main.version=..."
+var version = "1.6.0" // set by -ldflags "-X main.version=..."
 
 const maxBatchLines = 2000
 
@@ -51,9 +52,13 @@ type agent struct {
 	errors   syncatomic.Int64
 	net      *network // nil unless the config lists networks
 	isolated syncatomic.Bool
+	remote   *remoteControl // nil unless the config allows it
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "remote" {
+		os.Exit(remoteCLI(os.Args[2:]))
+	}
 	cfgPath := flag.String("config", defaultConfigPath(), "path to the agent JSON config")
 	enroll := flag.String("enroll-token", os.Getenv("SIEMLESS_ENROLL_TOKEN"), "enroll-scoped token (first run)")
 	server := flag.String("server", "", "SiemLess URL (overrides the config)")
@@ -97,6 +102,9 @@ func main() {
 		}
 	}
 	api.Token = st.Token
+	if a.remote, err = newRemote(a); err != nil {
+		log.Fatalf("%v", err)
+	}
 	if st.Isolated {
 		api.Pin(st.ServerIPs) // restarted while isolated: DNS is blocked
 	}
@@ -157,7 +165,7 @@ func (a *agent) capabilities() map[string]any {
 		"isolation": runtime.GOOS == "linux" || runtime.GOOS == "windows", "atomic": a.cfg.AllowAtomic, "atomic_tests": ids,
 		"network": a.net != nil, "snmp": a.net != nil && len(a.cfg.SNMP) > 0,
 		"flows": a.net != nil && a.cfg.Flows != nil, "configs": a.net != nil && a.net.configs != nil,
-		"computer": a.cfg.Computer != nil, "apps": watchesApps(a.cfg)}
+		"computer": a.cfg.Computer != nil, "apps": watchesApps(a.cfg), "remote": a.remote.offers()}
 }
 
 func localIPs() []string {
@@ -273,6 +281,10 @@ func (a *agent) handleCommands(ctx context.Context) {
 	for _, c := range cmds {
 		if c.Kind == "net_scan" || c.Kind == "net_tool" || c.Kind == "net_config" {
 			a.net.start(ctx, a, c) // these take a while, and must not hold up containment
+			continue
+		}
+		if c.Kind == "remote_action" || c.Kind == "remote_open" {
+			a.remote.start(ctx, a, c) // neither must these
 			continue
 		}
 		res := a.execute(ctx, c)

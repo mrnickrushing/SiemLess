@@ -16,6 +16,7 @@ import (
 	"github.com/mrnickrushing/siemless/agent/internal/devconf"
 	"github.com/mrnickrushing/siemless/agent/internal/flow"
 	"github.com/mrnickrushing/siemless/agent/internal/netscan"
+	"github.com/mrnickrushing/siemless/agent/internal/remote"
 	"github.com/mrnickrushing/siemless/agent/internal/snmp"
 )
 
@@ -57,6 +58,8 @@ type Config struct {
 	Computer *computer.Config `json:"computer,omitempty"`
 	// DNSLogs are logs of a DNS server on this machine. Cloud apps that devices in Networks use are recognized in them.
 	DNSLogs []string `json:"dns_logs,omitempty"`
+	// Remote says what may be done to and through this machine from afar, and who approves it. The server has no say.
+	Remote *remote.Config `json:"remote,omitempty"`
 }
 
 func Defaults() Config {
@@ -164,6 +167,11 @@ func (c Config) Validate() error {
 			return err
 		}
 	}
+	if c.Remote != nil {
+		if err := c.Remote.Validate(allow); err != nil {
+			return err
+		}
+	}
 	if len(c.DNSLogs) > 4 {
 		return errors.New("dns_logs: at most 4 files")
 	}
@@ -186,17 +194,22 @@ func (c Config) Backups() string {
 	return filepath.Join(filepath.Dir(c.StateFile), "configs")
 }
 
-// private refuses a config that holds SNMP credentials and that every user of this host can read.
+// private refuses a config that holds credentials and that every user of this host can read, and one that others can
+// write if it allows remote control: whoever writes it decides what may be done.
 func private(path string, c Config) error {
-	if len(c.SNMP) == 0 || runtime.GOOS == "windows" {
+	secrets := len(c.SNMP) > 0 || c.Remote != nil && c.Remote.HasSecrets()
+	if runtime.GOOS == "windows" || !secrets && c.Remote == nil {
 		return nil
 	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
-	if info.Mode().Perm()&0o007 != 0 {
-		return fmt.Errorf("%s holds SNMP credentials and is open to every user: run chmod 600 %s", path, path)
+	if c.Remote != nil && info.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("%s allows remote control and can be changed by others: run chmod 600 %s", path, path)
+	}
+	if secrets && info.Mode().Perm()&0o007 != 0 {
+		return fmt.Errorf("%s holds credentials and is open to every user: run chmod 600 %s", path, path)
 	}
 	return nil
 }
