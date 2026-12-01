@@ -542,3 +542,40 @@ func TestATunnelNeedsThisMachineToBeHome(t *testing.T) {
 		t.Error(o.Err)
 	}
 }
+
+func TestATunnelSendsNothingOnceItMayNot(t *testing.T) {
+	a, b := pair(t)
+	var gone error
+	g := &guarded{a.Conn, func() error { return gone }}
+	if _, err := g.Write([]byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	gone = netscan.ErrAway
+	if n, err := g.Write([]byte("two")); n != 0 || !errors.Is(err, netscan.ErrAway) {
+		t.Error(n, err)
+	}
+	g.Close()
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	got, err := io.ReadAll(b.Conn)
+	if strings.Contains(string(got), "two") || err == nil {
+		t.Errorf("%q, %v: the connection should have been dropped", got, err)
+	}
+	a, b = pair(t)
+	gone = nil
+	g = &guarded{a.Conn, func() error { return gone }}
+	_, _ = g.Write([]byte("all"))
+	if err := g.CloseWrite(); err != nil {
+		t.Error(err)
+	}
+	if got, err := io.ReadAll(b.Conn); string(got) != "all" || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
+	g.Close()
+	a, b = pair(t) // closed without another word
+	g = &guarded{a.Conn, func() error { return netscan.ErrAway }}
+	g.Close()
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadAll(b.Conn); err == nil {
+		t.Error("ended politely")
+	}
+}

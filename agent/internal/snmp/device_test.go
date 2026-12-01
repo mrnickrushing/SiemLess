@@ -144,7 +144,7 @@ func TestCollectASwitch(t *testing.T) {
 	c := device(t, aSwitch)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	s, err := Dial(ctx, addr("127.0.0.1"), c)
+	s, err := Dial(ctx, addr("127.0.0.1"), c, always)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestADeviceThatStopsHalfwayIsAnError(t *testing.T) {
 	c := device(t, aSwitch)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	s, _ := Dial(ctx, addr("127.0.0.1"), c)
+	s, _ := Dial(ctx, addr("127.0.0.1"), c, always)
 	ctx2, stop := context.WithCancel(ctx)
 	if _, err := s.Get(ctx2, oName); err != nil {
 		t.Fatal(err)

@@ -86,7 +86,7 @@ func (h *health) device(ctx context.Context, ip netip.Addr, cred snmp.Credential
 	limit, cancel := context.WithTimeout(here, healthLimit)
 	defer cancel()
 	r, at := client.HealthReport{IP: ip.String()}, time.Now()
-	s, err := snmp.Dial(limit, ip, cred)
+	s, err := snmp.Dial(limit, ip, cred, func() error { return h.n.home.OK(ip) })
 	if err == nil {
 		r.Health, err = s.Collect(limit, last.health, at.Sub(last.at).Seconds(), mapped)
 		s.Close()

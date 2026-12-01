@@ -114,7 +114,11 @@ func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config
 			if err := home.OK(ip); err != nil {
 				return nil, err
 			}
-			return net.DialTimeout("tcp", addr, dialTime)
+			c, err := net.DialTimeout("tcp", addr, dialTime)
+			if err != nil {
+				return nil, err
+			}
+			return &guarded{c, func() error { return home.OK(ip) }}, nil
 		}, idle.touch)
 		o.Err = m.run()
 		if errors.Is(context.Cause(here), netscan.ErrAway) {
@@ -133,6 +137,41 @@ func Serve(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, cfg Config
 		o.Err = nil
 	}
 	return o
+}
+
+// guarded is a connection that may have to be given up at any time: another device can have the address from then on. What
+// was not delivered by then is thrown away rather than repeated.
+type guarded struct {
+	net.Conn
+	may func() error
+}
+
+func (g *guarded) Write(b []byte) (int, error) {
+	if err := g.may(); err != nil {
+		g.drop()
+		return 0, err
+	}
+	return g.Conn.Write(b)
+}
+
+func (g *guarded) CloseWrite() error {
+	if t, ok := g.Conn.(*net.TCPConn); ok {
+		return t.CloseWrite()
+	}
+	return nil
+}
+
+func (g *guarded) Close() error {
+	if g.may() != nil {
+		g.drop()
+	}
+	return g.Conn.Close()
+}
+
+func (g *guarded) drop() {
+	if t, ok := g.Conn.(*net.TCPConn); ok {
+		_ = t.SetLinger(0)
+	}
 }
 
 // tunnelTo is the listed target, taken from the config and checked against the networks once more.

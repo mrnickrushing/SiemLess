@@ -171,7 +171,7 @@ func (m *mux) in(id uint32, s *stream) {
 			dead := s.dead
 			m.mu.Unlock()
 			if !dead {
-				if t, ok := s.conn.(*net.TCPConn); ok { // the answer may still be on its way back
+				if t, ok := s.conn.(interface{ CloseWrite() error }); ok { // the answer may still be on its way back
 					_ = t.CloseWrite()
 				}
 			}
