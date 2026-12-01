@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mrnickrushing/siemless/agent/internal/client"
+	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 	"github.com/mrnickrushing/siemless/agent/internal/remote"
 )
 
@@ -42,7 +43,7 @@ func newRemoteRig(t *testing.T) *remoteRig {
 		t.Fatal(err)
 	}
 	a.cfg.StateFile = filepath.Join(t.TempDir(), "state.json")
-	a.cfg.Networks = []string{"192.168.1.0/24"}
+	a.cfg.Networks = netscan.Plain("192.168.1.0/24")
 	a.st.EndpointID = remoteEP
 	a.cfg.Remote = &remote.Config{Approvers: []remote.Approver{{Name: "phone", Secret: s}, {Name: "laptop", Key: remote.Public(key)}},
 		Services: []string{"nginx"}, Commands: map[string][]string{"zz": {"/bin/echo", "command-line"}, "aa": {"/bin/true"}}, Tunnels: []string{"192.168.1.1:443"}}

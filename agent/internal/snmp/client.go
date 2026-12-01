@@ -58,6 +58,7 @@ type Client struct {
 	cred    Credential
 	conn    net.Conn
 	timeout time.Duration
+	may     func() error // asked right before every packet, repeats included
 	id      int32
 
 	auth             authProto
@@ -75,8 +76,8 @@ var errDenied = errors.New("the device refuses these SNMP credentials")
 // ErrSilent means nothing answered.
 var ErrSilent = errors.New("the device does not answer SNMP")
 
-// Dial prepares reading a device. The socket is connected, so answers from other addresses are dropped by the system.
-func Dial(ctx context.Context, ip netip.Addr, c Credential) (*Client, error) {
+// Dial prepares reading a device. may is asked right before every packet, since each can hold the community. The socket is connected, so answers from other addresses are dropped by the system.
+func Dial(ctx context.Context, ip netip.Addr, c Credential, may func() error) (*Client, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
@@ -88,7 +89,7 @@ func Dial(ctx context.Context, ip netip.Addr, c Credential) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Client{cred: c, conn: conn, timeout: 2 * time.Second, bulk: bulkRows}
+	s := &Client{cred: c, conn: conn, timeout: 2 * time.Second, may: may, bulk: bulkRows}
 	r := random(12)
 	s.id = int32(binary.BigEndian.Uint32(r) & 0x3fffffff)
 	s.salt = binary.BigEndian.Uint64(r[4:])
@@ -110,6 +111,9 @@ func (s *Client) exchange(ctx context.Context, build func() ([]byte, error), acc
 	for i := 0; i < tries; i++ {
 		msg, err := build()
 		if err != nil {
+			return err
+		}
+		if err := s.may(); err != nil {
 			return err
 		}
 		if _, err := s.conn.Write(msg); err != nil && ctx.Err() == nil {

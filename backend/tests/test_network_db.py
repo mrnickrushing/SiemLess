@@ -281,6 +281,36 @@ async def test_a_quiet_probe_raises_one_alert_and_recovers(probe, api):  # noqa:
     assert (await probe.admin.get(f"/network/probes/{probe.id}/history")).json()[0]["ms"] == 12
 
 
+async def test_a_probe_that_travels_may_go_quiet_and_is_asked_for_nothing_when_away(probe, api):  # noqa: F811
+    from app.models.endpoint import Endpoint
+    from app.models.network import NetworkProbe
+    from app.services import network_probe
+    caps = {"network": True, "roams": True}
+    assert (await probe.c.post("/endpoints/self/heartbeat", headers=probe.h, json={"capabilities": caps})).status_code == 200
+    async with api["Session"]() as db:
+        await db.execute(update(Endpoint).where(Endpoint.id == probe.id).values(
+            last_seen=datetime.now(timezone.utc) - timedelta(minutes=10)))
+        await db.commit()
+        await network_probe.sweep(db)
+    assert await probe.alerts("network-probe") == []
+    # Away, it reports no networks: nothing is scheduled, nothing can be asked for, and no device counts as down.
+    before = await probe.devices()
+    async with api["Session"]() as db:
+        await db.execute(update(NetworkProbe).where(NetworkProbe.endpoint_id == probe.id).values(
+            scan_queued={NET: (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()}))
+        await db.commit()
+    await probe.report(networks=())
+    assert await probe.commands() == []
+    r = await probe.admin.post("/network/scans", json={"endpoint_id": probe.id, "cidr": NET, "ports": []})
+    assert r.status_code == 409
+    assert [(d["id"], d["online"]) for d in await probe.devices()] == [(d["id"], d["online"]) for d in before]
+    await probe.report()
+    [c] = await probe.commands()
+    assert c["kind"] == "net_scan" and c["params"]["cidr"] == NET
+    await probe.finish(c["params"]["scan_id"], error="the scan was stopped: this machine is not behind the router")
+    assert [(d["id"], d["online"]) for d in await probe.devices()] == [(d["id"], d["online"]) for d in before]
+
+
 async def test_tools(probe):
     async def ask(**kw):
         return await probe.admin.post("/network/tools", json={"endpoint_id": probe.id, "tool": "ping",

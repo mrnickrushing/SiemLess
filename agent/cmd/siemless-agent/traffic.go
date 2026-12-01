@@ -35,6 +35,7 @@ type traffic struct {
 func newTraffic(n *network) *traffic {
 	c := flow.NewCollector(*n.a.cfg.Flows, n.allow)
 	c.Paused = n.isolated.Load
+	c.Home = n.home.OK
 	return &traffic{n: n, c: c, last: time.Now()}
 }
 

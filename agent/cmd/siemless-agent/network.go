@@ -23,6 +23,7 @@ const (
 type network struct {
 	a        *agent
 	allow    netscan.Allow
+	home     *netscan.Home // where those may be contacted from
 	isolated atomic.Bool
 	scanning atomic.Bool
 	tools    chan struct{}
@@ -34,11 +35,11 @@ type network struct {
 }
 
 func newNetwork(a *agent) *network {
-	allow, err := netscan.ParseAllow(a.cfg.Networks) // already validated with the config
+	allow, home, err := netscan.ParseNetworks(a.cfg.Networks) // already validated with the config
 	if err != nil || len(allow) == 0 {
 		return nil
 	}
-	n := &network{a: a, allow: allow, tools: make(chan struct{}, toolsAtOnce)}
+	n := &network{a: a, allow: allow, home: home, tools: make(chan struct{}, toolsAtOnce)}
 	n.isolated.Store(a.st.Isolated)
 	n.configs = newConfigs(n)
 	return n
@@ -57,11 +58,20 @@ func (n *network) loop(ctx context.Context) {
 }
 
 func (n *network) round(ctx context.Context) {
-	r := client.NetworkReport{Networks: n.allow.Strings(), Checks: []client.CheckResult{}}
-	if targets := n.a.cfg.InternetTargets; len(targets) > 0 {
+	// The server asks for nothing in networks it is not told about, and a report keeps it from thinking this agent is gone.
+	r := client.NetworkReport{Networks: n.home.Here(n.allow).Strings(), Checks: []client.CheckResult{}}
+	away := n.home.Guarded() && len(r.Networks) == 0
+	if away {
+		n.downFrom = time.Time{} // somebody else's internet connection is of no interest
+	}
+	if targets := n.a.cfg.InternetTargets; len(targets) > 0 && !away {
 		now := time.Now().UTC()
 		up, took := netscan.Online(ctx, targets)
 		if ctx.Err() != nil {
+			return
+		}
+		if n.home.Away(n.allow) { // left just now, so the next round tells
+			n.downFrom = time.Time{}
 			return
 		}
 		n.note(up, now)
@@ -78,9 +88,9 @@ func (n *network) round(ctx context.Context) {
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			up, took, err := netscan.Check(ctx, n.allow, c.IP, c.Port)
+			up, took, err := netscan.Check(ctx, n.allow, n.home, c.IP, c.Port)
 			if err != nil {
-				return // outside the local list, or stopping: no answer rather than a wrong one
+				return // outside the local list, away, or stopping: no answer rather than a wrong one
 			}
 			mu.Lock()
 			r.Checks = append(r.Checks, client.CheckResult{ID: c.ID, Up: up, LatencyMS: took})
@@ -163,7 +173,7 @@ func (n *network) start(ctx context.Context, a *agent, c client.Command) {
 		}
 		go func() {
 			defer func() { <-n.tools }()
-			out, err := netscan.Tool(ctx, n.allow, tool, target, ports)
+			out, err := netscan.Tool(ctx, n.allow, n.home, tool, target, ports)
 			if err != nil {
 				report(client.Result{OK: false, Output: err.Error()})
 				return
@@ -182,7 +192,7 @@ func (n *network) start(ctx context.Context, a *agent, c client.Command) {
 		defer n.scanning.Store(false)
 		ctx, cancel := context.WithTimeout(ctx, scanLimit)
 		defer cancel()
-		hosts, err := netscan.Scan(ctx, n.allow, cidr, ports, func(done, total int) {
+		hosts, err := netscan.Scan(ctx, n.allow, n.home, cidr, ports, func(done, total int) {
 			_ = a.api.ScanUpdate(id, client.ScanUpdate{Scanned: done, Total: total, Hosts: []netscan.Host{}})
 		})
 		if err == nil && n.isolated.Load() {

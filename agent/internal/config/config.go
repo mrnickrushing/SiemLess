@@ -42,8 +42,9 @@ type Config struct {
 	// AllowAtomic lets the server run tests from the built-in atomic catalog (lab hosts only).
 	AllowAtomic bool   `json:"allow_atomic"`
 	LogSource   string `json:"log_source"`
-	// Networks turns on network discovery and monitoring for these private networks, and for nothing else.
-	Networks []string `json:"networks,omitempty"`
+	// Networks turns on network discovery and monitoring for these private networks, and for nothing else. An entry can
+	// name the router that has to be there: see netscan.Network.
+	Networks []netscan.Network `json:"networks,omitempty"`
 	// InternetTargets (host:port) tell whether the internet connection works. Only used with Networks.
 	InternetTargets []string `json:"internet_targets,omitempty"`
 	// SNMP says which devices in Networks to read, and how. It never leaves this host.
@@ -115,7 +116,7 @@ func (c Config) Validate() error {
 	if len(c.InternetTargets) > 8 {
 		return fmt.Errorf("at most 8 internet_targets")
 	}
-	allow, err := netscan.ParseAllow(c.Networks)
+	allow, home, err := netscan.ParseNetworks(c.Networks)
 	if err != nil {
 		return err
 	}
@@ -174,6 +175,9 @@ func (c Config) Validate() error {
 	}
 	if len(c.DNSLogs) > 4 {
 		return errors.New("dns_logs: at most 4 files")
+	}
+	if len(c.DNSLogs) > 0 && home.Guarded() {
+		return errors.New("dns_logs: a log says nothing about where its lines are from, so no network may have a router to check")
 	}
 	for _, p := range c.DNSLogs {
 		if !filepath.IsAbs(p) {

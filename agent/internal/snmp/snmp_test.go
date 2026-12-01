@@ -6,10 +6,12 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -132,7 +134,7 @@ func TestWalksEndWhateverTheDeviceSays(t *testing.T) {
 		"garbage":           func(id int64) []byte { return []byte("hello") },
 	} {
 		ip, port := fake(t, func(b []byte) []byte { return f(requestID(b)) })
-		s, err := Dial(ctx, ip, Credential{Community: "c", Port: port})
+		s, err := Dial(ctx, ip, Credential{Community: "c", Port: port}, always)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +150,7 @@ func TestWalksEndWhateverTheDeviceSays(t *testing.T) {
 		n++
 		return reply(requestID(b), "c", vb(col.String()+"."+strconv.FormatInt(n, 10), n))
 	})
-	s, _ := Dial(ctx, ip, Credential{Community: "c", Port: port})
+	s, _ := Dial(ctx, ip, Credential{Community: "c", Port: port}, always)
 	if rows, err := s.Walk(ctx, col, 50); len(rows) != 50 || err != nil {
 		t.Error(len(rows), err)
 	}
@@ -169,7 +171,7 @@ func TestAgainstRealAgent(t *testing.T) {
 		"v3 sha256":     {User: "u-sha256", Auth: "sha256", AuthPassword: "authpass123"}}
 	for what, c := range ok {
 		c.Port = int(at.Port())
-		s, err := Dial(ctx, at.Addr(), c)
+		s, err := Dial(ctx, at.Addr(), c, always)
 		if err != nil {
 			t.Error(what, err)
 			continue
@@ -189,7 +191,7 @@ func TestAgainstRealAgent(t *testing.T) {
 		"password": {User: "u-sha256-aes", Auth: "sha256", AuthPassword: "wrongpass123", PrivPassword: "privpass123"},
 		"priv":     {User: "u-sha-aes", Auth: "sha", AuthPassword: "authpass123", PrivPassword: "wrongpass123"}, "community": {Community: "nope"}} {
 		c.Port = int(at.Port())
-		s, err := Dial(ctx, at.Addr(), c)
+		s, err := Dial(ctx, at.Addr(), c, always)
 		if err != nil {
 			continue
 		}
@@ -202,3 +204,45 @@ func TestAgainstRealAgent(t *testing.T) {
 }
 
 func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
+
+func always() error { return nil }
+
+func TestEveryPacketIsAskedAboutFirst(t *testing.T) {
+	col, ctx, gone := Parse("1.3.6.1.2.1.2.2.1.10"), context.Background(), errors.New("gone")
+	var mu sync.Mutex
+	for name, c := range map[string]struct {
+		allowed int
+		answers bool
+		cred    Credential
+	}{"never": {0, true, Credential{Community: "c"}}, "in the middle of a walk": {3, true, Credential{Community: "c"}},
+		"before a repeat":         {1, false, Credential{Community: "c"}},
+		"before asking who it is": {0, true, Credential{User: "u", Auth: "sha256", AuthPassword: "authpass123", PrivPassword: "privpass123"}}} {
+		asked, got := 0, 0
+		ip, port := fake(t, func(b []byte) []byte {
+			mu.Lock()
+			defer mu.Unlock()
+			if got++; !c.answers {
+				return nil
+			}
+			return reply(requestID(b), "c", vb(col.String()+"."+strconv.Itoa(got), 1))
+		})
+		c.cred.Port = port
+		s, err := Dial(ctx, ip, c.cred, func() error {
+			if asked++; asked > c.allowed {
+				return gone
+			}
+			return nil
+		})
+		if err == nil {
+			s.timeout = 100 * time.Millisecond
+			_, err = s.Walk(ctx, col, 50)
+			s.Close()
+		}
+		time.Sleep(50 * time.Millisecond)
+		mu.Lock()
+		if !errors.Is(err, gone) || got != c.allowed {
+			t.Errorf("%s: %v after %d packets", name, err, got)
+		}
+		mu.Unlock()
+	}
+}

@@ -58,7 +58,7 @@ func each[T any](ctx context.Context, items []T, f func(T)) {
 
 // Scan finds the devices of one allowed network and the ports they answer on. progress is told how many addresses
 // have been tried.
-func Scan(ctx context.Context, allow Allow, cidr string, ports []int, progress func(done, total int)) ([]Host, error) {
+func Scan(ctx context.Context, allow Allow, home *Home, cidr string, ports []int, progress func(done, total int)) ([]Host, error) {
 	p, err := allow.Network(cidr)
 	if err != nil {
 		return nil, err
@@ -70,12 +70,29 @@ func Scan(ctx context.Context, allow Allow, cidr string, ports []int, progress f
 		return nil, err
 	}
 	ips := Hosts(p)
+	if err := home.OK(p.Addr()); err != nil {
+		return nil, err
+	}
+	ctx, stop := home.While(ctx, p.Addr())
+	defer stop()
+	// What was found before and after this machine moved would be about two networks, so one refusal ends the scan.
+	ctx, fail := context.WithCancelCause(ctx)
+	defer fail(nil)
+	at := func(ip netip.Addr) bool {
+		if err := home.OK(ip); err != nil {
+			fail(err)
+		}
+		return ctx.Err() == nil
+	}
 	var mu sync.Mutex
 	found, done, start := map[netip.Addr]*Host{}, 0, time.Now()
 	each(ctx, ips, func(ip netip.Addr) {
+		if !at(ip) {
+			return
+		}
 		poke(ip)
 		took, up, _ := ping(ctx, ip, connTimeout)
-		for i := 0; i < len(knock) && !up && ctx.Err() == nil; i++ {
+		for i := 0; i < len(knock) && !up && at(ip); i++ {
 			_, up, took = connect(ctx, ip, knock[i], connTimeout)
 		}
 		mu.Lock()
@@ -118,15 +135,22 @@ func Scan(ctx context.Context, allow Allow, cidr string, ports []int, progress f
 		}
 	}
 	each(ctx, tries, func(t try) {
+		if !at(t.ip) {
+			return
+		}
 		if open, _, _ := connect(ctx, t.ip, t.port, connTimeout); open {
 			mu.Lock()
 			t.h.Ports = append(t.h.Ports, t.port)
 			mu.Unlock()
 		}
 	})
-	each(ctx, out, func(h *Host) { h.Hostname = reverse(ctx, h.IP) })
-	if ctx.Err() != nil {
-		return nil, fmt.Errorf("the scan was stopped: %w", ctx.Err())
+	each(ctx, out, func(h *Host) {
+		if at(netip.MustParseAddr(h.IP)) {
+			h.Hostname = reverse(ctx, h.IP)
+		}
+	})
+	if !at(p.Addr()) {
+		return nil, fmt.Errorf("the scan was stopped: %w", context.Cause(ctx))
 	}
 	hosts := make([]Host, 0, len(out))
 	for _, h := range out {
@@ -168,16 +192,35 @@ func reverse(ctx context.Context, ip string) string {
 }
 
 // Check says whether a watched device is up.
-func Check(ctx context.Context, allow Allow, target string, port int) (up bool, latencyMS float64, err error) {
+func Check(ctx context.Context, allow Allow, home *Home, target string, port int) (up bool, latencyMS float64, err error) {
 	ip, err := allow.Address(target)
 	if err != nil {
 		return false, 0, err
 	}
+	if err := home.OK(ip); err != nil {
+		return false, 0, err
+	}
+	ctx, stop := home.While(ctx, ip)
+	defer stop()
+	up, latencyMS, err = check(ctx, home, ip, port)
+	if err == nil {
+		err = home.OK(ip) // moved meanwhile: the answer, or that there was none, is about another device
+	}
+	if err != nil {
+		return false, 0, err
+	}
+	return up, latencyMS, nil
+}
+
+func check(ctx context.Context, home *Home, ip netip.Addr, port int) (up bool, latencyMS float64, err error) {
 	if port > 0 { // a service: only that port counts
 		open, _, took := connect(ctx, ip, port, 3*time.Second)
 		return open, ms(took), nil
 	}
 	for i := 0; i < 2; i++ {
+		if err := home.OK(ip); err != nil {
+			return false, 0, err
+		}
 		if took, ok, perr := ping(ctx, ip, 1500*time.Millisecond); ok {
 			return true, ms(took), nil
 		} else if perr != nil {
@@ -185,11 +228,17 @@ func Check(ctx context.Context, allow Allow, target string, port int) (up bool, 
 		}
 	}
 	for _, p := range knock {
+		if err := home.OK(ip); err != nil {
+			return false, 0, err
+		}
 		if _, alive, took := connect(ctx, ip, p, 1500*time.Millisecond); alive {
 			return true, ms(took), nil
 		}
 	}
 	// A phone or a hardened PC may answer nothing but ARP.
+	if err := home.OK(ip); err != nil {
+		return false, 0, err
+	}
 	poke(ip)
 	select {
 	case <-time.After(arpSettle):
@@ -214,11 +263,14 @@ func Online(ctx context.Context, targets []string) (bool, float64) {
 var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_.-]{0,251}[A-Za-z0-9_.])?$`)
 
 // Tool runs one of the manual tools and describes the outcome.
-func Tool(ctx context.Context, allow Allow, tool, target string, ports []int) (map[string]any, error) {
+func Tool(ctx context.Context, allow Allow, home *Home, tool, target string, ports []int) (map[string]any, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if len(target) > 253 || !hostName.MatchString(target) {
 		return nil, fmt.Errorf("that is not an address or a name")
+	}
+	if home.Away(allow) { // names too: they would be looked up by whoever answers here
+		return nil, ErrAway
 	}
 	res := &net.Resolver{}
 	if tool == "dns" {
@@ -246,10 +298,16 @@ func Tool(ctx context.Context, allow Allow, tool, target string, ports []int) (m
 	if err != nil {
 		return nil, err
 	}
+	if err := home.OK(ip); err != nil {
+		return nil, err
+	}
 	switch tool {
 	case "ping":
 		times, sent := []float64{}, 4
 		for i := 0; i < sent; i++ {
+			if err := home.OK(ip); err != nil {
+				return nil, err
+			}
 			took, ok, err := ping(ctx, ip, 2*time.Second)
 			if err != nil {
 				return nil, err
@@ -267,6 +325,9 @@ func Tool(ctx context.Context, allow Allow, tool, target string, ports []int) (m
 		var mu sync.Mutex
 		state := map[string]string{}
 		each(ctx, ports, func(p int) {
+			if home.OK(ip) != nil {
+				return
+			}
 			open, alive, _ := connect(ctx, ip, p, 3*time.Second)
 			s := "no answer"
 			if open {
@@ -278,6 +339,9 @@ func Tool(ctx context.Context, allow Allow, tool, target string, ports []int) (m
 			state[fmt.Sprint(p)] = s
 			mu.Unlock()
 		})
+		if err := home.OK(ip); err != nil {
+			return nil, err
+		}
 		return map[string]any{"address": ip.String(), "ports": state}, nil
 	}
 	return nil, fmt.Errorf("unknown tool %q", tool)

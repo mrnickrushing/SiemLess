@@ -107,7 +107,7 @@ func watchesApps(cfg config.Config) bool {
 }
 
 func newApps(a *agent) *apps {
-	allow, err := netscan.ParseAllow(a.cfg.Networks)
+	allow, _, err := netscan.ParseNetworks(a.cfg.Networks) // dns_logs and a router to check exclude each other
 	if err != nil || !watchesApps(a.cfg) {
 		return nil
 	}

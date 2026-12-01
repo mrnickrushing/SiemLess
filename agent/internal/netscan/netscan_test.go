@@ -36,25 +36,25 @@ func TestOnlySmallPrivateNetworksAreAccepted(t *testing.T) {
 func TestNothingOutsideTheListIsContacted(t *testing.T) {
 	a, ctx := allow(t, "192.168.1.0/24"), context.Background()
 	for _, bad := range []string{"192.168.2.1", "8.8.8.8", "127.0.0.1", "169.254.169.254", "::1", "nonsense"} {
-		if _, _, err := Check(ctx, a, bad, 80); err == nil {
+		if _, _, err := Check(ctx, a, nil, bad, 80); err == nil {
 			t.Errorf("checked %s", bad)
 		}
 		for _, tool := range []string{"ping", "port"} {
-			if _, err := Tool(ctx, a, tool, bad, []int{80}); err == nil {
+			if _, err := Tool(ctx, a, nil, tool, bad, []int{80}); err == nil {
 				t.Errorf("%s ran against %s", tool, bad)
 			}
 		}
 	}
 	for _, bad := range []string{"192.168.0.0/23", "0.0.0.0/0", "192.168.2.0/24", "127.0.0.1/32", "x"} {
-		if _, err := Scan(ctx, a, bad, nil, nil); err == nil {
+		if _, err := Scan(ctx, a, nil, bad, nil, nil); err == nil {
 			t.Errorf("scanned %s", bad)
 		}
 	}
 	// A name that resolves to somewhere else is not a way around the list.
-	if _, err := Tool(ctx, a, "port", "localhost", []int{80}); err == nil {
+	if _, err := Tool(ctx, a, nil, "port", "localhost", []int{80}); err == nil {
 		t.Error("reached localhost by name")
 	}
-	if _, err := Scan(ctx, nil, "192.168.1.0/24", nil, nil); err == nil {
+	if _, err := Scan(ctx, nil, nil, "192.168.1.0/24", nil, nil); err == nil {
 		t.Error("an empty list allowed a scan")
 	}
 }
@@ -62,15 +62,15 @@ func TestNothingOutsideTheListIsContacted(t *testing.T) {
 func TestToolInputIsBounded(t *testing.T) {
 	ctx := context.Background()
 	for _, bad := range []string{"", "-n", "a b", "a;b", "$(x)", strings.Repeat("a", 300)} {
-		if _, err := Tool(ctx, loopback, "dns", bad, nil); err == nil || !strings.Contains(err.Error(), "not an address") {
+		if _, err := Tool(ctx, loopback, nil, "dns", bad, nil); err == nil || !strings.Contains(err.Error(), "not an address") {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	if _, err := Tool(ctx, loopback, "shell", "127.0.0.1", nil); err == nil {
+	if _, err := Tool(ctx, loopback, nil, "shell", "127.0.0.1", nil); err == nil {
 		t.Error("unknown tool ran")
 	}
 	for _, ports := range [][]int{{}, {0}, {65536}, make([]int, 40)} {
-		if _, err := Tool(ctx, loopback, "port", "127.0.0.1", ports); err == nil {
+		if _, err := Tool(ctx, loopback, nil, "port", "127.0.0.1", ports); err == nil {
 			t.Errorf("ports %v accepted", ports)
 		}
 	}
@@ -84,17 +84,17 @@ func TestPortsAndScanFindAListener(t *testing.T) {
 	defer l.Close()
 	open := l.Addr().(*net.TCPAddr).Port
 	ctx := context.Background()
-	r, err := Tool(ctx, loopback, "port", "127.0.0.1", []int{open, 1})
+	r, err := Tool(ctx, loopback, nil, "port", "127.0.0.1", []int{open, 1})
 	if err != nil || r["ports"].(map[string]string)["1"] != "closed" {
 		t.Fatal(r, err)
 	}
-	if up, _, err := Check(ctx, loopback, "127.0.0.1", open); !up || err != nil {
+	if up, _, err := Check(ctx, loopback, nil, "127.0.0.1", open); !up || err != nil {
 		t.Fatal(up, err)
 	}
-	if up, _, _ := Check(ctx, loopback, "127.0.0.1", 1); up {
+	if up, _, _ := Check(ctx, loopback, nil, "127.0.0.1", 1); up {
 		t.Fatal("a closed service counted as up")
 	}
-	hosts, err := Scan(ctx, loopback, "127.0.0.1/32", []int{open, 1}, nil)
+	hosts, err := Scan(ctx, loopback, nil, "127.0.0.1/32", []int{open, 1}, nil)
 	if err != nil || len(hosts) != 1 || len(hosts[0].Ports) != 1 || hosts[0].Ports[0] != open {
 		t.Fatal(hosts, err)
 	}

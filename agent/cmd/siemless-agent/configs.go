@@ -8,6 +8,7 @@ import (
 
 	"github.com/mrnickrushing/siemless/agent/internal/client"
 	"github.com/mrnickrushing/siemless/agent/internal/devconf"
+	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 )
 
 const (
@@ -56,7 +57,7 @@ func (c *configs) loop(ctx context.Context) {
 				break
 			}
 			c.one <- struct{}{}
-			if err := c.device(ctx, d); err != nil {
+			if err := c.device(ctx, d); err != nil && !errors.Is(err, netscan.ErrAway) {
 				c.n.a.fail("config report", err)
 			}
 			<-c.one
@@ -88,8 +89,16 @@ func (c *configs) device(ctx context.Context, d devconf.Device) error {
 	if err != nil {
 		return err
 	}
+	if err := c.n.home.OK(ip); err != nil {
+		return err
+	}
+	here, stop := c.n.home.While(ctx, ip)
+	defer stop()
 	r := client.ConfigReport{IP: ip.String(), Type: d.Type}
-	r.Text, err = c.fetch(ctx, d, ip)
+	r.Text, err = c.fetch(here, d, ip)
+	if away := c.n.home.OK(ip); away != nil || errors.Is(context.Cause(here), netscan.ErrAway) {
+		return netscan.ErrAway // the answer says nothing about the device
+	}
 	if ctx.Err() != nil || c.n.isolated.Load() {
 		return errors.New("stopped") // the answer says nothing about the device
 	}

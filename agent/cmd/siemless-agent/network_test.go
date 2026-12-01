@@ -12,6 +12,7 @@ import (
 
 	"github.com/mrnickrushing/siemless/agent/internal/client"
 	"github.com/mrnickrushing/siemless/agent/internal/config"
+	"github.com/mrnickrushing/siemless/agent/internal/netscan"
 	"github.com/mrnickrushing/siemless/agent/internal/state"
 )
 
@@ -38,7 +39,7 @@ func rig(t *testing.T, networks ...string) (*agent, func() []call) {
 		t.Fatal(err)
 	}
 	st, _ := state.Load(t.TempDir() + "/state.json")
-	a := &agent{cfg: config.Config{Networks: networks}, st: st, api: api}
+	a := &agent{cfg: config.Config{Networks: netscan.Plain(networks...)}, st: st, api: api}
 	a.net = newNetwork(a)
 	return a, func() []call { mu.Lock(); defer mu.Unlock(); return append([]call{}, calls...) }
 }
