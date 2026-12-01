@@ -160,7 +160,15 @@ func CheckKey(s string) error {
 // WriteFile replaces a file that only its owner may read.
 func WriteFile(path string, b []byte) error { return durable(path, b) }
 
-// Ended says whether a session ended the ordinary way.
+// Ended says whether a session ended the ordinary way. Hanging up while something is still on its way shows as a reset.
 func Ended(err error) bool {
-	return err == nil || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed)
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	for _, e := range hungUp {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
 }
