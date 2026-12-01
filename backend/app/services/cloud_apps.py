@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,8 +48,8 @@ def installed(name: str) -> Optional[str]:
 async def report(db: AsyncSession, ep: Endpoint, uses: list[dict]) -> None:
     now = now_utc()
     today = now.date()
-    # One report of an agent at a time.
-    await db.execute(select(Endpoint.id).where(Endpoint.id == ep.id).with_for_update())
+    # One report of a tenant at a time: its agents share the apps and the alerts about them.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": "cloud-apps:" + ep.tenant_id})
     probe = await db.get(NetworkProbe, ep.id)
     nets = [n for n in map(probes.private_network, (probe.networks if probe else None) or []) if n]
     seen = set()
@@ -72,27 +72,19 @@ async def report(db: AsyncSession, ep: Endpoint, uses: list[dict]) -> None:
         .returning(CloudApp.app_id))).scalars())
     states = {a: state for a, state in (await db.execute(select(CloudApp.app_id, CloudApp.state).where(
         CloudApp.tenant_id == ep.tenant_id, CloudApp.app_id.in_(ids)))).all()}
-    names = await _names(db, ep)
     learning = first is None or first > now - LEARNING
     for a in ids:
-        app, where = CATALOG[a], [d for d, x in sorted(fresh) if x == a]
-        if states[a] == "blocked" and where:
-            for d in where[:20]:
-                await _raise(db, ep.tenant_id, f"cloud-app:{a}:{ep.id}:{d}", f"{app['name']} is not allowed, but {names(d)} looked it up",
-                             f"{names(d)} looked up an address of {app['name']}. That does not prove somebody used it: a page can load "
-                             "something from it.", "medium", [d] if d else [])
+        app = CATALOG[a]
+        # Alerts are read by more people than may know who looked something up, by the AI agent, in e-mails and in chats. So
+        # they name the app and nothing else.
+        if states[a] == "blocked" and any(x == a for _, x in fresh):
+            await _raise(db, ep.tenant_id, f"cloud-app:{a}", f"{app['name']} is not allowed, but was looked up",
+                         f"A device looked up an address of {app['name']}. That does not prove somebody used it: a page can load something "
+                         "from it. Analysts see which device in Network, Cloud apps.", "medium", [])
         elif a in new and not learning and states[a] == "new" and app["kind"] in SENSITIVE:
-            who = ", ".join(names(d) for d in where[:10])
             await _raise(db, ep.tenant_id, f"cloud-app-new:{a}", f"New app: {app['name']}",
-                         f"Seen for the first time, from {who}. {SENSITIVE[app['kind']]} Decide in Network, Cloud apps, whether it is allowed.",
-                         "low", [d for d in where[:10] if d])
+                         f"Seen for the first time. {SENSITIVE[app['kind']]} Decide in Network, Cloud apps, whether it is allowed.", "low", [])
     await db.commit()
-
-
-async def _names(db: AsyncSession, ep: Endpoint):
-    devices = {d.ip_address: label(d) for d in (await db.execute(select(NetworkDevice).where(
-        NetworkDevice.endpoint_id == ep.id).order_by(NetworkDevice.last_seen))).scalars()}
-    return lambda ip: f"{devices[ip]} ({ip})" if ip in devices else ip or host_name(ep.hostname) or "a computer"
 
 
 async def _installed(db: AsyncSession, tenant: str) -> dict[str, set[tuple[str, str]]]:
@@ -169,7 +161,7 @@ async def decide(db: AsyncSession, app_id: str, state: str, by: str) -> bool:
                      .on_conflict_do_update(index_elements=["tenant_id", "app_id"], set_=v))
     if state == "approved":
         for a in (await db.execute(select(Alert).where(Alert.tenant_id == tenant, Alert.status == "open", (
-                Alert.dedup_key == f"cloud-app-new:{app_id}") | Alert.dedup_key.startswith(f"cloud-app:{app_id}:", autoescape=True)))).scalars():
+                Alert.dedup_key.in_([f"cloud-app-new:{app_id}", f"cloud-app:{app_id}"]))))).scalars():
             note = f"{by} allowed {CATALOG[app_id]['name']}."
             a.status, a.resolved_at, a.notes = "resolved", now, f"{a.notes}\n{note}" if a.notes else note
     await db.commit()

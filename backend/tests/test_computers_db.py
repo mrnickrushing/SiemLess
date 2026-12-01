@@ -86,7 +86,7 @@ class Box(Probe):
 
     async def app_alerts(self, app):
         async with self.api["Session"]() as db:
-            return (await db.execute(select(Alert).where((Alert.dedup_key == f"cloud-app-new:{app}") | Alert.dedup_key.like(f"cloud-app:{app}:%"))
+            return (await db.execute(select(Alert).where(Alert.dedup_key.in_([f"cloud-app-new:{app}", f"cloud-app:{app}"]))
                                      .order_by(Alert.created_at))).scalars().all()
 
     async def decide(self, app, state, ok=200):
@@ -368,7 +368,7 @@ async def test_a_new_sensitive_app_alerts_once_the_first_day_is_over(box):
     await settled(box)
     await box.uses((None, "teamviewer"), (None, "anydesk"), (None, "figma"))
     [a] = await box.app_alerts("anydesk")
-    assert a.severity == "low" and "New app: AnyDesk" == a.title and box.api["tag"] in a.description
+    assert a.severity == "low" and "New app: AnyDesk" == a.title
     assert not await box.app_alerts("teamviewer") and not await box.app_alerts("figma")
     await box.uses((None, "anydesk"))
     [a] = await box.app_alerts("anydesk")
@@ -402,6 +402,50 @@ async def test_an_app_that_is_not_allowed(box):
     assert [a["state"] for a in (await box.apps()).values()] == ["approved"]
     await box.decide("nosuchapp", "blocked", ok=404)
     await box.decide("dropbox", "maybe", ok=422)
+
+
+@db_only
+async def test_alerts_do_not_say_who_looked_an_app_up(box):
+    p = Box(box.api, box.id, box.h)
+    p.caps = {"network": True, "apps": True}
+    await p.report()
+    await settled(box)
+    await box.decide("dropbox", "blocked")
+    await box.uses(*((f"192.168.77.{n}", a) for n in range(2, 40) for a in ("dropbox", "anydesk")), (None, "dropbox"), (None, "anydesk"))
+    for app in ("dropbox", "anydesk"):
+        [a] = await box.app_alerts(app)
+        everything = " ".join(str(getattr(a, c.key)) for c in Alert.__table__.columns)
+        assert "192.168.77" not in everything and box.api["tag"] not in everything and box.id not in everything and not a.source_ips
+        assert "by 39 devices" not in everything and (await box.apps())[app]["devices"] == 39
+    # A device that comes later in the day is noticed too, however many there were before.
+    async with box.api["Session"]() as db:
+        await db.execute(update(Alert).where(Alert.dedup_key == "cloud-app:dropbox").values(status="resolved"))
+        await db.commit()
+    await box.uses(("192.168.77.20", "dropbox"))
+    assert [a.status for a in await box.app_alerts("dropbox")] == ["resolved"]
+    await box.uses(("192.168.77.200", "dropbox"))
+    assert [a.status for a in await box.app_alerts("dropbox")] == ["resolved", "open"]
+
+
+@db_only
+async def test_the_largest_report_is_taken(box):
+    p = Box(box.api, box.id, box.h)
+    p.caps = {"network": True, "apps": True}
+    await p.report()
+    await box.uses(*[(f"192.168.77.{n}", a) for a in ca.CATALOG for n in range(1, 255)][:5000])
+    assert sum(a["devices"] for a in (await box.apps()).values()) == 5000
+
+
+@db_only
+async def test_agents_that_report_at_once_raise_one_alert(box):
+    import asyncio
+    boxes = [box] + [Box(box.api, *await _enroll(box.api)) for _ in range(5)]
+    await settled(box)
+    await box.decide("dropbox", "blocked")
+    await asyncio.gather(*(b.uses((None, "dropbox"), (None, "anydesk")) for b in boxes))
+    for app, hits in (("dropbox", 6), ("anydesk", 1)):
+        assert [(a.status, a.hit_count) for a in await box.app_alerts(app)] == [("open", hits)], app
+        assert (await box.apps())[app]["devices"] == 6
 
 
 @db_only

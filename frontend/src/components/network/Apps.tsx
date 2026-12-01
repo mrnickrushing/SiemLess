@@ -71,7 +71,7 @@ export const AppsView: React.FC = () => {
           </li>))}</ul>
         {!rows.length && <p className="p-6 text-sm text-cyber-muted text-center">{data.apps.length ? 'No app matches.' : 'Apps appear here as they are looked up.'}</p>}
       </div>
-      <p className="text-[11px] text-cyber-muted max-w-3xl">A lookup does not prove that somebody used an app: a page can load something from it. Marking an app as not allowed alerts you when it is looked up, at most once a day for each device. It does not stop anybody. Only the {data.known} apps on the built-in list are recognized.{readOnly ? ' Who looked an app up is shown to analysts.' : ''} Kept for {data.days} days.</p>
+      <p className="text-[11px] text-cyber-muted max-w-3xl">A lookup does not prove that somebody used an app: a page can load something from it. Marking an app as not allowed raises an alert when it is looked up. The alert does not say by whom. It does not stop anybody. Only the {data.known} apps on the built-in list are recognized.{readOnly ? ' Who looked an app up is shown to analysts.' : ''} Kept for {data.days} days.</p>
     </div>
   );
 };

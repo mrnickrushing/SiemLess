@@ -231,10 +231,11 @@ so on), and lets you say which are allowed.
   the server.
 - **A lookup does not prove that somebody used an app**: a page can load something from it.
 - Installed software from the agents' inventories is compared with the same list, without any of this.
-- *Allow* and *Do not allow* are yours. An app that is not allowed raises a medium alert when it is looked up, at most once
-  a day for each device. **It does not block anything.** After the first day, a new app for remote access, tunnels or file
+- *Allow* and *Do not allow* are yours. An app that is not allowed raises a medium alert when it is looked up by a device
+  that did not yet do so that day. **It does not block anything.** After the first day, a new app for remote access, tunnels or file
   transfer raises a low alert. Allowing an app resolves its alerts.
-- Who looked an app up is shown to analysts only. Others, the AI agent and the demo do not see it.
+- Who looked an app up is shown to analysts only. Others, the AI agent and the demo do not see it. Alerts, and so e-mails
+  and notifications, name the app and not the device.
 - It is about people. **Tell those on your network, and check what your law says**, before you switch it on.
 
 ## Limits
