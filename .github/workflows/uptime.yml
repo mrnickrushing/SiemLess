@@ -1,9 +1,9 @@
 name: uptime
 
-# Synthetic check of the two public deployments every 15 minutes. Beyond
-# liveness it logs into the public demo and asserts the content a visitor sees
-# is really there (detections, playbooks, recent alerts), so a broken image
-# or an empty library fails loudly instead of quietly. GitHub emails the repo
+# Synthetic check of the public deployment every 15 minutes. The demo is paused
+# since 2026-12-01; set DEMO to "on" when it is back, and it is checked as well:
+# then this also logs into it and asserts the content a visitor sees is really
+# there (detections, playbooks, recent alerts). GitHub emails the repo
 # owner when a scheduled run fails; the run also opens (or comments on) one
 # tracking issue and closes it on recovery.
 
@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      DEMO: "off"
       DEMO_URL: https://siemless-production-d0e920dd.up.railway.app
       MAIN_URL: https://siemless-production.up.railway.app
     steps:
@@ -63,9 +64,11 @@ jobs:
             [[ "$playbooks" =~ ^[0-9]+$ && "$playbooks" -ge 10 ]] || return 1
             [[ "$alerts" =~ ^[0-9]+$ && "$alerts" -ge 1 ]] || return 1
           }
-          check "demo /health" health "$DEMO_URL"
           check "main /health" health "$MAIN_URL"
-          check "demo content" demo_content
+          if [ "$DEMO" = on ]; then
+            check "demo /health" health "$DEMO_URL"
+            check "demo content" demo_content
+          fi
           echo "$report" | tee -a "$GITHUB_STEP_SUMMARY"
           {
             echo "report<<EOF"; echo "$report"; echo "EOF"
