@@ -23,7 +23,7 @@ jobs:
       matrix:
         chip: [esp32c5, esp32c3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Messages, on their own
@@ -38,7 +38,7 @@ jobs:
           idf.py $p build
           cd build && esptool.py --chip ${{ matrix.chip }} merge_bin -o siemless-radio-${{ matrix.chip }}.bin @flash_args
           sha256sum siemless-radio-*.bin && ls -l siemless-radio-*.bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: siemless-radio-${{ matrix.chip }}
           path: radio/build/siemless-radio-${{ matrix.chip }}.bin
