@@ -49,6 +49,7 @@ class CorrelationRule(Base):
     # built from, and whether an analyst edited it (sync then leaves the logic alone).
     sigma_source_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     upstream_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    upstream_path: Mapped[str | None] = mapped_column(String(500), nullable=True)  # file it came from
     local_override: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
     # Timestamps

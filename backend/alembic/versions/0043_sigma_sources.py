@@ -50,6 +50,7 @@ def upgrade() -> None:
     )
     op.add_column("correlation_rules", sa.Column("sigma_source_id", sa.String(36), nullable=True))
     op.add_column("correlation_rules", sa.Column("upstream_hash", sa.String(64), nullable=True))
+    op.add_column("correlation_rules", sa.Column("upstream_path", sa.String(500), nullable=True))
     op.add_column("correlation_rules", sa.Column("local_override", sa.Boolean(), nullable=False,
                                                  server_default=sa.false()))
     op.create_index("ix_correlation_rules_sigma_source_id", "correlation_rules", ["sigma_source_id"])
@@ -58,6 +59,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_correlation_rules_sigma_source_id", "correlation_rules")
     op.drop_column("correlation_rules", "local_override")
+    op.drop_column("correlation_rules", "upstream_path")
     op.drop_column("correlation_rules", "upstream_hash")
     op.drop_column("correlation_rules", "sigma_source_id")
     op.drop_table("sigma_sync_runs")

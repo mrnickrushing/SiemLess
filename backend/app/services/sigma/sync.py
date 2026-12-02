@@ -143,6 +143,25 @@ def selected(path: str, include: list[str], exclude: list[str]) -> bool:
     return any(_glob_match(path, g) for g in include) and not any(_glob_match(path, g) for g in exclude)
 
 
+class _Bounded(io.RawIOBase):
+    """Reads a (possibly gzipped) stream and fails once more than ``limit`` bytes come out of it,
+    so a small archive cannot expand into gigabytes in memory (a decompression bomb)."""
+
+    def __init__(self, inner, limit: int):
+        self.inner, self.limit, self.count = inner, limit, 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b) -> int:
+        chunk = self.inner.read(min(len(b), 1024 * 1024))
+        self.count += len(chunk)
+        if self.count > self.limit:
+            raise SyncError(f"archive unpacks to more than {self.limit // (1024 * 1024)} MB")
+        b[:len(chunk)] = chunk
+        return len(chunk)
+
+
 def read_archive(data: bytes, include: list[str], exclude: list[str]) -> dict[str, str]:
     """Selected YAML files of a .tar.gz, keyed by repository-relative path.
 
@@ -150,15 +169,12 @@ def read_archive(data: bytes, include: list[str], exclude: list[str]) -> dict[st
     first component is dropped. Links, devices and paths escaping the archive
     are skipped, and the unpacked size and member count are bounded.
     """
-    try:
-        raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
-    except (OSError, EOFError) as exc:
-        raise SyncError(f"not a gzip archive: {exc}") from None
-    if len(raw) > MAX_UNPACKED_BYTES:
-        raise SyncError(f"archive unpacks to more than {MAX_UNPACKED_BYTES // (1024 * 1024)} MB")
+    inner = gzip.GzipFile(fileobj=io.BytesIO(data)) if data[:2] == b"\x1f\x8b" else io.BytesIO(data)
+    stream = io.BufferedReader(_Bounded(inner, MAX_UNPACKED_BYTES))
     files: dict[str, str] = {}
     try:
-        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tar:
+        # Stream mode ("r|"): members are read in order, never seeking, and every byte counted.
+        with tarfile.open(fileobj=stream, mode="r|") as tar:
             for n, member in enumerate(tar):
                 if n >= MAX_MEMBERS:
                     raise SyncError(f"archive has more than {MAX_MEMBERS} entries")
@@ -182,8 +198,8 @@ def read_archive(data: bytes, include: list[str], exclude: list[str]) -> dict[st
                     continue
                 if len(files) > MAX_SELECTED_FILES:
                     raise SyncError(f"more than {MAX_SELECTED_FILES} rule files selected; narrow 'include'")
-    except tarfile.TarError as exc:
-        raise SyncError(f"unreadable archive: {exc}") from None
+    except (tarfile.TarError, OSError, EOFError) as exc:
+        raise SyncError(f"unreadable archive (not a gzip'd tar?): {exc}") from None
     return files
 
 
@@ -319,7 +335,7 @@ async def reconcile(db: AsyncSession, source: SigmaSource, prep: Prepared, *, ap
                 data = dict(c.rule)
                 data["name"] = _unique_name(data["name"], uid, names_taken)
                 data.update(source="sigma", sigma_source_id=source.id, upstream_hash=c.file_hash,
-                            local_override=False,
+                            upstream_path=c.path, local_override=False,
                             source_document=c.body if c.rules_in_file == 1 else None)
                 db.add(CorrelationRule(id=uuid.uuid4(), **data))
             continue
@@ -332,6 +348,8 @@ async def reconcile(db: AsyncSession, source: SigmaSource, prep: Prepared, *, ap
                     rule.tags = [t for t in (rule.tags or []) if t != "sigma-sync:removed"]
             else:
                 report.add("unchanged", **entry)
+            if apply and rule.upstream_path != c.path:
+                rule.upstream_path = c.path
             continue
         if rule.local_override:
             report.add("kept_local", **entry, id=str(rule.id),
@@ -339,24 +357,27 @@ async def reconcile(db: AsyncSession, source: SigmaSource, prep: Prepared, *, ap
             continue
         report.add("updated", **entry, id=str(rule.id))
         if apply:
+            was_removed = _removed_by_sync(rule)  # before the upstream tags replace the marker
             for k in _LOGIC_FIELDS:
                 if k in c.rule:
                     setattr(rule, k, c.rule[k])
             rule.upstream_hash, rule.updated_at, rule.source = c.file_hash, now, "sigma"
             if c.rules_in_file == 1:
                 rule.source_document = c.body
-            if _removed_by_sync(rule):
+            rule.upstream_path = c.path
+            if was_removed:
                 rule.tags = [t for t in (rule.tags or []) if t != "sigma-sync:removed"]
                 rule.enabled = bool(c.rule.get("enabled"))
             await _record_rule_version(db, rule, actor, "Sigma sync: upstream rule changed")
 
-    failed_uids = set()
+    failed_uids, failed_paths = set(), set()
     for f in prep.failed:
         if f.get("rule_uid"):
             failed_uids.add(f["rule_uid"])
+        failed_paths.add(f["path"])
         report.add("failed", **f)
     for uid, rule in owned.items():
-        if uid in seen or uid in failed_uids:
+        if uid in seen or uid in failed_uids or (rule.upstream_path and rule.upstream_path in failed_paths):
             continue          # a file that no longer converts leaves its rule as it was
         if _removed_by_sync(rule) and not rule.enabled:
             continue

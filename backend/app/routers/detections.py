@@ -336,6 +336,10 @@ async def reset_sigma_rule(rule_id: UUID, db: AsyncSession = Depends(get_db),
     if rule is None or not rule.sigma_source_id:
         raise HTTPException(status_code=404, detail="No rule from a Sigma source with this id")
     rule.local_override, rule.upstream_hash = False, None
+    from app.models.sigma_source import SigmaSource
+    src = await db.get(SigmaSource, rule.sigma_source_id)
+    if src is not None:
+        src.last_revision = None  # otherwise an unchanged upstream commit would skip this rule
     await db.commit()
     return {"id": str(rule.id), "local_override": False,
             "note": "the next sync of its source replaces the rule with the upstream version"}

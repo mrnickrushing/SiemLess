@@ -84,6 +84,27 @@ def test_archive_reading_is_bounded_and_selective():
     assert selected("rules/x.yml", ["rules/**/*.yml"], []) and not selected("rules/x.yml", [], [])
 
 
+def test_archive_bomb_is_stopped_while_decompressing(monkeypatch):
+    from app.services.sigma import sync as sync_mod
+
+    monkeypatch.setattr(sync_mod, "MAX_UNPACKED_BYTES", 2 * 1024 * 1024)
+    zeros = tarfile.TarInfo("sigma-master/rules/zeros.yml")
+    zeros.size = 50 * 1024 * 1024
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        tar.addfile(zeros, io.BytesIO(b"\0" * zeros.size))
+    assert len(buf.getvalue()) < 200 * 1024          # tiny on the wire, 50 MB unpacked
+    import tracemalloc
+    tracemalloc.start()
+    try:
+        with pytest.raises(SyncError, match="unpacks to more than 2 MB"):
+            read_archive(buf.getvalue(), ["**"], [])
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 16 * 1024 * 1024, f"decompression allocated {peak // (1024 * 1024)} MB"   # stopped early
+
+
 def test_prepare_filters_by_status_and_level_and_reports_failures():
     files = {
         "rules/a.yml": sigma("A", "00000000-0000-4000-8000-00000000000a", "stable", "high"),
@@ -230,8 +251,22 @@ async def test_sync_lifecycle(env):
 
     # Reset A: the next sync takes upstream's version
     assert (await c.post(f"/detections/sigma/rules/{a.id}/reset")).status_code == 200
-    run = (await c.post(f"/detections/sigma/sources/{sid}/sync", json={"force": True})).json()
+    run = (await c.post(f"/detections/sigma/sources/{sid}/sync", json={})).json()   # same commit, no force
     assert {x["title"]: x["change"] for x in run["changes"] if x.get("title")}[t("A")] == "updated"
+
+    # A's file stops parsing upstream: reported, and A is left exactly as it was
+    up.sha = "d" * 40
+    good_a = up.files["rules/cloud/a.yml"]
+    up.files["rules/cloud/a.yml"] = "title: [broken"
+    async with env["Session"]() as db:
+        enabled_before = (await db.get(CorrelationRule, a.id)).enabled
+    run = (await c.post(f"/detections/sigma/sources/{sid}/sync", json={})).json()
+    assert any(x["change"] == "failed" and x["path"] == "rules/cloud/a.yml" for x in run["changes"])
+    assert not any(x["change"] == "removed" and x.get("rule_uid") == f"sigma-{ids['A']}" for x in run["changes"])
+    async with env["Session"]() as db:
+        a3 = await db.get(CorrelationRule, a.id)
+    assert a3.enabled == enabled_before and "sigma-sync:removed" not in (a3.tags or [])
+    up.files["rules/cloud/a.yml"] = good_a
 
     # B disappears upstream: disabled, not deleted; comes back: restored
     up.sha = "c" * 40
@@ -281,6 +316,18 @@ async def test_conflicts_name_clashes_and_admin_only(env):
     mine = sorted(r["name"] for r in rules if r.get("sigma_source_id") == sid)
     assert len(mine) == 2 and len(set(mine)) == 2 and all(r.startswith(f"{tag} dup [") for r in mine)
     assert all(r["enabled"] for r in rules if r.get("sigma_source_id") == sid)   # enable_new=True
+
+    # I disappears upstream (disabled), then returns with different content: restored and enabled
+    up.sha = "e" * 40
+    body_i = up.files.pop("rules/i.yml")
+    run = (await c.post(f"/detections/sigma/sources/{sid}/sync", json={})).json()
+    assert run["stats"].get("removed") == 1, run
+    up.sha = "f" * 40
+    up.files["rules/i.yml"] = body_i.replace("StopLogging", "StopLoggingAgain")
+    run = (await c.post(f"/detections/sigma/sources/{sid}/sync", json={})).json()
+    assert run["stats"].get("updated") == 1, run
+    back = next(r for r in (await c.get("/rules")).json()["items"] if r.get("rule_uid") == f"sigma-{ids['I']}")
+    assert back["enabled"] is True and "sigma-sync:removed" not in (back["tags"] or [])
 
     async with env["Session"]() as db:
         from app.models.rbac import OrgUser
