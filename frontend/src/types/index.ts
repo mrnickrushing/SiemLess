@@ -92,6 +92,8 @@ export interface CorrelationRule {
   mitre_techniques?: string[] | null;
   rule_uid?: string | null;
   source?: RuleSource;
+  sigma_source_id?: string | null;
+  local_override?: boolean;
   suppressed_count?: number;
   tags?: string[] | null;
   alert_title_template: string | null;

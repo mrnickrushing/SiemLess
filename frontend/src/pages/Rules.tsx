@@ -12,6 +12,7 @@ import {
   RefreshCw,
   X,
   Upload,
+  GitBranch,
   Download,
   FileCode,
   FileText,
@@ -33,6 +34,7 @@ import {
   SuppressionsModal,
   TechniqueChips,
 } from '../components/rules/RuleTools';
+import { SigmaSourcesModal } from '../components/rules/SigmaSources';
 import { downloadText } from '../utils/download';
 import type { CorrelationRule, RuleFormData, Severity } from '../types';
 import { useReadOnly } from '../context/AuthContext';
@@ -320,6 +322,7 @@ const Rules: React.FC = () => {
   const [editingRule, setEditingRule] = useState<CorrelationRule | null>(null);
   const [deletingRuleId, setDeletingRuleId] = useState<string | null>(null);
   const [sigmaOpen, setSigmaOpen] = useState(false);
+  const [sigmaSourcesOpen, setSigmaSourcesOpen] = useState(false);
   const [testingRule, setTestingRule] = useState<CorrelationRule | null>(null);
   const [suppressingRule, setSuppressingRule] = useState<CorrelationRule | null>(null);
   const queryClient = useQueryClient();
@@ -400,6 +403,14 @@ const Rules: React.FC = () => {
                 Import Sigma
               </button>
               <button
+                onClick={() => setSigmaSourcesOpen(true)}
+                className="cyber-btn-secondary flex items-center gap-2"
+                title="Keep SigmaHQ or your own Sigma repository in sync"
+              >
+                <GitBranch className="w-4 h-4" />
+                Sigma sources
+              </button>
+              <button
                 onClick={() => { setEditingRule(null); setFormOpen(true); }}
                 className="cyber-btn-primary flex items-center gap-2"
               >
@@ -457,6 +468,14 @@ const Rules: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium text-cyber-text">{rule.name}</span>
                           <SourceBadge source={rule.source} />
+                          {rule.sigma_source_id && rule.local_override && (
+                            <span
+                              className="text-[10px] text-amber-400 border border-amber-700/40 rounded px-1"
+                              title="Edited here: Sigma sync keeps this version and reports upstream changes"
+                            >
+                              edited here
+                            </span>
+                          )}
                           {!!rule.suppressed_count && (
                             <span className="text-[10px] text-cyber-muted" title="Events dropped by suppressions">
                               {rule.suppressed_count} suppressed
@@ -553,6 +572,7 @@ const Rules: React.FC = () => {
       )}
 
       {sigmaOpen && <SigmaImportModal onClose={() => setSigmaOpen(false)} />}
+      {sigmaSourcesOpen && <SigmaSourcesModal onClose={() => setSigmaSourcesOpen(false)} />}
       {testingRule && <RuleTestsModal rule={testingRule} onClose={() => setTestingRule(null)} />}
       {suppressingRule && <SuppressionsModal rule={suppressingRule} onClose={() => setSuppressingRule(null)} />}
 

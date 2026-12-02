@@ -7,3 +7,4 @@ from app.models.rule_version import CorrelationRuleVersion
 
 __all__ = ["SecurityEvent", "Alert", "CorrelationRule", "ThreatIndicator",
            "OutboxMessage", "CorrelationRuleVersion"]
+from app.models.sigma_source import SigmaSource, SigmaSyncRun  # noqa: E402,F401

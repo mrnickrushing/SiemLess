@@ -45,6 +45,11 @@ class CorrelationRule(Base):
     )  # builtin | sigma | custom
     source_document: Mapped[str | None] = mapped_column(Text, nullable=True)  # original Sigma YAML
     pack_id: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)  # content pack
+    # Sigma sync: which subscribed source owns this rule, the hash of the upstream file it was
+    # built from, and whether an analyst edited it (sync then leaves the logic alone).
+    sigma_source_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    upstream_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    local_override: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(

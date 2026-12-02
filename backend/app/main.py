@@ -203,6 +203,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.warning("Network probe sweep failed to start: %s", exc)
 
     # Daily event partitions: create ahead, drop past EVENT_RETENTION_DAYS (hourly)
+    # Sigma sources (SigmaHQ sync): pull subscribed rule repositories on their schedule
+    sigma_sync_task = None
+    try:
+        import asyncio as _asyncio
+
+        from app.services.sigma.sync import sync_loop as _sigma_sync_loop
+        sigma_sync_task = _asyncio.create_task(_sigma_sync_loop())
+    except Exception as exc:
+        logger.warning("Sigma source sync failed to start: %s", exc)
+
     partition_task = None
     try:
         import asyncio as _asyncio
@@ -300,6 +310,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         cve_task.cancel()
     if partition_task is not None:
         partition_task.cancel()
+    if sigma_sync_task is not None:
+        sigma_sync_task.cancel()
     if clickhouse_task is not None:
         clickhouse_task.cancel()
         try:

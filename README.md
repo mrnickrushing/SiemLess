@@ -185,6 +185,10 @@ python -m app.cli.detections coverage    # ATT&CK coverage of the library
 * **Export**: `GET /api/v1/rules/{id}/sigma` or `GET /api/v1/detections/sigma/export`. Threshold rules
   export as a base rule plus a Sigma correlation; output validates with pySigma.
 * **Bulk check**: `python -m app.cli.detections import-sigma path/to/sigma/rules --report report.json`.
+* **SigmaHQ sync**: Rules → *Sigma sources* subscribes to SigmaHQ (or any Sigma repository) and keeps it
+  current on a schedule. You can preview every update; updates keep your enable/disable choices,
+  suppressions and local edits, and rules removed upstream are disabled, never deleted
+  ([docs](docs/sigma-sync.md)).
 
 ### ATT&CK coverage
 

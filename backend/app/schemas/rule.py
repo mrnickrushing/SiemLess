@@ -100,6 +100,8 @@ class CorrelationRuleRead(BaseModel):
     mitre_techniques: Optional[list[str]] = None
     rule_uid: Optional[str] = None
     source: str = "custom"
+    sigma_source_id: Optional[str] = None   # owned by a subscribed Sigma source (SigmaHQ sync)
+    local_override: bool = False            # edited here; Sigma sync leaves its logic alone
     suppressed_count: int = 0
     created_at: datetime
     updated_at: datetime

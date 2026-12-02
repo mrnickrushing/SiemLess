@@ -4,6 +4,20 @@ All notable changes to SiemLess. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **SigmaHQ sync** ([docs](docs/sigma-sync.md)): subscribe to SigmaHQ or any Sigma rule repository.
+  - Scheduled, revision-aware pulls.
+  - Filters by path, status and level.
+  - A preview that writes nothing.
+  - Updates that keep enable/disable choices, suppressions and local edits, and record rule versions.
+  - Removals disable rather than delete.
+  - Full per-run change history. Rules → *Sigma sources* in the UI.
+
+  Against SigmaHQ's 3,164 main rules: 2,619 imported with the default filters in about 12 seconds, and
+  17 reported as not convertible.
+
 ## [1.1.0] - 2026-11-29
 
 SiemLess is now open source under the Apache License 2.0. This release adds
