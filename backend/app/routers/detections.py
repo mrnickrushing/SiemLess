@@ -142,6 +142,210 @@ async def export_sigma(
 
 
 # ---------------------------------------------------------------------------
+# Sigma sources: SigmaHQ (or any Sigma repository) kept in sync
+# ---------------------------------------------------------------------------
+
+_STATUS = "^(experimental|test|stable)$"
+_LEVEL = "^(informational|low|medium|high|critical)$"
+_GLOB = Field(default_factory=list, max_length=20)
+
+
+class SigmaSourceIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    url: str = Field(..., max_length=500, description="https://github.com/<owner>/<repo> or an https .tar.gz URL")
+    ref: str = Field("master", max_length=200)
+    include: list[str] = Field(default_factory=lambda: ["rules/**/*.yml"], max_length=20)
+    exclude: list[str] = Field(default_factory=lambda: ["**/deprecated/**", "**/unsupported/**"], max_length=20)
+    min_status: str = Field("test", pattern=_STATUS)
+    min_level: str = Field("medium", pattern=_LEVEL)
+    enable_new: bool = False
+    interval_hours: int = Field(24, ge=1, le=24 * 30)
+    enabled: bool = True
+
+    @field_validator("include", "exclude")
+    @classmethod
+    def _globs(cls, v: list[str]) -> list[str]:
+        for g in v:
+            if not g or len(g) > 200 or g.startswith("/") or ".." in g.split("/"):
+                raise ValueError(f"invalid path glob {g!r}")
+        return v
+
+
+class SigmaSourcePatch(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    url: Optional[str] = Field(None, max_length=500)
+    ref: Optional[str] = Field(None, max_length=200)
+    include: Optional[list[str]] = Field(None, max_length=20)
+    exclude: Optional[list[str]] = Field(None, max_length=20)
+    min_status: Optional[str] = Field(None, pattern=_STATUS)
+    min_level: Optional[str] = Field(None, pattern=_LEVEL)
+    enable_new: Optional[bool] = None
+    interval_hours: Optional[int] = Field(None, ge=1, le=24 * 30)
+    enabled: Optional[bool] = None
+
+    _check_globs = field_validator("include", "exclude")(lambda cls, v: v if v is None else SigmaSourceIn._globs(v))
+
+
+class SigmaSyncRequest(BaseModel):
+    dry_run: bool = False
+    force: bool = Field(False, description="sync even if the upstream revision has not changed")
+
+
+async def _require_admin(db: AsyncSession, username: str) -> None:
+    from app.services.rbac import rbac_service
+    if not await rbac_service.has_role(db, username, "admin"):
+        raise HTTPException(status_code=403, detail="Admin role required to manage Sigma sources")
+
+
+def _run_dict(run, with_changes: bool = False) -> dict:
+    out = {"id": run.id, "source_id": run.source_id, "dry_run": run.dry_run, "status": run.status,
+           "revision": run.revision, "stats": run.stats or {}, "error": run.error,
+           "triggered_by": run.triggered_by, "started_at": run.started_at, "finished_at": run.finished_at}
+    if with_changes:
+        out["changes"] = run.changes or []
+    return out
+
+
+async def _source_dict(db: AsyncSession, src) -> dict:
+    from app.models.sigma_source import SigmaSyncRun
+    total, enabled = (await db.execute(
+        select(func.count(), func.count().filter(CorrelationRule.enabled.is_(True)))
+        .where(CorrelationRule.sigma_source_id == src.id))).one()
+    last = (await db.execute(select(SigmaSyncRun).where(SigmaSyncRun.source_id == src.id)
+                             .order_by(SigmaSyncRun.started_at.desc()).limit(1))).scalars().first()
+    local = (await db.execute(select(func.count()).where(
+        CorrelationRule.sigma_source_id == src.id, CorrelationRule.local_override.is_(True)))).scalar()
+    return {"id": src.id, "name": src.name, "url": src.url, "ref": src.ref, "include": src.include,
+            "exclude": src.exclude, "min_status": src.min_status, "min_level": src.min_level,
+            "enable_new": src.enable_new, "interval_hours": src.interval_hours, "enabled": src.enabled,
+            "last_synced_at": src.last_synced_at, "last_revision": src.last_revision,
+            "last_error": src.last_error, "created_by": src.created_by, "created_at": src.created_at,
+            "rules": {"total": total, "enabled": enabled, "locally_edited": local},
+            "last_run": _run_dict(last) if last else None}
+
+
+async def _get_source(db: AsyncSession, source_id: str):
+    from app.models.sigma_source import SigmaSource
+    src = await db.get(SigmaSource, source_id)
+    if src is None:
+        raise HTTPException(status_code=404, detail="Sigma source not found")
+    return src
+
+
+@router.get("/sigma/sources", summary="Subscribed Sigma rule sources")
+async def list_sigma_sources(db: AsyncSession = Depends(get_db)) -> dict:
+    from app.models.sigma_source import SigmaSource
+    rows = (await db.execute(select(SigmaSource).order_by(SigmaSource.name))).scalars().all()
+    return {"items": [await _source_dict(db, s) for s in rows]}
+
+
+@router.post("/sigma/sources", status_code=status.HTTP_201_CREATED, summary="Subscribe to a Sigma rule source")
+async def create_sigma_source(body: SigmaSourceIn, db: AsyncSession = Depends(get_db),
+                              username: str = Depends(get_current_user)) -> dict:
+    from app.models.sigma_source import SigmaSource
+    from app.services.sigma.sync import SyncError, validate_source
+
+    await _require_admin(db, username)
+    try:
+        validate_source(body.url, body.ref)
+    except SyncError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if (await db.execute(select(SigmaSource.id).where(SigmaSource.name == body.name))).first():
+        raise HTTPException(status_code=409, detail="a Sigma source with this name exists")
+    src = SigmaSource(id=str(uuid.uuid4()), created_by=username, **body.model_dump())
+    db.add(src)
+    await db.commit()
+    return await _source_dict(db, src)
+
+
+@router.patch("/sigma/sources/{source_id}", summary="Change a Sigma source")
+async def update_sigma_source(source_id: str, body: SigmaSourcePatch, db: AsyncSession = Depends(get_db),
+                              username: str = Depends(get_current_user)) -> dict:
+    from app.services.sigma.sync import SyncError, validate_source
+
+    await _require_admin(db, username)
+    src = await _get_source(db, source_id)
+    changes = body.model_dump(exclude_unset=True)
+    try:
+        validate_source(changes.get("url", src.url), changes.get("ref", src.ref))
+    except SyncError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    for k, v in changes.items():
+        setattr(src, k, v)
+    if {"url", "ref", "include", "exclude", "min_status", "min_level"} & set(changes):
+        src.last_revision = None  # the next sync re-reads upstream with the new settings
+    await db.commit()
+    return await _source_dict(db, src)
+
+
+@router.delete("/sigma/sources/{source_id}", status_code=status.HTTP_204_NO_CONTENT,
+               summary="Unsubscribe from a Sigma source")
+async def delete_sigma_source(source_id: str, disable_rules: bool = Query(True),
+                              db: AsyncSession = Depends(get_db),
+                              username: str = Depends(get_current_user)) -> None:
+    """The source's rules stay (their alerts keep their history); they are disabled unless
+    ``disable_rules=false``, and become ordinary Sigma rules no source updates."""
+    await _require_admin(db, username)
+    src = await _get_source(db, source_id)
+    for rule in (await db.execute(select(CorrelationRule).where(
+            CorrelationRule.sigma_source_id == source_id))).scalars():
+        rule.sigma_source_id = None
+        if disable_rules:
+            rule.enabled = False
+    await db.delete(src)
+    await db.commit()
+    await correlation_engine.load_rules(db)
+
+
+@router.post("/sigma/sources/{source_id}/sync", summary="Sync a Sigma source now (or preview it)")
+async def sync_sigma_source(source_id: str, body: SigmaSyncRequest, db: AsyncSession = Depends(get_db),
+                            username: str = Depends(get_current_user)) -> dict:
+    """``dry_run`` downloads and converts but writes nothing: the report lists what a sync would
+    add, update, keep (locally edited) and disable."""
+    from app.services.sigma.sync import sync_source
+
+    await _require_admin(db, username)
+    src = await _get_source(db, source_id)
+    run = await sync_source(db, src, dry_run=body.dry_run, force=body.force, actor=username)
+    return _run_dict(run, with_changes=True)
+
+
+@router.get("/sigma/sources/{source_id}/runs", summary="Sync history of a Sigma source")
+async def list_sigma_runs(source_id: str, limit: int = Query(20, ge=1, le=100),
+                          db: AsyncSession = Depends(get_db)) -> dict:
+    from app.models.sigma_source import SigmaSyncRun
+    await _get_source(db, source_id)
+    rows = (await db.execute(select(SigmaSyncRun).where(SigmaSyncRun.source_id == source_id)
+                             .order_by(SigmaSyncRun.started_at.desc()).limit(limit))).scalars().all()
+    return {"items": [_run_dict(r) for r in rows]}
+
+
+@router.get("/sigma/runs/{run_id}", summary="One sync run with its change list")
+async def get_sigma_run(run_id: str, db: AsyncSession = Depends(get_db)) -> dict:
+    from app.models.sigma_source import SigmaSyncRun
+    run = await db.get(SigmaSyncRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Sync run not found")
+    return _run_dict(run, with_changes=True)
+
+
+@router.post("/sigma/rules/{rule_id}/reset", summary="Let the next sync replace a locally edited rule")
+async def reset_sigma_rule(rule_id: UUID, db: AsyncSession = Depends(get_db),
+                           username: str = Depends(get_current_user)) -> dict:
+    rule = await db.get(CorrelationRule, rule_id)
+    if rule is None or not rule.sigma_source_id:
+        raise HTTPException(status_code=404, detail="No rule from a Sigma source with this id")
+    rule.local_override, rule.upstream_hash = False, None
+    from app.models.sigma_source import SigmaSource
+    src = await db.get(SigmaSource, rule.sigma_source_id)
+    if src is not None:
+        src.last_revision = None  # otherwise an unchanged upstream commit would skip this rule
+    await db.commit()
+    return {"id": str(rule.id), "local_override": False,
+            "note": "the next sync of its source replaces the rule with the upstream version"}
+
+
+# ---------------------------------------------------------------------------
 # Suppressions
 # ---------------------------------------------------------------------------
 

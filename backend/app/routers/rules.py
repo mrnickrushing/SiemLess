@@ -168,6 +168,8 @@ async def update_rule(
 
     for field, value in update_dict.items():
         setattr(rule, field, value)
+    if rule.sigma_source_id and set(update_dict) - {"enabled"}:
+        rule.local_override = True  # Sigma sync now leaves this rule's logic alone
     if "mitre_techniques" in update_dict and "mitre_technique" not in update_dict:
         rule.mitre_technique = None  # primary follows the new list
     _sync_primary_technique(rule)
