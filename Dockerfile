@@ -7,7 +7,7 @@ COPY frontend/ .
 RUN npm run build
 
 # Stage 2: Python backend + bundled frontend
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 
 # Pull Debian security fixes newer than the base image (Trivy gates on fixable HIGH/CRITICAL)
