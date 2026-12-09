@@ -40,5 +40,6 @@ jobs:
           sha256sum siemless-radio-*.bin && ls -l siemless-radio-*.bin
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: siemless-radio-${{ matrix.chip }}
           path: radio/build/siemless-radio-${{ matrix.chip }}.bin

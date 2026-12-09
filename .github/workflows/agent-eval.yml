@@ -99,5 +99,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 14
           name: agent-eval-${{ inputs.model }}
           path: reports/

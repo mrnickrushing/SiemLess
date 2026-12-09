@@ -40,6 +40,7 @@ jobs:
           (cd dist && sha256sum siemless-agent-* > SHA256SUMS-agent.txt && ls -l)
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: siemless-agent
           path: agent/dist/*
           if-no-files-found: error
