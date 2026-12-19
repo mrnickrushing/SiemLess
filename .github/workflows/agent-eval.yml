@@ -61,8 +61,8 @@ jobs:
             echo "::error::Add the repository secret ANTHROPIC_API_KEY to run the Claude eval."
             exit 1
           fi
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -96,7 +96,7 @@ jobs:
       - name: Summary
         if: always()
         run: cat reports/agent-eval/report.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           retention-days: 14
