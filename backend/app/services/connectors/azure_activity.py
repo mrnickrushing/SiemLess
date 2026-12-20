@@ -11,6 +11,30 @@ from app.services.connectors.base import BaseConnector
 logger = logging.getLogger(__name__)
 
 
+_AZURE_LEVEL_SEVERITY = {"critical": "critical", "error": "high", "warning": "medium"}
+
+
+def activity_log_to_event(log) -> dict:
+    """Map an azure-mgmt-monitor EventData to an event. Its fields are SDK model
+    objects (LocalizableString, HttpRequestInfo), not dicts."""
+    operation = getattr(log, "operation_name", None)
+    http_request = getattr(log, "http_request", None)
+    level = str(getattr(log, "level", "") or "").lower()
+    return {
+        "raw_log": str(log),
+        "log_source": "azure_activity",
+        "log_type": "azure",
+        "category": "system",
+        "severity": _AZURE_LEVEL_SEVERITY.get(level, "low"),
+        "timestamp": getattr(log, "event_timestamp", None),
+        "message": getattr(operation, "localized_value", None)
+        or getattr(operation, "value", None)
+        or "Azure activity",
+        "user": getattr(log, "caller", None),
+        "source_ip": getattr(http_request, "client_ip_address", None),
+    }
+
+
 class AzureActivityConnector(BaseConnector):
 
     async def poll(self, db: AsyncSession, since: Optional[datetime] = None) -> int:
@@ -59,17 +83,7 @@ class AzureActivityConnector(BaseConnector):
             )
             for log in activity_logs[:100]:
                 try:
-                    await store_event(db, {
-                        "raw_log": str(log),
-                        "log_source": "azure_activity",
-                        "log_type": "azure",
-                        "category": "system",
-                        "severity": "low",
-                        "timestamp": getattr(log, "event_timestamp", None),
-                        "message": getattr(log, "operation_name", {}).get("value", "Azure activity"),
-                        "user": getattr(getattr(log, "caller", None), "", None),
-                        "source_ip": getattr(log, "http_request", {}).get("client_ip_address"),
-                    })
+                    await store_event(db, activity_log_to_event(log))
                     count += 1
                 except Exception as exc:
                     logger.debug("Azure event storage failed: %s", exc)
