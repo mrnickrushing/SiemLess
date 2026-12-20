@@ -41,7 +41,7 @@ const PageLoading: React.FC = () => (
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { username, authChecked } = useContext(AuthContext);
-  if (!authChecked) return <div className="min-h-screen bg-[#0f1117]" />;
+  if (!authChecked) return <div className="min-h-screen bg-cyber-bg" />;
   return username ? <>{children}</> : <Navigate to="/login" replace />;
 };
 

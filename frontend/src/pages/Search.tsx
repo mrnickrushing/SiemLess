@@ -47,7 +47,7 @@ const SaveSearchModal: React.FC<{
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
       <div className="cyber-card w-full max-w-md mx-4">
         <div className="flex items-center justify-between px-5 py-4 border-b border-cyber-border">
           <h2 className="text-sm font-semibold text-cyber-text">Save Search</h2>
@@ -58,7 +58,7 @@ const SaveSearchModal: React.FC<{
         <div className="p-5 space-y-4">
           <div>
             <label className="block text-xs font-medium text-cyber-muted mb-1.5">Query</label>
-            <p className="text-xs font-mono text-cyber-accent bg-cyber-accent/5 px-3 py-2 rounded border border-cyber-border truncate">
+            <p className="text-xs font-mono text-cyber-accent bg-cyber-accent/5 px-3 py-2 rounded-sm border border-cyber-border truncate">
               {query}
             </p>
           </div>
@@ -324,7 +324,7 @@ const Search: React.FC = () => {
                 }}
                 className="flex items-start gap-3 p-3 rounded-lg bg-cyber-bg/50 border border-cyber-border/50 hover:border-cyber-accent/30 hover:bg-cyber-accent/5 transition-all text-left group"
               >
-                <SearchIcon className="w-4 h-4 text-cyber-muted group-hover:text-cyber-accent flex-shrink-0 mt-0.5" />
+                <SearchIcon className="w-4 h-4 text-cyber-muted group-hover:text-cyber-accent shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-cyber-text group-hover:text-cyber-accent">
                     {example.label}
@@ -339,7 +339,7 @@ const Search: React.FC = () => {
             <h4 className="text-xs font-medium text-cyber-muted uppercase tracking-wider mb-3">Searchable Fields</h4>
             <div className="flex flex-wrap gap-2">
               {FILTER_FIELDS.map((f) => (
-                <span key={f} className="text-xs px-2 py-1 bg-cyber-border/40 text-cyber-muted rounded font-mono">
+                <span key={f} className="text-xs px-2 py-1 bg-cyber-border/40 text-cyber-muted rounded-sm font-mono">
                   {f}
                 </span>
               ))}
@@ -439,7 +439,7 @@ const Search: React.FC = () => {
                           {(event.tags ?? []).length > 0 ? (
                             <div className="flex flex-wrap gap-1">
                               {(event.tags ?? []).slice(0, 2).map((tag) => (
-                                <span key={tag} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 bg-cyber-border/40 text-cyber-muted rounded font-mono">
+                                <span key={tag} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 bg-cyber-border/40 text-cyber-muted rounded-sm font-mono">
                                   <Tag className="w-2.5 h-2.5" />
                                   {tag}
                                 </span>

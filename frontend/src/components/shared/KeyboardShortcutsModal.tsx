@@ -17,7 +17,7 @@ const Kbd: React.FC<{ k: string }> = ({ k }) => (
 const ShortcutRow: React.FC<ShortcutRowProps> = ({ keys, description }) => (
   <div className="flex items-center justify-between gap-4 py-2 border-b border-cyber-border/30 last:border-0">
     <span className="text-xs text-cyber-muted">{description}</span>
-    <div className="flex items-center gap-1 flex-shrink-0">
+    <div className="flex items-center gap-1 shrink-0">
       {keys.map((k, i) => (
         <React.Fragment key={i}>
           {i > 0 && <span className="text-cyber-muted/40 text-[10px] mx-0.5">then</span>}
@@ -82,14 +82,14 @@ const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ open, o
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+      className="fixed inset-0 z-9999 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/70 backdrop-blur-xs"
         onClick={onClose}
       />
 
@@ -103,7 +103,7 @@ const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ open, o
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-cyber-muted hover:text-cyber-text transition-colors rounded"
+            className="p-1 text-cyber-muted hover:text-cyber-text transition-colors rounded-sm"
             aria-label="Close"
           >
             <X className="w-4 h-4" />

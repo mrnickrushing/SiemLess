@@ -74,7 +74,7 @@ const StatusPill: React.FC<{ value: boolean; trueLabel?: string; falseLabel?: st
 const ValueDisplay: React.FC<{ row: SettingRow }> = ({ row }) => {
   if (row.sensitive) {
     return (
-      <span className="text-xs font-mono text-cyber-muted bg-cyber-border/20 px-2 py-0.5 rounded">
+      <span className="text-xs font-mono text-cyber-muted bg-cyber-border/20 px-2 py-0.5 rounded-sm">
         {row.value ? '••••••••' : <span className="text-cyber-danger">Not set</span>}
       </span>
     );
@@ -140,7 +140,7 @@ function MfaSection() {
             Add this key to Google Authenticator, 1Password, Authy or Microsoft Authenticator
             (or open the link on the device), then enter the 6-digit code it shows.
           </p>
-          <code className="block font-mono text-cyber-text break-all bg-cyber-bg border border-cyber-border rounded p-2">{setup.secret}</code>
+          <code className="block font-mono text-cyber-text break-all bg-cyber-bg border border-cyber-border rounded-sm p-2">{setup.secret}</code>
           <a href={setup.otpauth_uri} className="text-xs text-cyber-accent underline break-all">{setup.otpauth_uri}</a>
           <div className="flex gap-2">
             <input className="cyber-input text-sm font-mono w-40" placeholder="123456" value={code} inputMode="numeric"
@@ -155,7 +155,7 @@ function MfaSection() {
       {recovery && (
         <div className="space-y-2">
           <p className="text-sm text-cyber-success">MFA is on. Save these recovery codes now; each works once and they are not shown again.</p>
-          <pre className="font-mono text-sm text-cyber-text bg-cyber-bg border border-cyber-border rounded p-3 grid grid-cols-2 gap-1">{recovery.join('\n')}</pre>
+          <pre className="font-mono text-sm text-cyber-text bg-cyber-bg border border-cyber-border rounded-sm p-3 grid grid-cols-2 gap-1">{recovery.join('\n')}</pre>
           <button type="button" className="cyber-btn-secondary text-sm" onClick={() => { setRecovery(null); setSetup(null); }}>Done</button>
         </div>
       )}
@@ -559,7 +559,7 @@ const APITokensSection: React.FC = () => {
         <div className="px-5 py-3 bg-cyber-accent/5 border-b border-cyber-accent/20">
           <p className="text-xs font-medium text-cyber-accent mb-2">New token (copy now — not shown again):</p>
           <div className="flex items-center gap-2">
-            <code className="flex-1 text-xs font-mono bg-cyber-border/20 px-3 py-2 rounded truncate">
+            <code className="flex-1 text-xs font-mono bg-cyber-border/20 px-3 py-2 rounded-sm truncate">
               {showToken ? newToken : '••••••••••••••••••••••••••••••••'}
             </code>
             <button onClick={() => setShowToken(!showToken)} className="text-cyber-muted hover:text-cyber-text">
@@ -1066,9 +1066,9 @@ const Settings: React.FC = () => {
         health?.online ? 'border-cyber-accent/20 bg-cyber-accent/5' : 'border-cyber-danger/20 bg-cyber-danger/5'
       }`}>
         {health?.online ? (
-          <CheckCircle className="w-5 h-5 text-cyber-accent flex-shrink-0" />
+          <CheckCircle className="w-5 h-5 text-cyber-accent shrink-0" />
         ) : (
-          <AlertTriangle className="w-5 h-5 text-cyber-danger flex-shrink-0" />
+          <AlertTriangle className="w-5 h-5 text-cyber-danger shrink-0" />
         )}
         <div>
           <p className={`text-sm font-medium ${health?.online ? 'text-cyber-accent' : 'text-cyber-danger'}`}>
@@ -1082,7 +1082,7 @@ const Settings: React.FC = () => {
 
       {/* Info banner */}
       <div className="flex items-start gap-3 p-4 rounded-lg bg-cyber-border/10 border border-cyber-border/30 mb-6">
-        <Info className="w-4 h-4 text-cyber-muted flex-shrink-0 mt-0.5" />
+        <Info className="w-4 h-4 text-cyber-muted shrink-0 mt-0.5" />
         <p className="text-xs text-cyber-muted leading-relaxed">
           SiemLess is configured entirely via environment variables or a <span className="font-mono">.env</span> file.
           Restart the backend service after changing any value. Sensitive fields (passwords, API keys) are masked for security.
@@ -1104,7 +1104,7 @@ const Settings: React.FC = () => {
                     <p className="text-sm font-medium text-cyber-text">{row.label}</p>
                     <p className="text-xs text-cyber-muted mt-0.5 leading-relaxed">{row.description}</p>
                   </div>
-                  <div className="sm:text-right flex-shrink-0">
+                  <div className="sm:text-right shrink-0">
                     <ValueDisplay row={row} />
                   </div>
                 </div>

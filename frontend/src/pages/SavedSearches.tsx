@@ -50,7 +50,7 @@ const SavedSearchForm: React.FC<SavedSearchFormProps> = ({ initial, onClose, onS
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
       <div className="cyber-card w-full max-w-lg mx-4">
         <div className="flex items-center justify-between px-5 py-4 border-b border-cyber-border">
           <h2 className="text-sm font-semibold text-cyber-text">
@@ -188,7 +188,7 @@ const SavedSearches: React.FC = () => {
                   <td className="px-5 py-3 text-sm font-medium text-cyber-text">{item.name}</td>
                   <td className="px-5 py-3 max-w-xs">
                     <span
-                      className="text-xs font-mono text-cyber-accent bg-cyber-accent/5 px-2 py-1 rounded truncate block"
+                      className="text-xs font-mono text-cyber-accent bg-cyber-accent/5 px-2 py-1 rounded-sm truncate block"
                       title={item.query}
                     >
                       {item.query}
@@ -205,21 +205,21 @@ const SavedSearches: React.FC = () => {
                       <button
                         onClick={() => navigate(`/search?q=${encodeURIComponent(item.query)}`)}
                         title="Run search"
-                        className="p-1.5 text-cyber-muted hover:text-cyber-accent rounded transition-colors"
+                        className="p-1.5 text-cyber-muted hover:text-cyber-accent rounded-sm transition-colors"
                       >
                         <Play className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => { setEditing(item); setShowForm(true); }}
                         title="Edit"
-                        className="p-1.5 text-cyber-muted hover:text-cyber-text rounded transition-colors"
+                        className="p-1.5 text-cyber-muted hover:text-cyber-text rounded-sm transition-colors"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => setDeleting(item)}
                         title="Delete"
-                        className="p-1.5 text-cyber-muted hover:text-cyber-danger rounded transition-colors"
+                        className="p-1.5 text-cyber-muted hover:text-cyber-danger rounded-sm transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

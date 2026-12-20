@@ -55,7 +55,7 @@ const TypeBadge: React.FC<{ type: IndicatorType }> = ({ type }) => {
     user_agent: 'bg-cyan-900/30 text-cyan-400 border-cyan-700/40',
   };
   return (
-    <span className={`text-[10px] px-1.5 py-0.5 rounded border font-mono uppercase font-semibold ${colors[type]}`}>
+    <span className={`text-[10px] px-1.5 py-0.5 rounded-sm border font-mono uppercase font-semibold ${colors[type]}`}>
       {type}
     </span>
   );
@@ -115,11 +115,11 @@ const AddIndicatorForm: React.FC<AddIndicatorFormProps> = ({ onClose, onSaved })
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
       <div className="relative bg-cyber-card border border-cyber-border rounded-xl shadow-2xl w-full max-w-lg mx-4 animate-fade-in">
         <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border">
           <h2 className="text-base font-semibold text-cyber-text">Add Threat Indicator</h2>
-          <button onClick={onClose} className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
+          <button onClick={onClose} className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -606,7 +606,7 @@ const ThreatIntel: React.FC = () => {
                       <td className="px-4 py-3 text-right">
                         <button
                           onClick={() => setDeletingId(indicator.id)}
-                          className="p-1.5 rounded text-cyber-muted hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                          className="p-1.5 rounded-sm text-cyber-muted hover:text-red-400 hover:bg-red-900/20 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

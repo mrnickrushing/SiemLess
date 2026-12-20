@@ -197,7 +197,7 @@ const CopilotPanel: React.FC = () => {
           title="Ask the copilot (Ctrl/⌘+J)"
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-full bg-cyber-accent text-cyber-bg font-semibold text-sm shadow-lg shadow-cyber-accent/20 hover:bg-cyber-accent-dim transition-colors">
           <Sparkles className="w-4 h-4" /> Copilot
-          <kbd className="hidden sm:inline text-[10px] font-mono bg-cyber-bg/20 rounded px-1">⌘J</kbd>
+          <kbd className="hidden sm:inline text-[10px] font-mono bg-cyber-bg/20 rounded-sm px-1">⌘J</kbd>
         </button>
       )}
 
@@ -214,8 +214,8 @@ const CopilotPanel: React.FC = () => {
               {status ? (offline ? 'Offline mode · answers from the docs' : `AI · ${status.copilot_model}`) : '…'}
             </p>
           </div>
-          <button type="button" onClick={newChat} title="New chat" className="ml-auto p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40"><Plus className="w-4 h-4" /></button>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close copilot" className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={newChat} title="New chat" className="ml-auto p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40"><Plus className="w-4 h-4" /></button>
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close copilot" className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40"><X className="w-4 h-4" /></button>
         </div>
 
         {/* Tabs */}
@@ -258,7 +258,7 @@ const CopilotPanel: React.FC = () => {
                     <div className="flex flex-wrap gap-1">
                       {m.tools.map((t, j) => (
                         <span key={j} title={t.summary || t.status}
-                          className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border ${t.status === 'running' ? 'border-cyber-accent/40 text-cyber-accent animate-pulse' : t.status === 'error' ? 'border-red-700/50 text-red-400' : 'border-cyber-border text-cyber-muted'}`}>
+                          className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-sm border ${t.status === 'running' ? 'border-cyber-accent/40 text-cyber-accent animate-pulse' : t.status === 'error' ? 'border-red-700/50 text-red-400' : 'border-cyber-border text-cyber-muted'}`}>
                           <Wrench className="w-2.5 h-2.5" />{t.tool}
                         </span>
                       ))}
@@ -273,7 +273,7 @@ const CopilotPanel: React.FC = () => {
                       {m.actions.map((a, j) => (
                         <div key={j} className="inline-flex">
                           <button type="button" onClick={() => runAction(a)}
-                            className={`inline-flex items-center gap-1 text-xs px-2 py-1 border border-cyber-accent/40 text-cyber-accent hover:bg-cyber-accent/10 ${a.type === 'run_query' ? 'rounded-l' : 'rounded'}`}>
+                            className={`inline-flex items-center gap-1 text-xs px-2 py-1 border border-cyber-accent/40 text-cyber-accent hover:bg-cyber-accent/10 ${a.type === 'run_query' ? 'rounded-l' : 'rounded-sm'}`}>
                             {a.type === 'run_query' ? <Play className="w-3 h-3" /> : a.type === 'walkthrough' ? <Compass className="w-3 h-3" /> : <ExternalLink className="w-3 h-3" />}
                             {a.label}
                           </button>
@@ -306,10 +306,10 @@ const CopilotPanel: React.FC = () => {
             </div>
             <div className="border-t border-cyber-border p-3">
               <div className="flex items-center gap-1.5 mb-2 text-[11px] text-cyber-muted">
-                <span className="px-1.5 py-0.5 rounded bg-cyber-bg border border-cyber-border">{pageName(location.pathname)}</span>
-                {selection.alert_id && <span className="px-1.5 py-0.5 rounded bg-cyber-bg border border-cyber-accent/40 text-cyber-accent font-mono">alert {selection.alert_id.slice(0, 8)}</span>}
-                {selection.rule_id && <span className="px-1.5 py-0.5 rounded bg-cyber-bg border border-cyber-border font-mono">rule {selection.rule_id.slice(0, 8)}</span>}
-                {selection.event_id && <span className="px-1.5 py-0.5 rounded bg-cyber-bg border border-cyber-border font-mono">event {selection.event_id.slice(0, 8)}</span>}
+                <span className="px-1.5 py-0.5 rounded-sm bg-cyber-bg border border-cyber-border">{pageName(location.pathname)}</span>
+                {selection.alert_id && <span className="px-1.5 py-0.5 rounded-sm bg-cyber-bg border border-cyber-accent/40 text-cyber-accent font-mono">alert {selection.alert_id.slice(0, 8)}</span>}
+                {selection.rule_id && <span className="px-1.5 py-0.5 rounded-sm bg-cyber-bg border border-cyber-border font-mono">rule {selection.rule_id.slice(0, 8)}</span>}
+                {selection.event_id && <span className="px-1.5 py-0.5 rounded-sm bg-cyber-bg border border-cyber-border font-mono">event {selection.event_id.slice(0, 8)}</span>}
               </div>
               <form onSubmit={(e) => { e.preventDefault(); void send(input); }} className="flex items-end gap-2">
                 <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} rows={2} maxLength={4000}
@@ -359,7 +359,7 @@ const CopilotPanel: React.FC = () => {
                     <Markdown text={cur.body} onCopyCode={copy} />
                     {cur.link && (
                       <button type="button" onClick={() => { navigate(cur.link as string); highlight(cur.highlight); }}
-                        className="mt-2 inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-cyber-accent/40 text-cyber-accent hover:bg-cyber-accent/10">
+                        className="mt-2 inline-flex items-center gap-1 text-xs px-2 py-1 rounded-sm border border-cyber-accent/40 text-cyber-accent hover:bg-cyber-accent/10">
                         <ExternalLink className="w-3 h-3" /> Show me ({pageName(cur.link)})
                       </button>
                     )}

@@ -39,7 +39,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md' })
   const config = statusConfig[status] || statusConfig.open;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded ${config.classes} ${sizeClasses[size]}`}
+      className={`inline-flex items-center gap-1.5 font-medium rounded-sm ${config.classes} ${sizeClasses[size]}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
       {config.label}

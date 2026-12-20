@@ -93,7 +93,7 @@ const RelatedAlerts: React.FC<{ alertId: string }> = ({ alertId }) => {
       ) : (
         <div className="space-y-1.5">
           {related.map((r) => (
-            <div key={r.id} className="flex items-center gap-2 text-xs bg-cyber-bg/40 border border-cyber-border/40 rounded px-2.5 py-1.5">
+            <div key={r.id} className="flex items-center gap-2 text-xs bg-cyber-bg/40 border border-cyber-border/40 rounded-sm px-2.5 py-1.5">
               <SeverityBadge severity={r.severity} size="sm" />
               <span className="flex-1 truncate text-cyber-text">{r.title}</span>
               {r.mitre_technique && <span className="font-mono text-purple-400">{r.mitre_technique}</span>}
@@ -185,7 +185,7 @@ const AlertAITriage: React.FC<{ alertId: string }> = ({ alertId }) => {
       {(runs ?? []).length > 0 && (
         <div className="space-y-1 mt-2">
           {(runs ?? []).map((r) => (
-            <div key={r.id} className="text-[11px] font-mono flex flex-wrap gap-x-3 gap-y-0.5 bg-cyber-bg/50 border border-cyber-border/50 rounded px-2 py-1.5">
+            <div key={r.id} className="text-[11px] font-mono flex flex-wrap gap-x-3 gap-y-0.5 bg-cyber-bg/50 border border-cyber-border/50 rounded-sm px-2 py-1.5">
               <span className={RUN_STYLE[r.status] ?? 'text-cyber-muted'}>{r.status}</span>
               <span className="text-cyber-muted">{r.trigger}</span>
               <span className="text-cyber-muted">{r.served_model || r.model}</span>
@@ -252,11 +252,11 @@ const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ 
 
   return (
     <div className="fixed inset-0 z-50 flex">
-      <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="flex-1 bg-black/50 backdrop-blur-xs" onClick={onClose} />
       <div className="w-full max-w-2xl bg-cyber-card border-l border-cyber-border flex flex-col shadow-2xl animate-fade-in">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border shrink-0">
           <h2 className="text-base font-semibold text-cyber-text">Alert Detail</h2>
-          <button onClick={onClose} className="p-2 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
+          <button onClick={onClose} className="p-2 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -271,7 +271,7 @@ const AlertDetailPanel: React.FC<{ alertId: string; onClose: () => void }> = ({ 
                   <SeverityBadge severity={alert.severity} />
                   <StatusBadge status={alert.status} />
                   {alert.rule_name && (
-                    <span className="text-xs text-cyber-muted bg-cyber-border/40 px-2 py-0.5 rounded font-mono">{alert.rule_name}</span>
+                    <span className="text-xs text-cyber-muted bg-cyber-border/40 px-2 py-0.5 rounded-sm font-mono">{alert.rule_name}</span>
                   )}
                 </div>
               </div>
@@ -500,16 +500,16 @@ const Alerts: React.FC = () => {
                     <SeverityBadge severity={alert.severity} size="sm" />
                     <StatusBadge status={alert.status} size="sm" />
                     {alert.mitre_tactic && (
-                      <span className="text-[10px] px-1.5 py-0.5 bg-purple-900/30 text-purple-400 border border-purple-700/30 rounded font-mono">{alert.mitre_tactic}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 bg-purple-900/30 text-purple-400 border border-purple-700/30 rounded-sm font-mono">{alert.mitre_tactic}</span>
                     )}
                     {alert.mitre_technique && (
-                      <span className="text-[10px] px-1.5 py-0.5 bg-purple-900/20 text-purple-400/80 border border-purple-700/20 rounded font-mono">{alert.mitre_technique}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 bg-purple-900/20 text-purple-400/80 border border-purple-700/20 rounded-sm font-mono">{alert.mitre_technique}</span>
                     )}
                   </div>
                   <h3 className="text-sm font-semibold text-cyber-text mb-1">{alert.title}</h3>
                   {alert.description && <p className="text-xs text-cyber-muted line-clamp-1">{alert.description}</p>}
                 </div>
-                <ChevronDown className="w-4 h-4 text-cyber-muted rotate-[-90deg] flex-shrink-0 mt-0.5" />
+                <ChevronDown className="w-4 h-4 text-cyber-muted -rotate-90 shrink-0 mt-0.5" />
               </div>
               <div className="flex items-center gap-4 mt-3 flex-wrap">
                 <div className="flex items-center gap-1.5 text-xs text-cyber-muted"><Clock className="w-3 h-3" />{formatTs(alert.created_at)}</div>

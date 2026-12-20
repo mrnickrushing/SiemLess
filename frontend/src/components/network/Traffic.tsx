@@ -36,7 +36,7 @@ const Setup: React.FC = () => (
     <h2 className="font-semibold">See what the traffic is about</h2>
     <p className="text-cyber-muted">Many routers, firewalls and switches can send summaries of their traffic (NetFlow, IPFIX or sFlow) to the agent. It adds them up by device and service.</p>
     <p>Add this to the agent's config file, with the agent's own address and the router's, then restart the agent (version 1.4.0 or later):</p>
-    <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto">{'"flows": {\n  "listen": ["192.168.1.5:2055"],\n  "exporters": ["192.168.1.1"]\n}'}</pre>
+    <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 overflow-x-auto">{'"flows": {\n  "listen": ["192.168.1.5:2055"],\n  "exporters": ["192.168.1.1"]\n}'}</pre>
     <p>Then switch the export on in the router, to that address and port.</p>
     <p className="text-cyber-muted">Whom your devices talk to is left out unless you add "peers": true. The contents of traffic are never seen.</p>
   </div>
@@ -57,11 +57,11 @@ export const TrafficView: React.FC<{ probe: string; onOpen: (id: string) => void
     <div className="space-y-3 min-w-0">
       <section className="cyber-card p-4 space-y-3 min-w-0" aria-label="Traffic">
         <div className="flex flex-wrap gap-2 items-center">
-          <div className="flex gap-1" role="group" aria-label="Range">{RANGES.map(([h, t]) => <button key={h} type="button" aria-pressed={hours === h} onClick={() => setHours(h)} className={`text-xs px-2.5 py-1.5 rounded border ${hours === h ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+          <div className="flex gap-1" role="group" aria-label="Range">{RANGES.map(([h, t]) => <button key={h} type="button" aria-pressed={hours === h} onClick={() => setHours(h)} className={`text-xs px-2.5 py-1.5 rounded-sm border ${hours === h ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
           {d.exporters.length > 1 && <select className="cyber-select text-xs" aria-label="Counted by" value={d.exporter ?? ''} onChange={(e) => setExporter(e.target.value)}>{d.exporters.map((e) => <option key={e.ip} value={e.ip}>{e.label}</option>)}</select>}
         </div>
         <div className="flex flex-wrap gap-x-3 items-baseline">
-          <h2 className="text-base font-semibold text-cyber-text break-words">{d.device ? d.device.label : 'All devices'}</h2>
+          <h2 className="text-base font-semibold text-cyber-text wrap-break-word">{d.device ? d.device.label : 'All devices'}</h2>
           {d.device && <><button type="button" className="text-xs text-cyber-accent hover:underline" onClick={() => setDevice('')}>Show all devices</button>{d.device.id && <button type="button" className="text-xs text-cyber-accent hover:underline" onClick={() => onOpen(d.device!.id!)}>Open device</button>}</>}
         </div>
         <p className="text-sm text-cyber-text">Received {volume(d.total.in)}, sent {volume(d.total.out)}<span className="text-cyber-muted"> {d.device ? '' : 'to and from elsewhere '}in the last {RANGES.find(([h]) => h === d.hours)?.[1]}</span></p>

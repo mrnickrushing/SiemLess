@@ -29,7 +29,7 @@ function inline(text: string, keyBase: string): React.ReactNode[] {
     if (at > last) out.push(text.slice(last, at));
     const key = `${keyBase}-${i++}`;
     if (tok.startsWith('`')) {
-      out.push(<code key={key} className="px-1 py-0.5 rounded bg-cyber-bg border border-cyber-border/60 font-mono text-[0.85em] text-cyber-accent">{tok.slice(1, -1)}</code>);
+      out.push(<code key={key} className="px-1 py-0.5 rounded-sm bg-cyber-bg border border-cyber-border/60 font-mono text-[0.85em] text-cyber-accent">{tok.slice(1, -1)}</code>);
     } else if (tok.startsWith('**')) {
       out.push(<strong key={key} className="font-semibold text-cyber-text">{tok.slice(2, -2)}</strong>);
     } else if (tok.startsWith('[')) {
@@ -70,7 +70,7 @@ export const Markdown: React.FC<{ text: string; onCopyCode?: (code: string) => v
           <pre className="bg-cyber-bg border border-cyber-border rounded-md p-2.5 overflow-x-auto text-xs font-mono text-cyber-text whitespace-pre">{body}</pre>
           {onCopyCode && (
             <button type="button" onClick={() => onCopyCode(body)}
-              className="absolute top-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded bg-cyber-card border border-cyber-border text-cyber-muted opacity-0 group-hover:opacity-100 hover:text-cyber-text">
+              className="absolute top-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded-sm bg-cyber-card border border-cyber-border text-cyber-muted opacity-0 group-hover:opacity-100 hover:text-cyber-text">
               Copy
             </button>
           )}
@@ -105,7 +105,7 @@ export const Markdown: React.FC<{ text: string; onCopyCode?: (code: string) => v
         <div key={k++} className="my-1.5 space-y-0.5">
           {items.map((it, j) => (
             <div key={j} className="flex gap-1.5" style={{ paddingLeft: `${Math.min(3, Math.floor((it.indent - base) / 2)) * 1}rem` }}>
-              <span className="text-cyber-muted shrink-0 min-w-[1rem] text-right">{it.marker}</span>
+              <span className="text-cyber-muted shrink-0 min-w-4 text-right">{it.marker}</span>
               <span className="min-w-0">{inline(it.text, `l${k}-${j}`)}</span>
             </div>
           ))}
@@ -118,7 +118,7 @@ export const Markdown: React.FC<{ text: string; onCopyCode?: (code: string) => v
     while (i < lines.length && lines[i].trim() && !/^(```|#{1,4}\s|\s*([-*]|\d+\.)\s+)/.test(lines[i])) para.push(lines[i++]);
     blocks.push(<p key={k++} className="my-1.5 leading-relaxed">{inline(para.join(' '), `p${k}`)}</p>);
   }
-  return <div className="text-sm text-cyber-text/90 break-words">{blocks}</div>;
+  return <div className="text-sm text-cyber-text/90 wrap-break-word">{blocks}</div>;
 };
 
 export default Markdown;

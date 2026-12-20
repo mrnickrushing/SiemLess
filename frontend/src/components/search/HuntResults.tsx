@@ -52,7 +52,7 @@ export const HuntErrorView: React.FC<{ query: string; error: HuntError | null; m
       {message}
     </div>
     {error && (
-      <pre className="text-xs font-mono bg-cyber-bg/60 border border-cyber-border rounded p-3 overflow-x-auto">
+      <pre className="text-xs font-mono bg-cyber-bg/60 border border-cyber-border rounded-sm p-3 overflow-x-auto">
         <span className="text-cyber-text">{query}</span>
         {'\n'}
         <span className="text-cyber-danger">
@@ -188,21 +188,21 @@ const HuntResults: React.FC<{ result: HuntResult; onPivot?: (field: string, valu
             <>
               <button
                 onClick={() => setView('chart')}
-                className={`p-1.5 rounded ${view === 'chart' ? 'bg-cyber-accent/10 text-cyber-accent' : 'hover:text-cyber-text'}`}
+                className={`p-1.5 rounded-sm ${view === 'chart' ? 'bg-cyber-accent/10 text-cyber-accent' : 'hover:text-cyber-text'}`}
                 title="Chart"
               >
                 <BarChart3 className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setView('table')}
-                className={`p-1.5 rounded ${view === 'table' ? 'bg-cyber-accent/10 text-cyber-accent' : 'hover:text-cyber-text'}`}
+                className={`p-1.5 rounded-sm ${view === 'table' ? 'bg-cyber-accent/10 text-cyber-accent' : 'hover:text-cyber-text'}`}
                 title="Table only"
               >
                 <Table2 className="w-4 h-4" />
               </button>
             </>
           )}
-          <button onClick={download} className="p-1.5 rounded hover:text-cyber-text" title="Download CSV">
+          <button onClick={download} className="p-1.5 rounded-sm hover:text-cyber-text" title="Download CSV">
             <Download className="w-4 h-4" />
           </button>
         </div>

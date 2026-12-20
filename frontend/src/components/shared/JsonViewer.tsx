@@ -106,7 +106,7 @@ const JsonViewer: React.FC<JsonViewerProps> = ({ data, maxHeight = '400px' }) =>
     <div className="relative bg-cyber-bg border border-cyber-border rounded-lg">
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors z-10"
+        className="absolute top-2 right-2 p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors z-10"
         title="Copy JSON"
       >
         {copied ? (

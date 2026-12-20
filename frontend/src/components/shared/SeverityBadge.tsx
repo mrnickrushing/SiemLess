@@ -39,7 +39,7 @@ export const SeverityBadge: React.FC<SeverityBadgeProps> = ({ severity, size = '
   const config = severityConfig[severity] || severityConfig.info;
   return (
     <span
-      className={`inline-flex items-center font-mono font-semibold rounded ${config.classes} ${sizeClasses[size]}`}
+      className={`inline-flex items-center font-mono font-semibold rounded-sm ${config.classes} ${sizeClasses[size]}`}
     >
       {config.label}
     </span>

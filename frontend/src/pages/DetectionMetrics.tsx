@@ -149,8 +149,8 @@ const DetectionMetrics: React.FC = () => {
                           <SeverityBadge severity={r.severity} size="sm" />
                           <span className="text-sm text-cyber-text">{r.name}</span>
                           <SourceBadge source={r.source} />
-                          {noisyRow && <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-900/40 text-orange-400 border border-orange-700/40">noisy</span>}
-                          {silentRow && <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-border/40 text-cyber-muted">silent</span>}
+                          {noisyRow && <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-orange-900/40 text-orange-400 border border-orange-700/40">noisy</span>}
+                          {silentRow && <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-cyber-border/40 text-cyber-muted">silent</span>}
                         </div>
                         {r.mitre_technique && <div className="text-[10px] font-mono text-purple-400 mt-0.5">{r.mitre_technique}</div>}
                       </td>

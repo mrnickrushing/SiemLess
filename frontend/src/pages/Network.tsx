@@ -133,7 +133,7 @@ const InspectionSection: React.FC<{ d: DeviceDetail; readOnly: boolean }> = ({ d
       {i?.done_at && <p className="text-xs text-cyber-muted">Asked {when(i.done_at)}{i.every ? ', every port' : ''}. Open ports: {i.ports.join(', ') || 'none of those tried'}.{!i.facts.length && ' It told nothing.'}</p>}
       {sections.size > 0 && <details><summary className="text-xs text-cyber-accent cursor-pointer">{i?.facts.length} details</summary>
         {[...sections].map(([name, facts]) => <div key={name} className="mt-2"><h4 className="text-xs font-mono text-cyber-muted">{name}</h4>
-          <dl className="text-xs grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1">{facts.map((f, n) => <React.Fragment key={n}><dt className="text-cyber-muted break-words">{f.label}</dt><dd className="text-cyber-text break-words">{f.value}</dd></React.Fragment>)}</dl></div>)}
+          <dl className="text-xs grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1">{facts.map((f, n) => <React.Fragment key={n}><dt className="text-cyber-muted wrap-break-word">{f.label}</dt><dd className="text-cyber-text wrap-break-word">{f.value}</dd></React.Fragment>)}</dl></div>)}
       </details>}
       {waiting && <p className="text-xs text-cyber-muted" role="status">{i?.every ? 'Asking it, on every port. This takes up to ten minutes.' : 'Asking it. This takes about a minute.'}</p>}
       {!readOnly && d.inspect && <div className="flex gap-2">{[false, true].map((every) => <button key={String(every)} type="button" className="cyber-btn-secondary text-xs px-3 py-1.5 disabled:opacity-40" disabled={ask.isPending || waiting || !d.probe_online} onClick={() => ask.mutate(every)}>{every ? 'Inspect every port' : 'Inspect'}</button>)}</div>}
@@ -154,7 +154,7 @@ const DevicePanel: React.FC<{ id: string; onClose: () => void; onTool: (ip: stri
   return (
     <section ref={box} className="cyber-card p-4 space-y-4 scroll-mt-4" aria-label="Device">
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1"><h2 className="text-base font-semibold text-cyber-text break-words">{d?.label ?? 'Device'}</h2>
+        <div className="min-w-0 flex-1"><h2 className="text-base font-semibold text-cyber-text wrap-break-word">{d?.label ?? 'Device'}</h2>
           {d && <p className="text-xs"><span className={state(d)[1]}>{state(d)[0]}{d.down_since ? ` since ${when(d.down_since)}` : ''}</span>{KINDS[d.kind] && <span className="text-cyber-muted"> · looks like: {KINDS[d.kind]}</span>}</p>}</div>
         <button type="button" onClick={onClose} aria-label="Close device" className="text-cyber-muted hover:text-cyber-text"><X className="w-4 h-4" /></button>
       </div>
@@ -201,7 +201,7 @@ const Setup: React.FC<{ readOnly: boolean }> = ({ readOnly }) => (
         <li>Install the SiemLess agent on it, version 1.2.0 or later. Create its enrolment token under <Link to="/settings" className="text-cyber-accent hover:underline">System Settings</Link>.</li>
         <li>Add your network to its config file, then restart the agent:</li>
       </ol>
-      <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2">{'"networks": ["192.168.1.0/24"]'}</pre>
+      <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2">{'"networks": ["192.168.1.0/24"]'}</pre>
       <p className="text-cyber-muted">The agent only ever looks at the networks in that file. Nothing here, and nobody on the server, can add one.</p>
     </>}
   </section>
@@ -228,7 +228,7 @@ export default function Network() {
         <p className="text-sm text-cyber-muted mt-1 max-w-3xl">What is on your own networks, found and watched by agents there.</p>
       </div>
       <Trouble text={message(error)} />
-      {data && <div className="flex flex-wrap gap-2 items-center"><div className="flex flex-wrap gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map'], ['traffic', 'Traffic'], ['computers', 'Computers'], ['apps', 'Cloud apps'], ['remote', 'Remote control']] as const).filter(([v]) => v !== 'remote' || !readOnly).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+      {data && <div className="flex flex-wrap gap-2 items-center"><div className="flex flex-wrap gap-1" role="group" aria-label="View">{([['list', 'Devices'], ['map', 'Map'], ['traffic', 'Traffic'], ['computers', 'Computers'], ['apps', 'Cloud apps'], ['remote', 'Remote control']] as const).filter(([v]) => v !== 'remote' || !readOnly).map(([v, t]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`text-sm px-4 py-1.5 rounded-sm border ${view === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
         {(view === 'map' || view === 'traffic') && data.probes.length > 1 && <select className="cyber-select text-sm" aria-label="Network" value={mapProbe} onChange={(e) => setMapOf(e.target.value)}>{data.probes.map((p) => <option key={p.id} value={p.id}>{p.hostname}</option>)}</select>}</div>}
       {data && view === 'computers' && <ComputersView />}
       {data && view === 'apps' && <AppsView />}
@@ -239,8 +239,8 @@ export default function Network() {
           <div className="min-w-0 space-y-3">
           {view === 'map' ? <div className="cyber-card min-w-0"><NetworkMapView key={mapProbe} probe={mapProbe} open={open} onOpen={setOpen} /></div> : view === 'traffic' ? <TrafficView key={mapProbe} probe={mapProbe} onOpen={setOpen} /> : <div className="cyber-card min-w-0">
             <div className="p-3 border-b border-cyber-border flex flex-wrap gap-2 items-center">
-              <div className="relative flex-1 min-w-[12rem]"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-cyber-muted" /><input className="cyber-input w-full pl-8 text-sm" aria-label="Search devices" placeholder="Search name, address or MAC" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
-              <div className="flex flex-wrap gap-1" role="group" aria-label="Show">{filters.map(([v, t]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => { setShow(v); setPage(1); setSure(false); }} className={`text-xs px-2.5 py-1.5 rounded border ${show === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+              <div className="relative flex-1 min-w-48"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-cyber-muted" /><input className="cyber-input w-full pl-8 text-sm" aria-label="Search devices" placeholder="Search name, address or MAC" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Show">{filters.map(([v, t]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => { setShow(v); setPage(1); setSure(false); }} className={`text-xs px-2.5 py-1.5 rounded-sm border ${show === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
             </div>
             {!readOnly && show === 'new' && !search && !!s?.new && (
               <div className="px-3 py-2 border-b border-cyber-border text-xs text-cyber-muted flex gap-3 items-center">{sure
@@ -252,7 +252,7 @@ export default function Network() {
               <thead><tr className="text-left text-xs text-cyber-muted border-b border-cyber-border"><th className="px-3 py-2">Device</th><th className="px-3 py-2">Address</th><th className="px-3 py-2">State</th><th className="px-3 py-2">Open ports</th><th className="px-3 py-2">Last seen</th></tr></thead>
               <tbody>{(list.data?.items ?? []).map((d) => (
                 <tr key={d.id} className={`border-b border-cyber-border/50 ${open === d.id ? 'bg-cyber-border/20' : ''}`}>
-                  <td className="px-3 py-2"><button type="button" onClick={() => setOpen(d.id)} className="text-left text-cyber-text hover:text-cyber-accent break-words">{d.label}</button>{KINDS[d.kind] && <span className="block text-xs text-cyber-muted">{KINDS[d.kind]}</span>}{d.health?.problems.map((p) => <span key={p} className="block text-xs text-red-400">{p}</span>)}{!!d.health?.cves?.exploited && <span className="block text-xs text-red-400">{d.health.cves.exploited} vulnerabilities used by attackers</span>}</td>
+                  <td className="px-3 py-2"><button type="button" onClick={() => setOpen(d.id)} className="text-left text-cyber-text hover:text-cyber-accent wrap-break-word">{d.label}</button>{KINDS[d.kind] && <span className="block text-xs text-cyber-muted">{KINDS[d.kind]}</span>}{d.health?.problems.map((p) => <span key={p} className="block text-xs text-red-400">{p}</span>)}{!!d.health?.cves?.exploited && <span className="block text-xs text-red-400">{d.health.cves.exploited} vulnerabilities used by attackers</span>}</td>
                   <td className="px-3 py-2 font-mono text-xs text-cyber-text">{d.ip_address}<span className="block text-cyber-muted">{d.mac_address}</span></td>
                   <td className={`px-3 py-2 text-xs ${state(d)[1]}`}>{state(d)[0]}{d.watched && <span className="block text-cyber-muted">watched</span>}</td>
                   <td className="px-3 py-2 text-xs text-cyber-text">{d.ports.slice(0, 6).map((p, i) => <span key={p.port} className={d.risks.some((r) => r.port === p.port) ? 'text-orange-400' : ''}>{i ? ', ' : ''}{p.port}</span>)}{d.ports.length > 6 && ` and ${d.ports.length - 6} more`}</td>

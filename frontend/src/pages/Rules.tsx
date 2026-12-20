@@ -141,13 +141,13 @@ const RuleForm: React.FC<RuleFormProps> = ({ initial, onClose, onSaved }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
       <div className="relative bg-cyber-card border border-cyber-border rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col mx-4 animate-fade-in">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border shrink-0">
           <h2 className="text-base font-semibold text-cyber-text">
             {initial ? 'Edit Rule' : 'Create Rule'}
           </h2>
-          <button onClick={onClose} className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
+          <button onClick={onClose} className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -470,7 +470,7 @@ const Rules: React.FC = () => {
                           <SourceBadge source={rule.source} />
                           {rule.sigma_source_id && rule.local_override && (
                             <span
-                              className="text-[10px] text-amber-400 border border-amber-700/40 rounded px-1"
+                              className="text-[10px] text-amber-400 border border-amber-700/40 rounded-sm px-1"
                               title="Edited here: Sigma sync keeps this version and reports upstream changes"
                             >
                               edited here
@@ -515,30 +515,30 @@ const Rules: React.FC = () => {
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button onClick={() => setTestingRule(rule)} title="Run test cases"
-                            className="p-1.5 rounded text-cyber-muted hover:text-emerald-400 hover:bg-cyber-border/40 transition-colors">
+                            className="p-1.5 rounded-sm text-cyber-muted hover:text-emerald-400 hover:bg-cyber-border/40 transition-colors">
                             <FlaskConical className="w-4 h-4" />
                           </button>
                           <button onClick={() => setSuppressingRule(rule)} title="Suppressions"
-                            className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
+                            className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
                             <Filter className="w-4 h-4" />
                           </button>
                           <button onClick={() => download('sigma', rule)} title="Export as Sigma"
-                            className="p-1.5 rounded text-cyber-muted hover:text-sky-400 hover:bg-cyber-border/40 transition-colors">
+                            className="p-1.5 rounded-sm text-cyber-muted hover:text-sky-400 hover:bg-cyber-border/40 transition-colors">
                             <FileCode className="w-4 h-4" />
                           </button>
                           <button onClick={() => download('yaml', rule)} title="Export as SiemLess YAML (detection-as-code)"
-                            className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
+                            className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors">
                             <FileText className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => { setEditingRule(rule); setFormOpen(true); }}
-                            className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors"
+                            className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => setDeletingRuleId(rule.id)}
-                            className="p-1.5 rounded text-cyber-muted hover:text-red-400 hover:bg-red-900/20 transition-colors"
+                            className="p-1.5 rounded-sm text-cyber-muted hover:text-red-400 hover:bg-red-900/20 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

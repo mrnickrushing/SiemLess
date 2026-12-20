@@ -15,9 +15,9 @@ const Setup: React.FC = () => (
     <h2 className="font-semibold">See which cloud apps are in use</h2>
     <p className="text-cyber-muted">The agent recognizes well-known work apps by the names that are looked up, and reports only which ones. Every other name stays on its machine.</p>
     <p>On a Windows computer, let the agent read the computer&apos;s own lookups (version 1.5.0 or later):</p>
-    <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto">{'"computer": {"apps": true}'}</pre>
+    <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 overflow-x-auto">{'"computer": {"apps": true}'}</pre>
     <p>Or for the whole network, run it on the machine that answers lookups (Pi-hole, dnsmasq, Unbound, BIND or AdGuard Home), with your networks listed, and name its log:</p>
-    <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto">{'"dns_logs": ["/var/log/pihole/pihole.log"]'}</pre>
+    <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 overflow-x-auto">{'"dns_logs": ["/var/log/pihole/pihole.log"]'}</pre>
     <p className="text-cyber-muted">Tell the people on your network before you switch this on. Installed software shows up here by itself.</p>
   </div>
 );
@@ -52,8 +52,8 @@ export const AppsView: React.FC = () => {
     <div className="space-y-3 min-w-0">
       <div className="cyber-card min-w-0">
         <div className="p-3 border-b border-cyber-border flex flex-wrap gap-2 items-center">
-          <input className="cyber-input flex-1 min-w-[12rem] text-sm" aria-label="Search apps" placeholder="Search apps" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Show">{filters.map(([v, t]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)} className={`text-xs px-2.5 py-1.5 rounded border ${show === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
+          <input className="cyber-input flex-1 min-w-48 text-sm" aria-label="Search apps" placeholder="Search apps" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Show">{filters.map(([v, t]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)} className={`text-xs px-2.5 py-1.5 rounded-sm border ${show === v ? 'border-cyber-accent text-cyber-accent' : 'border-cyber-border text-cyber-muted hover:text-cyber-text'}`}>{t}</button>)}</div>
         </div>
         {decide.error ? <p className="px-3 pt-2 text-sm text-red-400" role="alert">{message(decide.error)}</p> : null}
         <ul className="divide-y divide-cyber-border/50">{rows.map((a) => (

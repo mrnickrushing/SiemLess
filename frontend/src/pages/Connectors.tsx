@@ -90,7 +90,7 @@ const AddConnectorModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
       <div className="cyber-card w-full max-w-lg mx-4 p-6">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-semibold text-cyber-text">Add Cloud Connector</h2>
@@ -259,7 +259,7 @@ const Connectors: React.FC = () => {
                   <div className="flex items-center gap-4">
                     {/* Status indicator */}
                     <div
-                      className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                         connector.health_status === 'healthy'
                           ? 'bg-emerald-400'
                           : connector.health_status === 'error'
@@ -274,7 +274,7 @@ const Connectors: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium text-cyber-text">{connector.name}</p>
-                        <span className="text-xs text-cyber-muted bg-cyber-border/30 px-1.5 py-0.5 rounded">
+                        <span className="text-xs text-cyber-muted bg-cyber-border/30 px-1.5 py-0.5 rounded-sm">
                           {typeInfo?.label ?? connector.connector_type}
                         </span>
                       </div>
@@ -334,13 +334,13 @@ const Connectors: React.FC = () => {
                           confirm(`Delete connector "${connector.name}"?`) &&
                           deleteMutation.mutate(connector.id)
                         }
-                        className="text-cyber-muted hover:text-cyber-danger p-1.5 rounded"
+                        className="text-cyber-muted hover:text-cyber-danger p-1.5 rounded-sm"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => setExpandedId(isExpanded ? null : connector.id)}
-                        className="text-cyber-muted hover:text-cyber-text p-1.5 rounded"
+                        className="text-cyber-muted hover:text-cyber-text p-1.5 rounded-sm"
                       >
                         {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                       </button>

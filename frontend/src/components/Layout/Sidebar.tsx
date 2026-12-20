@@ -174,7 +174,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onHelpOpen }) => {
         {item.hint && !badge && (
           <span className="hidden group-hover:flex items-center gap-0.5 opacity-60">
             {item.hint.split(' ').map((k, i) => (
-              <kbd key={i} className="text-[9px] font-mono px-1 py-0.5 rounded bg-cyber-border text-cyber-muted">{k}</kbd>
+              <kbd key={i} className="text-[9px] font-mono px-1 py-0.5 rounded-sm bg-cyber-border text-cyber-muted">{k}</kbd>
             ))}
           </span>
         )}
@@ -190,7 +190,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onHelpOpen }) => {
   return (
     <aside className="w-72 h-full min-h-screen bg-cyber-card border-r border-cyber-border flex flex-col">
       <div className="flex items-center gap-3 px-6 py-5 border-b border-cyber-border">
-        <div className="w-9 h-9 rounded-lg bg-cyber-accent/10 border border-cyber-accent/30 flex items-center justify-center flex-shrink-0">
+        <div className="w-9 h-9 rounded-lg bg-cyber-accent/10 border border-cyber-accent/30 flex items-center justify-center shrink-0">
           <Shield className="w-5 h-5 text-cyber-accent" />
         </div>
         <div className="flex-1 min-w-0">
@@ -199,7 +199,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onHelpOpen }) => {
         </div>
         <button
           onClick={toggleTheme}
-          className="p-1.5 rounded-md text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors flex-shrink-0"
+          className="p-1.5 rounded-md text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 transition-colors shrink-0"
           aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
         >
@@ -207,7 +207,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onHelpOpen }) => {
         </button>
         <button
           onClick={onClose}
-          className="lg:hidden p-1 text-cyber-muted hover:text-cyber-text transition-colors flex-shrink-0"
+          className="lg:hidden p-1 text-cyber-muted hover:text-cyber-text transition-colors shrink-0"
           aria-label="Close menu"
         >
           <X className="w-5 h-5" />
@@ -248,7 +248,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onHelpOpen }) => {
         >
           <Keyboard className="w-3.5 h-3.5" />
           <span>Keyboard shortcuts</span>
-          <kbd className="ml-auto text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyber-border text-cyber-muted">?</kbd>
+          <kbd className="ml-auto text-[9px] font-mono px-1.5 py-0.5 rounded-sm bg-cyber-border text-cyber-muted">?</kbd>
         </button>
         <button
           onClick={() => logout()}

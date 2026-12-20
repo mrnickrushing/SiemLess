@@ -90,17 +90,17 @@ const StatTile: React.FC<{ label: string; value: React.ReactNode; sub?: string; 
 
 const RuleRow: React.FC<{ rule: CoverageRule }> = ({ rule }) => (
   <div className="flex items-center gap-2 text-xs py-1.5">
-    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${rule.enabled ? 'bg-emerald-500' : 'bg-slate-500'}`}
+    <span className={`w-2 h-2 rounded-full shrink-0 ${rule.enabled ? 'bg-emerald-500' : 'bg-slate-500'}`}
       title={rule.enabled ? 'Enabled' : 'Disabled'} />
     <span className={`flex-1 truncate ${rule.enabled ? 'text-cyber-text' : 'text-cyber-muted line-through'}`}>{rule.name}</span>
     {rule.tested && (
-      <span className="flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/30 text-emerald-400 border border-emerald-700/30"
+      <span className="flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-sm bg-emerald-900/30 text-emerald-400 border border-emerald-700/30"
         title="Has positive and negative test cases in the detection library">
         <FlaskConical className="w-2.5 h-2.5" />tested
       </span>
     )}
     {rule.source && (
-      <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-border/40 text-cyber-muted font-mono">{rule.source}</span>
+      <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-cyber-border/40 text-cyber-muted font-mono">{rule.source}</span>
     )}
     {rule.severity && <SeverityBadge severity={rule.severity} size="sm" />}
   </div>
@@ -112,21 +112,21 @@ const TechniquePanel: React.FC<{ tech: CoverageTechnique; tactic: CoverageTactic
   const coveredSubs = tech.subtechniques.filter((s) => s.status === 'covered').length;
   return (
     <div className="fixed inset-0 z-50 flex">
-      <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="flex-1 bg-black/50 backdrop-blur-xs" onClick={onClose} />
       <div className="w-full max-w-lg bg-cyber-card border-l border-cyber-border flex flex-col shadow-2xl animate-fade-in">
         <div className="flex items-start justify-between px-5 py-4 border-b border-cyber-border">
           <div>
             <div className="text-[11px] font-mono text-cyber-muted">{tactic.name} · {tech.id}</div>
             <h2 className="text-base font-semibold text-cyber-text">{tech.name}</h2>
             <div className="flex items-center gap-2 mt-1.5 text-xs">
-              <span className={`w-2.5 h-2.5 rounded-sm ${STATUS_DOT[tech.status]}`} />
+              <span className={`w-2.5 h-2.5 rounded-xs ${STATUS_DOT[tech.status]}`} />
               <span className="text-cyber-muted">{STATUS_LABEL[tech.status]}</span>
               {tech.alerts > 0 && (
                 <span className="flex items-center gap-1 text-orange-400"><AlertTriangle className="w-3 h-3" />{tech.alerts} alert(s) in window</span>
               )}
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
+          <button onClick={onClose} className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -140,7 +140,7 @@ const TechniquePanel: React.FC<{ tech: CoverageTechnique; tactic: CoverageTactic
           {tech.platforms && tech.platforms.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {tech.platforms.map((p) => (
-                <span key={p} className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-border/40 text-cyber-muted">{p}</span>
+                <span key={p} className="text-[10px] px-1.5 py-0.5 rounded-sm bg-cyber-border/40 text-cyber-muted">{p}</span>
               ))}
             </div>
           )}
@@ -163,7 +163,7 @@ const TechniquePanel: React.FC<{ tech: CoverageTechnique; tactic: CoverageTactic
                 {tech.subtechniques.map((s) => (
                   <div key={s.id} className="border border-cyber-border/40 rounded-md px-3 py-2">
                     <div className="flex items-center gap-2 text-xs">
-                      <span className={`w-2 h-2 rounded-sm ${STATUS_DOT[s.status]}`} />
+                      <span className={`w-2 h-2 rounded-xs ${STATUS_DOT[s.status]}`} />
                       <span className="font-mono text-cyber-muted">{s.id}</span>
                       <span className="text-cyber-text flex-1 truncate">{s.name}</span>
                       {s.alerts > 0 && <span className="text-orange-400 text-[10px]">{s.alerts} alerts</span>}
@@ -198,7 +198,7 @@ const TechniqueCell = React.memo<{ tech: CoverageTechnique; onClick: () => void 
       type="button"
       onClick={onClick}
       title={`${tech.id} ${tech.name} — ${STATUS_LABEL[tech.status]}${tech.rule_count ? ` · ${tech.rule_count} rule(s)` : ''}`}
-      className={`w-full text-left px-1.5 py-1 rounded border text-[10px] leading-tight transition-all hover:brightness-125 ${STATUS_CELL[tech.status]}`}
+      className={`w-full text-left px-1.5 py-1 rounded-sm border text-[10px] leading-tight transition-all hover:brightness-125 ${STATUS_CELL[tech.status]}`}
     >
       <div className="flex items-center justify-between gap-1">
         <span className="font-mono opacity-75">{tech.id}</span>
@@ -274,7 +274,7 @@ const CoverageView: React.FC<{
         <div className="flex items-center gap-3 text-[11px] text-cyber-muted flex-wrap">
           {(Object.keys(STATUS_LABEL) as CoverageStatus[]).map((st) => (
             <span key={st} className="flex items-center gap-1.5">
-              <span className={`w-2.5 h-2.5 rounded-sm ${STATUS_DOT[st]}`} />{STATUS_LABEL[st]}
+              <span className={`w-2.5 h-2.5 rounded-xs ${STATUS_DOT[st]}`} />{STATUS_LABEL[st]}
             </span>
           ))}
         </div>
@@ -285,13 +285,13 @@ const CoverageView: React.FC<{
 
       {isLoading || !data ? (
         <div className="flex gap-2 overflow-hidden">
-          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="cyber-card w-40 h-96 animate-pulse flex-shrink-0" />)}
+          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="cyber-card w-40 h-96 animate-pulse shrink-0" />)}
         </div>
       ) : (
         <div className="overflow-x-auto pb-2">
           <div className="flex gap-2 min-w-max">
             {tactics.map((tactic) => (
-              <div key={tactic.id} className="w-40 flex-shrink-0 cyber-card flex flex-col">
+              <div key={tactic.id} className="w-40 shrink-0 cyber-card flex flex-col">
                 <div className="px-2 py-2 border-b border-cyber-border">
                   <div className="text-[10px] font-mono text-cyber-muted">{tactic.id}</div>
                   <div className="text-xs font-semibold text-cyber-text leading-tight">{tactic.name}</div>
@@ -376,7 +376,7 @@ const AlertsView: React.FC<{ data: AttackCoverage | undefined }> = ({ data: cove
         <span className="font-medium">Severity:</span>
         {(['critical', 'high', 'medium', 'low'] as Severity[]).map((s) => (
           <span key={s} className="flex items-center gap-1.5">
-            <span className={`w-2.5 h-2.5 rounded-sm ${SEVERITY_DOT[s]}`} />{s.charAt(0).toUpperCase() + s.slice(1)}
+            <span className={`w-2.5 h-2.5 rounded-xs ${SEVERITY_DOT[s]}`} />{s.charAt(0).toUpperCase() + s.slice(1)}
           </span>
         ))}
         <span className="ml-auto"><span className="text-cyber-text font-semibold">{totalHits}</span> recent alerts with a technique</span>
@@ -384,7 +384,7 @@ const AlertsView: React.FC<{ data: AttackCoverage | undefined }> = ({ data: cove
 
       {isLoading || !coverage ? (
         <div className="flex gap-2 overflow-hidden">
-          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="cyber-card w-40 h-72 animate-pulse flex-shrink-0" />)}
+          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="cyber-card w-40 h-72 animate-pulse shrink-0" />)}
         </div>
       ) : (
         <div className="overflow-x-auto pb-2">
@@ -394,7 +394,7 @@ const AlertsView: React.FC<{ data: AttackCoverage | undefined }> = ({ data: cove
               const count = hits.reduce((n, h) => n + h.count, 0);
               const maxSev = hits.reduce<Severity>((m, h) => (RANK[h.maxSeverity] > RANK[m] ? h.maxSeverity : m), 'low');
               return (
-                <div key={tactic.id} className={`w-40 flex-shrink-0 cyber-card flex flex-col ${count ? 'border-cyber-accent/40' : ''}`}>
+                <div key={tactic.id} className={`w-40 shrink-0 cyber-card flex flex-col ${count ? 'border-cyber-accent/40' : ''}`}>
                   <div className="px-2 py-2 border-b border-cyber-border flex items-center justify-between">
                     <div>
                       <div className="text-[10px] font-mono text-cyber-muted">{tactic.id}</div>
@@ -437,7 +437,7 @@ const AlertsView: React.FC<{ data: AttackCoverage | undefined }> = ({ data: cove
               <div key={alert.id} className="px-5 py-3 flex items-center gap-3 text-sm">
                 <SeverityBadge severity={alert.severity} />
                 <span className="flex-1 truncate text-cyber-text">{alert.title}</span>
-                <span className="font-mono text-[11px] text-cyber-muted bg-cyber-bg/60 px-2 py-0.5 rounded">{alert.mitre_technique}</span>
+                <span className="font-mono text-[11px] text-cyber-muted bg-cyber-bg/60 px-2 py-0.5 rounded-sm">{alert.mitre_technique}</span>
                 {alert.mitre_tactic && <span className="text-[11px] text-cyber-muted hidden lg:block">{alert.mitre_tactic}</span>}
               </div>
             ))}

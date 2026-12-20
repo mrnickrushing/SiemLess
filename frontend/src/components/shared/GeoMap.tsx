@@ -144,7 +144,7 @@ const GeoMap: React.FC<GeoMapProps> = ({ sources, className = '' }) => {
             Known location
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#4a9eff] opacity-80" />
+            <span className="w-2.5 h-2.5 rounded-full bg-cyber-low opacity-80" />
             Unknown location
           </div>
           <span className="ml-auto">Bubble size = event volume</span>

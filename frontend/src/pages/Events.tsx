@@ -154,7 +154,7 @@ const Events: React.FC = () => {
               <button
                 key={h}
                 onClick={() => setQuickRange(h)}
-                className="text-[11px] px-2 py-0.5 rounded bg-cyber-border/40 text-cyber-muted hover:text-cyber-accent hover:bg-cyber-border transition-colors font-mono"
+                className="text-[11px] px-2 py-0.5 rounded-sm bg-cyber-border/40 text-cyber-muted hover:text-cyber-accent hover:bg-cyber-border transition-colors font-mono"
               >
                 {h < 24 ? `${h}h` : `${h / 24}d`}
               </button>
@@ -270,7 +270,7 @@ const Events: React.FC = () => {
           <EmptyState title="No events found" description="Try adjusting your filters or time range." />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">{/* relative: keeps the sr-only header inside this scroll box */}
               <table className="w-full min-w-[900px]">
                 <thead>
                   <tr className="border-b border-cyber-border bg-cyber-bg/30">
@@ -301,7 +301,7 @@ const Events: React.FC = () => {
                         {(event.tags ?? []).length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {(event.tags ?? []).slice(0, 2).map((tag) => (
-                              <span key={tag} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 bg-cyber-border/40 text-cyber-muted rounded font-mono">
+                              <span key={tag} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 bg-cyber-border/40 text-cyber-muted rounded-sm font-mono">
                                 <Tag className="w-2.5 h-2.5" />{tag}
                               </span>
                             ))}
@@ -315,7 +315,7 @@ const Events: React.FC = () => {
                       </td>
                       {!readOnly && (
                         <td className="px-4 py-2.5">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/events/${event.id}?triage=1`); }} className="p-1.5 rounded text-cyber-accent hover:bg-cyber-border/40"
+                          <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/events/${event.id}?triage=1`); }} className="p-1.5 rounded-sm text-cyber-accent hover:bg-cyber-border/40"
                             title="Ask AI what this is and how to fix it" aria-label={`AI triage: ${event.message || event.category}`}><Sparkles className="w-4 h-4" /></button>
                         </td>
                       )}

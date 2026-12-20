@@ -34,7 +34,7 @@ const SOURCE_STYLE: Record<RuleSource, string> = {
 };
 
 export const SourceBadge: React.FC<{ source?: RuleSource }> = ({ source = 'custom' }) => (
-  <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${SOURCE_STYLE[source] ?? SOURCE_STYLE.custom}`}>
+  <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-sm border ${SOURCE_STYLE[source] ?? SOURCE_STYLE.custom}`}>
     {source}
   </span>
 );
@@ -48,7 +48,7 @@ export const TechniqueChips: React.FC<{ rule: CorrelationRule }> = ({ rule }) =>
     <div className="flex flex-wrap gap-1 max-w-[180px]">
       {techs.map((t) => (
         <a key={t} href={`https://attack.mitre.org/techniques/${t.replace('.', '/')}/`} target="_blank" rel="noreferrer"
-          className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-900/30 text-purple-400 border border-purple-700/30 hover:bg-purple-900/50">
+          className="text-[10px] font-mono px-1.5 py-0.5 rounded-sm bg-purple-900/30 text-purple-400 border border-purple-700/30 hover:bg-purple-900/50">
           {t}
         </a>
       ))}
@@ -60,11 +60,11 @@ const Modal: React.FC<{ title: string; onClose: () => void; wide?: boolean; chil
   title, onClose, wide, children,
 }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center">
-    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
     <div className={`relative bg-cyber-card border border-cyber-border rounded-xl shadow-2xl w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} max-h-[90vh] flex flex-col mx-4 animate-fade-in`}>
-      <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border flex-shrink-0">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border shrink-0">
         <h2 className="text-base font-semibold text-cyber-text">{title}</h2>
-        <button onClick={onClose} className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
+        <button onClick={onClose} className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40">
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -175,7 +175,7 @@ export const SigmaImportModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
         {error && (
           <div className="text-xs text-cyber-danger bg-red-900/10 border border-red-700/30 rounded-lg p-3 flex gap-2">
-            <XCircle className="w-4 h-4 flex-shrink-0" /> Not convertible: {error}
+            <XCircle className="w-4 h-4 shrink-0" /> Not convertible: {error}
           </div>
         )}
 
@@ -194,14 +194,14 @@ export const SigmaImportModal: React.FC<{ onClose: () => void }> = ({ onClose })
                     : <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
                   <span className="font-medium text-cyber-text flex-1">{r.name}</span>
                   <span className="text-[10px] font-mono text-cyber-muted">{r.rule_uid}</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${r.enabled ? 'bg-emerald-900/30 text-emerald-400' : 'bg-slate-700/40 text-slate-300'}`}>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-sm ${r.enabled ? 'bg-emerald-900/30 text-emerald-400' : 'bg-slate-700/40 text-slate-300'}`}>
                     {r.enabled ? 'enabled' : 'disabled'}
                   </span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-border/40 text-cyber-muted">{r.status}</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-cyber-border/40 text-cyber-muted">{r.status}</span>
                 </div>
                 {r.reason && <p className="text-xs text-yellow-400 mt-1">{r.reason}</p>}
                 {r.warnings.map((w) => (
-                  <p key={w} className="text-xs text-yellow-400/90 mt-1 flex gap-1.5"><AlertTriangle className="w-3 h-3 mt-0.5 flex-shrink-0" />{w}</p>
+                  <p key={w} className="text-xs text-yellow-400/90 mt-1 flex gap-1.5"><AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{w}</p>
                 ))}
                 {r.rule && (
                   <div className="mt-2">
@@ -210,7 +210,7 @@ export const SigmaImportModal: React.FC<{ onClose: () => void }> = ({ onClose })
                       {expanded === r.rule_uid ? 'Hide' : 'Show'} converted condition
                     </button>
                     {expanded === r.rule_uid && (
-                      <pre className="mt-2 text-[11px] font-mono bg-cyber-bg/60 border border-cyber-border/40 rounded p-2 overflow-x-auto text-cyber-text">
+                      <pre className="mt-2 text-[11px] font-mono bg-cyber-bg/60 border border-cyber-border/40 rounded-sm p-2 overflow-x-auto text-cyber-text">
                         {JSON.stringify({
                           condition: r.rule.condition,
                           threshold: r.rule.threshold,
