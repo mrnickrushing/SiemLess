@@ -11,6 +11,8 @@ from app.services.connectors.base import BaseConnector
 logger = logging.getLogger(__name__)
 
 
+LATE_ARRIVAL_WINDOW = timedelta(minutes=30)
+SEEN_TTL_SECONDS = 6 * 3600
 _AZURE_LEVEL_SEVERITY = {"critical": "critical", "error": "high", "warning": "medium"}
 
 
@@ -69,7 +71,15 @@ class AzureActivityConnector(BaseConnector):
         subscription_id = self.config.get("subscription_id", "")
         monitor_client = MonitorManagementClient(credential, subscription_id)
 
+        from app.services.redis_client import redis_client
+
+        # Azure publishes activity records 3-20 minutes late, so each poll looks back
+        # past the last one and skips what it already stored (by eventDataId, in Redis).
+        # Without Redis there is nothing to dedupe with, so no look-back.
+        dedupe = await redis_client.available()
         start_time = since or (datetime.now(timezone.utc) - timedelta(minutes=10))
+        if dedupe:
+            start_time -= LATE_ARRIVAL_WINDOW
         filter_str = (
             f"eventTimestamp ge '{start_time.isoformat()}'"
         )
@@ -81,10 +91,18 @@ class AzureActivityConnector(BaseConnector):
                 None,
                 lambda: list(monitor_client.activity_logs.list(filter=filter_str)),
             )
-            for log in activity_logs[:100]:
+            for log in activity_logs:
+                seen_key = None
+                event_id = getattr(log, "event_data_id", None)
+                if dedupe and event_id:
+                    seen_key = f"azure-activity-seen:{subscription_id}:{event_id}"
+                    if await redis_client.get(seen_key):
+                        continue
                 try:
                     await store_event(db, activity_log_to_event(log))
                     count += 1
+                    if seen_key:
+                        await redis_client.set(seen_key, "1", ex=SEEN_TTL_SECONDS)
                 except Exception as exc:
                     logger.debug("Azure event storage failed: %s", exc)
         except Exception as exc:
