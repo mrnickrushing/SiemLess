@@ -75,7 +75,8 @@ class AzureActivityConnector(BaseConnector):
 
         # Azure publishes activity records 3-20 minutes late, so each poll looks back
         # past the last one and skips what it already stored (by eventDataId, in Redis).
-        # Without Redis there is nothing to dedupe with, so no look-back.
+        # shortcut: without Redis there is no dedupe, so no look-back and late records
+        # can be missed; upgrade to a stored eventDataId column if that matters.
         dedupe = await redis_client.available()
         start_time = since or (datetime.now(timezone.utc) - timedelta(minutes=10))
         if dedupe:
@@ -104,7 +105,11 @@ class AzureActivityConnector(BaseConnector):
                     if seen_key:
                         await redis_client.set(seen_key, "1", ex=SEEN_TTL_SECONDS)
                 except Exception as exc:
-                    logger.debug("Azure event storage failed: %s", exc)
+                    if dedupe:
+                        # fail the poll so the checkpoint stays put; the retry skips
+                        # what was already stored
+                        raise
+                    logger.warning("Azure event storage failed: %s", exc)
         except Exception as exc:
             logger.error("Azure activity log polling failed: %s", exc)
             raise

@@ -79,3 +79,23 @@ async def test_poll_looks_back_stores_every_page_and_skips_seen(monkeypatch):
     assert (since - timedelta(minutes=30)).isoformat() in filters[0]
     assert await connector.poll(None, since) == 0  # all seen already
     assert len(stored) == 150
+
+    # a storage failure fails the poll (checkpoint stays) and the retry skips stored ids
+    logs.append(EventData.deserialize({"eventDataId": "new-1"}))
+    logs.append(EventData.deserialize({"eventDataId": "new-2"}))
+
+    async def failing(_db, event):
+        if len(stored) == 151:
+            raise RuntimeError("db down")
+        stored.append(event)
+
+    monkeypatch.setattr(event_store, "store_event", failing)
+    try:
+        await connector.poll(None, since)
+        raise AssertionError("poll should have failed")
+    except RuntimeError:
+        pass
+    monkeypatch.setattr(event_store, "store_event", store)
+    assert await connector.poll(None, since) == 1
+    assert len(stored) == 152
+
