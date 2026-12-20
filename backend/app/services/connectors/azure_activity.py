@@ -11,6 +11,32 @@ from app.services.connectors.base import BaseConnector
 logger = logging.getLogger(__name__)
 
 
+LATE_ARRIVAL_WINDOW = timedelta(minutes=30)
+SEEN_TTL_SECONDS = 6 * 3600
+_AZURE_LEVEL_SEVERITY = {"critical": "critical", "error": "high", "warning": "medium"}
+
+
+def activity_log_to_event(log) -> dict:
+    """Map an azure-mgmt-monitor EventData to an event. Its fields are SDK model
+    objects (LocalizableString, HttpRequestInfo), not dicts."""
+    operation = getattr(log, "operation_name", None)
+    http_request = getattr(log, "http_request", None)
+    level = str(getattr(log, "level", "") or "").lower()
+    return {
+        "raw_log": str(log),
+        "log_source": "azure_activity",
+        "log_type": "azure",
+        "category": "system",
+        "severity": _AZURE_LEVEL_SEVERITY.get(level, "low"),
+        "timestamp": getattr(log, "event_timestamp", None),
+        "message": getattr(operation, "localized_value", None)
+        or getattr(operation, "value", None)
+        or "Azure activity",
+        "user": getattr(log, "caller", None),
+        "source_ip": getattr(http_request, "client_ip_address", None),
+    }
+
+
 class AzureActivityConnector(BaseConnector):
 
     async def poll(self, db: AsyncSession, since: Optional[datetime] = None) -> int:
@@ -45,7 +71,16 @@ class AzureActivityConnector(BaseConnector):
         subscription_id = self.config.get("subscription_id", "")
         monitor_client = MonitorManagementClient(credential, subscription_id)
 
+        from app.services.redis_client import redis_client
+
+        # Azure publishes activity records 3-20 minutes late, so each poll looks back
+        # past the last one and skips what it already stored (by eventDataId, in Redis).
+        # shortcut: without Redis there is no dedupe, so no look-back and late records
+        # can be missed; upgrade to a stored eventDataId column if that matters.
+        dedupe = await redis_client.available()
         start_time = since or (datetime.now(timezone.utc) - timedelta(minutes=10))
+        if dedupe:
+            start_time -= LATE_ARRIVAL_WINDOW
         filter_str = (
             f"eventTimestamp ge '{start_time.isoformat()}'"
         )
@@ -57,22 +92,24 @@ class AzureActivityConnector(BaseConnector):
                 None,
                 lambda: list(monitor_client.activity_logs.list(filter=filter_str)),
             )
-            for log in activity_logs[:100]:
+            for log in activity_logs:
+                seen_key = None
+                event_id = getattr(log, "event_data_id", None)
+                if dedupe and event_id:
+                    seen_key = f"azure-activity-seen:{subscription_id}:{event_id}"
+                    if await redis_client.get(seen_key):
+                        continue
                 try:
-                    await store_event(db, {
-                        "raw_log": str(log),
-                        "log_source": "azure_activity",
-                        "log_type": "azure",
-                        "category": "system",
-                        "severity": "low",
-                        "timestamp": getattr(log, "event_timestamp", None),
-                        "message": getattr(log, "operation_name", {}).get("value", "Azure activity"),
-                        "user": getattr(getattr(log, "caller", None), "", None),
-                        "source_ip": getattr(log, "http_request", {}).get("client_ip_address"),
-                    })
+                    await store_event(db, activity_log_to_event(log))
                     count += 1
+                    if seen_key:
+                        await redis_client.set(seen_key, "1", ex=SEEN_TTL_SECONDS)
                 except Exception as exc:
-                    logger.debug("Azure event storage failed: %s", exc)
+                    if dedupe:
+                        # fail the poll so the checkpoint stays put; the retry skips
+                        # what was already stored
+                        raise
+                    logger.warning("Azure event storage failed: %s", exc)
         except Exception as exc:
             logger.error("Azure activity log polling failed: %s", exc)
             raise
