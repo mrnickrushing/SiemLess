@@ -52,7 +52,7 @@ export const EventTriageCard: React.FC<{ eventId: string; start?: boolean }> = (
           {r.check_first.length > 0 && <Part title="Check first"><ul className="list-disc pl-5 space-y-1">{r.check_first.map((t, i) => <li key={i}>{t}</li>)}</ul></Part>}
           {r.how_to_fix.length > 0 && <Part title="How to fix it"><ol className="list-decimal pl-5 space-y-2.5">{r.how_to_fix.map((s, i) => (
             <li key={i}>{s.step}
-              {s.command && <pre className="mt-1 text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 whitespace-pre-wrap break-all">{s.command}</pre>}
+              {s.command && <pre className="mt-1 text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 whitespace-pre-wrap break-all">{s.command}</pre>}
               {s.caution && <p className="text-xs text-orange-400 mt-1">{s.caution}</p>}
             </li>))}</ol></Part>}
           {r.alerts.length > 0 && <Part title="Alerts with this event"><ul className="space-y-1">{r.alerts.map((x) => <li key={x.id}><Link to={`/alerts?alert=${x.id}`} className="text-cyber-accent hover:underline">{x.title}</Link></li>)}</ul></Part>}

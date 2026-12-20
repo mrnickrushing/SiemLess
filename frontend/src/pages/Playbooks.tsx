@@ -36,7 +36,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 function Badge({ status }: { status: string }) {
   return (
-    <span className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${STATUS_STYLE[status] ?? 'bg-red-400/10 text-red-400'}`}>
+    <span className={`text-[11px] px-1.5 py-0.5 rounded-sm font-medium ${STATUS_STYLE[status] ?? 'bg-red-400/10 text-red-400'}`}>
       {status.replace('_', ' ')}
     </span>
   );
@@ -75,7 +75,7 @@ const ApprovalsPanel: React.FC<{ readOnly: boolean }> = ({ readOnly }) => {
         {data.map((a) => (
           <div key={a.id} className="px-5 py-3 space-y-2">
             <div className="flex items-center gap-3">
-              <PauseCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+              <PauseCircle className="w-4 h-4 text-amber-400 shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-cyber-text">{a.title}</p>
                 <p className="text-xs text-cyber-muted">
@@ -95,7 +95,7 @@ const ApprovalsPanel: React.FC<{ readOnly: boolean }> = ({ readOnly }) => {
             {a.plan?.length > 0 && (
               <details className="text-xs">
                 <summary className="cursor-pointer text-cyber-muted">What approval will do ({a.plan.length} action{a.plan.length !== 1 ? 's' : ''})</summary>
-                <pre className="mt-2 p-2 bg-cyber-bg/60 rounded overflow-x-auto text-[11px] text-cyber-text">{JSON.stringify(a.plan, null, 2)}</pre>
+                <pre className="mt-2 p-2 bg-cyber-bg/60 rounded-sm overflow-x-auto text-[11px] text-cyber-text">{JSON.stringify(a.plan, null, 2)}</pre>
               </details>
             )}
           </div>
@@ -151,7 +151,7 @@ const PlaybookDetail: React.FC<{ pb: SoarPlaybook }> = ({ pb }) => {
             const gate = s.action === 'approval';
             return (
               <li key={s.id ?? i}
-                  className={`flex items-start gap-2 text-xs px-2 py-1.5 rounded ${gate ? 'bg-amber-400/10 border border-amber-400/40' : ''}`}>
+                  className={`flex items-start gap-2 text-xs px-2 py-1.5 rounded-sm ${gate ? 'bg-amber-400/10 border border-amber-400/40' : ''}`}>
                 <span className="text-cyber-muted w-5 text-right">{i + 1}.</span>
                 {gate ? <Hand className="w-3.5 h-3.5 text-amber-400 mt-0.5" /> : <Zap className="w-3.5 h-3.5 text-cyber-accent mt-0.5" />}
                 <div className="min-w-0">
@@ -236,14 +236,14 @@ const Playbooks: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium text-cyber-text">{pb.name}</p>
-                        <span className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${pb.mode === 'live' ? 'bg-red-500/15 text-red-400' : 'bg-sky-400/10 text-sky-400'}`}>
+                        <span className={`text-[11px] px-1.5 py-0.5 rounded-sm font-semibold ${pb.mode === 'live' ? 'bg-red-500/15 text-red-400' : 'bg-sky-400/10 text-sky-400'}`}>
                           {pb.mode === 'live' ? 'LIVE' : 'DRY RUN'}
                         </span>
-                        {!pb.enabled && <span className="text-[11px] px-1.5 py-0.5 rounded bg-cyber-border/30 text-cyber-muted">disabled</span>}
+                        {!pb.enabled && <span className="text-[11px] px-1.5 py-0.5 rounded-sm bg-cyber-border/30 text-cyber-muted">disabled</span>}
                         {pb.attack.map((t) => (
-                          <span key={t} className="text-[11px] px-1.5 py-0.5 rounded bg-purple-400/10 text-purple-300 font-mono">{t}</span>
+                          <span key={t} className="text-[11px] px-1.5 py-0.5 rounded-sm bg-purple-400/10 text-purple-300 font-mono">{t}</span>
                         ))}
-                        {pb.pending_approvals > 0 && <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-400">{pb.pending_approvals} awaiting approval</span>}
+                        {pb.pending_approvals > 0 && <span className="text-[11px] px-1.5 py-0.5 rounded-sm bg-amber-400/15 text-amber-400">{pb.pending_approvals} awaiting approval</span>}
                       </div>
                       {pb.description && <p className="text-xs text-cyber-muted mt-1 line-clamp-2">{pb.description}</p>}
                       <div className="flex items-center gap-4 mt-1 text-xs text-cyber-muted flex-wrap">

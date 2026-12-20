@@ -39,7 +39,7 @@ const Pagination: React.FC<PaginationProps> = ({ page, pages, total, pageSize, o
         <button
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
-          className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -65,7 +65,7 @@ const Pagination: React.FC<PaginationProps> = ({ page, pages, total, pageSize, o
         <button
           onClick={() => onPageChange(page + 1)}
           disabled={page >= pages}
-          className="p-1.5 rounded text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text hover:bg-cyber-border/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <ChevronRight className="w-4 h-4" />
         </button>

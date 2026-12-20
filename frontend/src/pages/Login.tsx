@@ -74,7 +74,7 @@ export default function Login({ onSuccess }: Props) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0f1117] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-cyber-bg flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="flex items-center justify-center gap-3 mb-3">
@@ -110,7 +110,7 @@ export default function Login({ onSuccess }: Props) {
             <button
               onClick={handleDemo}
               disabled={demoLoading}
-              className="mt-4 w-full flex items-center justify-center gap-2 bg-[#2dd4aa] hover:bg-[#1ab894] disabled:opacity-50 text-black font-semibold py-2.5 rounded-lg transition-colors text-sm"
+              className="mt-4 w-full flex items-center justify-center gap-2 bg-[#2dd4aa] hover:bg-cyber-accent-dim disabled:opacity-50 text-black font-semibold py-2.5 rounded-lg transition-colors text-sm"
             >
               <PlayCircle size={18} />
               {demoLoading ? 'Opening the demo…' : 'Explore the demo'}
@@ -121,7 +121,7 @@ export default function Login({ onSuccess }: Props) {
           </div>
         )}
 
-        <div className="bg-[#1a1f2e] border border-gray-800 rounded-xl p-8 shadow-2xl">
+        <div className="bg-cyber-card border border-gray-800 rounded-xl p-8 shadow-2xl">
           <h2 className="text-white text-xl font-semibold mb-6">{demo.enabled ? 'Analyst sign in' : 'Sign in'}</h2>
 
           {error && (
@@ -140,7 +140,7 @@ export default function Login({ onSuccess }: Props) {
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 autoComplete="username"
-                className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#2dd4aa] transition-colors"
+                className="w-full bg-cyber-bg border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-hidden focus:border-[#2dd4aa] transition-colors"
               />
             </div>
 
@@ -153,7 +153,7 @@ export default function Login({ onSuccess }: Props) {
                 onChange={(e) => setOrganization(e.target.value)}
                 autoComplete="organization"
                 placeholder="Organization slug"
-                className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#2dd4aa] transition-colors"
+                className="w-full bg-cyber-bg border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-hidden focus:border-[#2dd4aa] transition-colors"
               />
               <p className="mt-1 text-xs text-gray-500">Only required when the same username exists in more than one organization.</p>
             </div>
@@ -168,7 +168,7 @@ export default function Login({ onSuccess }: Props) {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   autoComplete="current-password"
-                  className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 pr-10 text-white text-sm focus:outline-none focus:border-[#2dd4aa] transition-colors"
+                  className="w-full bg-cyber-bg border border-gray-700 rounded-lg px-4 py-2.5 pr-10 text-white text-sm focus:outline-hidden focus:border-[#2dd4aa] transition-colors"
                 />
                 <button
                   type="button"
@@ -193,7 +193,7 @@ export default function Login({ onSuccess }: Props) {
                   inputMode="text"
                   autoComplete="one-time-code"
                   placeholder="123456 or a recovery code"
-                  className="w-full bg-[#0f1117] border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm font-mono tracking-widest focus:outline-none focus:border-[#2dd4aa] transition-colors"
+                  className="w-full bg-cyber-bg border border-gray-700 rounded-lg px-4 py-2.5 text-white text-sm font-mono tracking-widest focus:outline-hidden focus:border-[#2dd4aa] transition-colors"
                 />
               </div>
             )}
@@ -201,7 +201,7 @@ export default function Login({ onSuccess }: Props) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#2dd4aa] hover:bg-[#1ab894] disabled:opacity-50 disabled:cursor-not-allowed text-black font-semibold py-2.5 rounded-lg transition-colors text-sm"
+              className="w-full bg-[#2dd4aa] hover:bg-cyber-accent-dim disabled:opacity-50 disabled:cursor-not-allowed text-black font-semibold py-2.5 rounded-lg transition-colors text-sm"
             >
               {loading ? 'Signing in…' : 'Sign in'}
             </button>
@@ -214,7 +214,7 @@ export default function Login({ onSuccess }: Props) {
                   <div className="w-full border-t border-gray-700" />
                 </div>
                 <div className="relative flex justify-center text-xs">
-                  <span className="bg-[#1a1f2e] px-2 text-gray-500">Or sign in with</span>
+                  <span className="bg-cyber-card px-2 text-gray-500">Or sign in with</span>
                 </div>
               </div>
               <div className="mt-4 space-y-2">
@@ -222,7 +222,7 @@ export default function Login({ onSuccess }: Props) {
                   <button
                     key={provider.provider_name}
                     onClick={() => initiateSSOLogin(provider.provider_name)}
-                    className="w-full flex items-center justify-center gap-2 bg-[#0f1117] border border-gray-700 hover:border-[#2dd4aa]/50 text-white py-2.5 rounded-lg text-sm font-medium transition-colors"
+                    className="w-full flex items-center justify-center gap-2 bg-cyber-bg border border-gray-700 hover:border-[#2dd4aa]/50 text-white py-2.5 rounded-lg text-sm font-medium transition-colors"
                   >
                     <LogIn size={16} className="text-[#2dd4aa]" />
                     Sign in with {provider.provider_name}

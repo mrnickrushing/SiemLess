@@ -334,7 +334,7 @@ const UEBA: React.FC = () => {
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
                         {(profile.known_source_ips ?? []).slice(0, 3).map((ip) => (
-                          <span key={ip} className="text-xs font-mono text-cyber-muted bg-cyber-border/20 px-1.5 py-0.5 rounded">
+                          <span key={ip} className="text-xs font-mono text-cyber-muted bg-cyber-border/20 px-1.5 py-0.5 rounded-sm">
                             {ip}
                           </span>
                         ))}
@@ -356,7 +356,7 @@ const UEBA: React.FC = () => {
                         {Array.from({ length: 24 }, (_, h) => (
                           <div
                             key={h}
-                            className={`w-1 h-3 rounded-sm ${
+                            className={`w-1 h-3 rounded-xs ${
                               (profile.typical_hours ?? []).includes(h)
                                 ? 'bg-cyber-accent'
                                 : 'bg-cyber-border/40'

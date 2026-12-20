@@ -8,7 +8,7 @@ const OPEN: RemoteStatus[] = ['waiting', 'sent', 'running'];
 const STATUS: Record<RemoteStatus, [string, string]> = { waiting: ['Waiting for the computer', 'text-yellow-400'], sent: ['Passed on', 'text-yellow-400'], running: ['Going on now', 'text-yellow-400'], done: ['Done', 'text-green-400'], failed: ['Failed', 'text-red-400'], refused: ['Refused by the agent', 'text-red-400'], expired: ['Not answered in time', 'text-cyber-muted'], stopped: ['Stopped', 'text-cyber-muted'] };
 const DOES = { restart: 'Restart', run: 'Run', reboot: 'Reboot', session: '' };
 const title = (u: RemoteUse) => (u.kind === 'session' ? (u.target.startsWith('terminal') ? 'Terminal' : u.target ? `Tunnel to ${u.target.replace(/^tunnel /, '')}` : 'Session') : `${DOES[u.kind]} ${u.target}`.trim());
-const Code: React.FC<{ children: string; wrap?: boolean }> = ({ children, wrap }) => <pre className={`text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto select-all ${wrap ? 'whitespace-pre-wrap break-all' : ''}`}>{children}</pre>;
+const Code: React.FC<{ children: string; wrap?: boolean }> = ({ children, wrap }) => <pre className={`text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 overflow-x-auto select-all ${wrap ? 'whitespace-pre-wrap break-all' : ''}`}>{children}</pre>;
 
 const Session: React.FC<{ c: RemoteComputer; uses: RemoteUse[]; on: boolean }> = ({ c, uses, on }) => {
   const qc = useQueryClient(), [why, setWhy] = useState('');
@@ -21,7 +21,7 @@ const Session: React.FC<{ c: RemoteComputer; uses: RemoteUse[]; on: boolean }> =
       {c.offers.tunnels.map((t) => <Code wrap key={t}>{`siemless-agent remote tunnel NAME ${make.data.code} ${t}`}</Code>)}</div>);
   return (
     <form className="flex flex-wrap gap-2 items-center" onSubmit={(e) => { e.preventDefault(); make.mutate(); }}>
-      <input className="cyber-input text-sm flex-1 min-w-[12rem]" aria-label={`Why you need a session on ${c.hostname}`} placeholder="Why" value={why} maxLength={500} disabled={!on} onChange={(e) => setWhy(e.target.value)} />
+      <input className="cyber-input text-sm flex-1 min-w-48" aria-label={`Why you need a session on ${c.hostname}`} placeholder="Why" value={why} maxLength={500} disabled={!on} onChange={(e) => setWhy(e.target.value)} />
       <button type="submit" className="cyber-btn-secondary text-sm" disabled={!on || why.trim().length < 3 || make.isPending}>Make a code for a session</button>
       {make.error && <p className="text-xs text-red-400 w-full" role="alert">{message(make.error)}</p>}
     </form>);
@@ -50,19 +50,19 @@ export const RemoteView: React.FC = () => {
       {d.computers.length > 0 ? <div className="grid gap-3 lg:grid-cols-2 items-start">{d.computers.map((c) => (
         <section key={c.id} className="cyber-card p-4 space-y-3 min-w-0" aria-label={c.hostname ?? 'Computer'}>
           <h2 className="flex gap-3 items-baseline"><span className="text-sm font-semibold text-cyber-text break-all">{c.hostname ?? 'Computer'}</span><span className={`ml-auto text-xs ${c.online ? 'text-green-400' : 'text-cyber-muted'}`}>{c.online ? 'Online' : 'Offline'}</span></h2>
-          <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{([['Services', c.offers.services.join(', ')], ['Commands', c.offers.commands.join(', ')], ['Reboot', c.offers.reboot ? 'Allowed' : ''], ['Terminal', c.offers.terminal ? 'Allowed' : ''], ['Tunnels to', c.offers.tunnels.join(', ')], ['Phones', c.offers.phones.join(', ')], ['Computers', c.offers.computers.join(', ')]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text break-words min-w-0">{v}</dd></React.Fragment>)}</dl>
+          <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{([['Services', c.offers.services.join(', ')], ['Commands', c.offers.commands.join(', ')], ['Reboot', c.offers.reboot ? 'Allowed' : ''], ['Terminal', c.offers.terminal ? 'Allowed' : ''], ['Tunnels to', c.offers.tunnels.join(', ')], ['Phones', c.offers.phones.join(', ')], ['Computers', c.offers.computers.join(', ')]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text wrap-break-word min-w-0">{v}</dd></React.Fragment>)}</dl>
           {d.may_use && <Session c={c} uses={d.uses} on={c.online} />}
         </section>))}</div> : <p className="cyber-card p-5 text-sm text-cyber-muted">No computer allows remote control.</p>}
       <Setup />
       {stop.error && <p className="text-sm text-red-400" role="alert">{message(stop.error)}</p>}
       {d.uses.length > 0 && <section className="cyber-card" aria-label="What was done"><h2 className="text-sm font-semibold text-cyber-text px-4 pt-4 pb-2">What was done</h2><ul>{d.uses.map((u) => (
         <li key={u.id} className="border-t border-cyber-border/50 px-4 py-3 text-xs">
-          <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline"><button type="button" aria-expanded={open === u.id} onClick={() => setOpen(open === u.id ? '' : u.id)} className="text-sm text-left text-cyber-text hover:text-cyber-accent break-words">{title(u)}<span className="text-cyber-muted"> on {u.host || 'a removed computer'}</span></button>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline"><button type="button" aria-expanded={open === u.id} onClick={() => setOpen(open === u.id ? '' : u.id)} className="text-sm text-left text-cyber-text hover:text-cyber-accent wrap-break-word">{title(u)}<span className="text-cyber-muted"> on {u.host || 'a removed computer'}</span></button>
             <span className={`sm:ml-auto ${STATUS[u.status][1]}`}>{STATUS[u.status][0]}{u.status === 'stopped' && u.stopped_by ? ` by ${u.stopped_by}` : ''}</span><span className="text-cyber-muted">{when(u.created_at)}</span>
             {OPEN.includes(u.status) && (u.kind === 'session' || u.status === 'sent') && <button type="button" className="text-red-400 hover:underline" disabled={stop.isPending} onClick={() => stop.mutate(u.id)}>{u.kind === 'session' ? 'Stop' : 'Take back'}</button>}</div>
           {open === u.id && <div className="mt-2 space-y-2">
-            <p className="text-cyber-muted break-words">{[`Asked for by ${u.requested_by}`, u.approver && `approved by ${u.approver}`, u.began_at && u.ended_at && `lasted ${span((+new Date(u.ended_at) - +new Date(u.began_at)) / 1000)}`, u.kind === 'session' && u.transferred_kb > 0 && `${u.transferred_kb} kB passed on, encrypted`].filter(Boolean).join(', ')}. Reason: {u.reason}</p>
-            {u.output.trim() && <pre className="font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto max-h-80 whitespace-pre-wrap break-words">{u.output.trim()}</pre>}</div>}
+            <p className="text-cyber-muted wrap-break-word">{[`Asked for by ${u.requested_by}`, u.approver && `approved by ${u.approver}`, u.began_at && u.ended_at && `lasted ${span((+new Date(u.ended_at) - +new Date(u.began_at)) / 1000)}`, u.kind === 'session' && u.transferred_kb > 0 && `${u.transferred_kb} kB passed on, encrypted`].filter(Boolean).join(', ')}. Reason: {u.reason}</p>
+            {u.output.trim() && <pre className="font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 overflow-x-auto max-h-80 whitespace-pre-wrap wrap-break-word">{u.output.trim()}</pre>}</div>}
         </li>))}</ul></section>}
     </div>
   );

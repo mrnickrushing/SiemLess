@@ -28,7 +28,7 @@ type BackendEvent = SecurityEvent & {
 
 const FieldRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
   <div className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-4 py-2.5 border-b border-cyber-border/40 last:border-0">
-    <span className="text-xs font-medium text-cyber-muted uppercase tracking-wider sm:w-44 flex-shrink-0">
+    <span className="text-xs font-medium text-cyber-muted uppercase tracking-wider sm:w-44 shrink-0">
       {label}
     </span>
     <span className="text-sm text-cyber-text font-mono flex-1 break-all">{value}</span>
@@ -46,7 +46,7 @@ const CopyButton: React.FC<{ value: string }> = ({ value }) => {
   return (
     <button
       onClick={handleCopy}
-      className="ml-2 p-1 rounded text-cyber-muted hover:text-cyber-accent transition-colors"
+      className="ml-2 p-1 rounded-sm text-cyber-muted hover:text-cyber-accent transition-colors"
       title="Copy to clipboard"
     >
       {copied ? <Check className="w-3.5 h-3.5 text-cyber-accent" /> : <Copy className="w-3.5 h-3.5" />}
@@ -211,7 +211,7 @@ const EventDetailPage: React.FC = () => {
               </h2>
               <div className="flex flex-wrap gap-2">
                 {(event.tags ?? []).map((tag) => (
-                  <span key={tag} className="text-xs px-2 py-1 bg-cyber-border/40 text-cyber-muted border border-cyber-border/50 rounded font-mono">
+                  <span key={tag} className="text-xs px-2 py-1 bg-cyber-border/40 text-cyber-muted border border-cyber-border/50 rounded-sm font-mono">
                     {tag}
                   </span>
                 ))}

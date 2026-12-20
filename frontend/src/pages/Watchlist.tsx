@@ -72,7 +72,7 @@ const AddForm: React.FC<{ onClose: () => void; onSaved: () => void }> = ({ onClo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
       <div className="cyber-card w-full max-w-lg mx-4">
         <div className="flex items-center justify-between px-5 py-4 border-b border-cyber-border">
           <h2 className="text-sm font-semibold text-cyber-text">Add Watchlist Entry</h2>
@@ -297,7 +297,7 @@ const Watchlist: React.FC = () => {
                         {item.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 bg-cyber-border/40 text-cyber-muted rounded font-mono"
+                            className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 bg-cyber-border/40 text-cyber-muted rounded-sm font-mono"
                           >
                             <Tag className="w-2.5 h-2.5" />
                             {tag}
@@ -320,7 +320,7 @@ const Watchlist: React.FC = () => {
                     <button
                       onClick={() => setDeleting(item)}
                       title="Remove"
-                      className="p-1.5 text-cyber-muted hover:text-cyber-danger rounded transition-colors"
+                      className="p-1.5 text-cyber-muted hover:text-cyber-danger rounded-sm transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

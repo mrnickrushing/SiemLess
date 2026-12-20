@@ -26,7 +26,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onCancel} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onCancel} />
       <div className="relative bg-cyber-card border border-cyber-border rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 animate-fade-in">
         <button
           onClick={onCancel}
@@ -36,7 +36,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </button>
         <div className="flex items-start gap-4">
           <div
-            className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
               danger ? 'bg-red-900/30' : 'bg-yellow-900/30'
             }`}
           >

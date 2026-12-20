@@ -60,7 +60,7 @@ const DemoBanner: React.FC = () => {
       </span>
       {running ? (
         <span className="flex items-center gap-1.5 min-w-0">
-          <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse flex-shrink-0" />
+          <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse shrink-0" />
           <span className="truncate">
             Replaying <strong>{scenarioName}</strong> — step {status.step_index}/{status.step_total}: {status.current_step}
           </span>

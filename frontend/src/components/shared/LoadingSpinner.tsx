@@ -20,7 +20,7 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({ size = 'md', cla
 };
 
 export const LoadingSkeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div className={`animate-pulse bg-cyber-border rounded ${className}`} />
+  <div className={`animate-pulse bg-cyber-border rounded-sm ${className}`} />
 );
 
 export const TableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({
@@ -45,7 +45,7 @@ export const CardSkeleton: React.FC = () => (
   <div className="bg-cyber-card border border-cyber-border rounded-lg p-6 animate-pulse">
     <div className="flex justify-between items-start mb-4">
       <LoadingSkeleton className="h-4 w-32" />
-      <LoadingSkeleton className="h-8 w-8 rounded" />
+      <LoadingSkeleton className="h-8 w-8 rounded-sm" />
     </div>
     <LoadingSkeleton className="h-8 w-24 mb-2" />
     <LoadingSkeleton className="h-3 w-48" />

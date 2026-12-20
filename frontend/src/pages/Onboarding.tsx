@@ -126,7 +126,7 @@ function CopyBlock({ text }: { text: string }) {
       >
         <Copy className="w-3 h-3" /> {copied ? 'Copied' : 'Copy'}
       </button>
-      <pre className="bg-cyber-bg border border-cyber-border rounded p-3 pr-20 text-xs font-mono text-cyber-text overflow-x-auto whitespace-pre">{text}</pre>
+      <pre className="bg-cyber-bg border border-cyber-border rounded-sm p-3 pr-20 text-xs font-mono text-cyber-text overflow-x-auto whitespace-pre">{text}</pre>
     </div>
   );
 }
@@ -231,7 +231,7 @@ export default function Onboarding() {
               <p className="text-xs text-cyber-muted mt-1">{s.blurb}</p>
             </button>
           ))}
-          <Link to="/connectors" className="text-left p-3 rounded border border-dashed border-cyber-border hover:border-cyber-accent/50">
+          <Link to="/connectors" className="text-left p-3 rounded-sm border border-dashed border-cyber-border hover:border-cyber-accent/50">
             <div className="flex items-center gap-2 text-sm font-medium text-cyber-text"><Cloud className="w-5 h-5" />Cloud & identity APIs</div>
             <p className="text-xs text-cyber-muted mt-1">AWS CloudTrail, Okta System Log, Microsoft Entra ID sign-ins.</p>
           </Link>

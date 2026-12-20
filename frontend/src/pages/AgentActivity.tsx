@@ -53,7 +53,7 @@ const DecisionModal: React.FC<{
   const approve = decision === 'approve';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onCancel} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onCancel} />
       <div className="relative bg-cyber-card border border-cyber-border rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 animate-fade-in">
         <h3 className="text-lg font-semibold text-cyber-text mb-1">
           {approve ? 'Approve' : 'Reject'} {ACTION_META[action.action].label.toLowerCase()}?
@@ -81,8 +81,8 @@ const ActionCard: React.FC<{ a: AgentAction; onDecide?: (d: 'approve' | 'reject'
     <div className="flex items-center gap-2 flex-wrap">
       <span className="text-cyber-accent">{ACTION_META[a.action]?.icon}</span>
       <span className="text-sm font-semibold text-cyber-text">{ACTION_META[a.action]?.label ?? a.action}</span>
-      <span className="font-mono text-sm text-cyber-text bg-cyber-bg/60 px-2 py-0.5 rounded">{a.target}</span>
-      <span className={`text-[10px] px-1.5 py-0.5 rounded border ${STATUS_STYLE[a.status] ?? ''}`}>{a.status.replace('_', ' ')}</span>
+      <span className="font-mono text-sm text-cyber-text bg-cyber-bg/60 px-2 py-0.5 rounded-sm">{a.target}</span>
+      <span className={`text-[10px] px-1.5 py-0.5 rounded-sm border ${STATUS_STYLE[a.status] ?? ''}`}>{a.status.replace('_', ' ')}</span>
       <span className="ml-auto text-xs text-cyber-muted flex items-center gap-1">
         <Clock className="w-3 h-3" />{ago(a.created_at)}
         {a.status === 'pending_approval' && <> · <Countdown until={a.expires_at} /></>}
@@ -100,7 +100,7 @@ const ActionCard: React.FC<{ a: AgentAction; onDecide?: (d: 'approve' | 'reject'
     </div>
     {a.decision_note && <p className="text-xs text-cyber-muted italic">“{a.decision_note}”</p>}
     {a.result && a.status !== 'pending_approval' && (
-      <pre className="text-[11px] font-mono bg-cyber-bg/60 rounded p-2 overflow-x-auto text-cyber-muted">{JSON.stringify(a.result)}</pre>
+      <pre className="text-[11px] font-mono bg-cyber-bg/60 rounded-sm p-2 overflow-x-auto text-cyber-muted">{JSON.stringify(a.result)}</pre>
     )}
     {onDecide && a.status === 'pending_approval' && (
       <div className="flex justify-end gap-2">

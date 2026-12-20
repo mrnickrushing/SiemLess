@@ -89,7 +89,7 @@ const CreateCaseModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
       <div className="cyber-card w-full max-w-lg mx-4 p-6">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-semibold text-cyber-text">New Case</h2>
@@ -300,7 +300,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-cyber-border flex-shrink-0">
+      <div className="px-5 py-4 border-b border-cyber-border shrink-0">
         <div className="flex items-start gap-3">
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-semibold text-cyber-text truncate">{c.title}</h2>
@@ -309,7 +309,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
                 {c.severity}
               </span>
               <select
-                className="text-xs rounded-full border px-2 py-0.5 font-medium bg-transparent cursor-pointer focus:outline-none"
+                className="text-xs rounded-full border px-2 py-0.5 font-medium bg-transparent cursor-pointer focus:outline-hidden"
                 value={c.status}
                 onChange={(e) => {
                   const next = e.target.value as CaseStatus;
@@ -373,7 +373,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-cyber-border flex-shrink-0">
+      <div className="flex border-b border-cyber-border shrink-0">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -399,12 +399,12 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
             )}
             {timeline?.map((item) => (
               <div key={item.id} className="flex gap-3 items-start">
-                <div className="w-2 h-2 rounded-full bg-cyber-accent mt-1.5 flex-shrink-0" />
+                <div className="w-2 h-2 rounded-full bg-cyber-accent mt-1.5 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-cyber-muted">{formatDate(item.ts)}</p>
                   <p className="text-sm text-cyber-text mt-0.5">{item.summary}</p>
                 </div>
-                <span className="text-xs text-cyber-muted/60 bg-cyber-border/20 px-1.5 py-0.5 rounded flex-shrink-0">
+                <span className="text-xs text-cyber-muted/60 bg-cyber-border/20 px-1.5 py-0.5 rounded-sm shrink-0">
                   {item.kind}
                 </span>
               </div>
@@ -595,7 +595,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
             )}
             {artifacts?.map((a) => (
               <div key={a.id} className="cyber-card p-3 flex items-start gap-3">
-                <span className="text-xs px-1.5 py-0.5 rounded bg-cyber-border/40 text-cyber-muted font-mono flex-shrink-0">
+                <span className="text-xs px-1.5 py-0.5 rounded-sm bg-cyber-border/40 text-cyber-muted font-mono shrink-0">
                   {a.artifact_type}
                 </span>
                 <div className="flex-1 min-w-0">
@@ -604,7 +604,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
                     <p className="text-xs text-cyber-muted mt-0.5">{a.description}</p>
                   )}
                 </div>
-                <span className="text-xs text-cyber-muted/60 flex-shrink-0">{formatDate(a.created_at)}</span>
+                <span className="text-xs text-cyber-muted/60 shrink-0">{formatDate(a.created_at)}</span>
               </div>
             ))}
           </div>
@@ -617,7 +617,7 @@ const CaseDetail: React.FC<{ caseId: string }> = ({ caseId }) => {
             )}
             {linkedAlerts?.map((alert) => (
               <div key={alert.id} className="cyber-card p-3 flex items-center gap-3">
-                <AlertTriangle className={`w-4 h-4 flex-shrink-0 ${
+                <AlertTriangle className={`w-4 h-4 shrink-0 ${
                   alert.severity === 'critical' ? 'text-red-400' :
                   alert.severity === 'high' ? 'text-orange-400' : 'text-yellow-400'
                 }`} />
@@ -675,7 +675,7 @@ const Cases: React.FC = () => {
   return (
     <div className="flex h-[calc(100vh-4rem)] overflow-hidden">
       {/* Left Panel */}
-      <div className="w-80 flex-shrink-0 border-r border-cyber-border flex flex-col">
+      <div className="w-80 shrink-0 border-r border-cyber-border flex flex-col">
         {/* Header */}
         <div className="px-4 py-3 border-b border-cyber-border flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -745,13 +745,13 @@ const Cases: React.FC = () => {
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium text-cyber-text line-clamp-2 flex-1">{c.title}</p>
-                <ChevronRight className="w-4 h-4 text-cyber-muted flex-shrink-0 mt-0.5" />
+                <ChevronRight className="w-4 h-4 text-cyber-muted shrink-0 mt-0.5" />
               </div>
               <div className="flex items-center gap-2 mt-1.5">
-                <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${SEVERITY_COLORS[c.severity]}`}>
+                <span className={`text-xs px-1.5 py-0.5 rounded-sm border font-medium ${SEVERITY_COLORS[c.severity]}`}>
                   {c.severity}
                 </span>
-                <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${STATUS_COLORS[c.status]}`}>
+                <span className={`text-xs px-1.5 py-0.5 rounded-sm border font-medium ${STATUS_COLORS[c.status]}`}>
                   {c.status}
                 </span>
               </div>

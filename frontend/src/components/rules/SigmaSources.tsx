@@ -57,18 +57,18 @@ const RunReport: React.FC<{ run: SigmaSyncRun }> = ({ run }) => {
         {s.files ?? 0} rule files read, {s.filtered ?? 0} outside the filters, {s.unchanged ?? 0} unchanged
       </p>
       <div className="flex flex-wrap gap-2 text-xs">
-        <button onClick={() => setFilter('all')} className={`px-2 py-1 rounded border border-cyber-border ${filter === 'all' ? 'bg-cyber-border/60' : ''}`}>
+        <button onClick={() => setFilter('all')} className={`px-2 py-1 rounded-sm border border-cyber-border ${filter === 'all' ? 'bg-cyber-border/60' : ''}`}>
           All changes ({changes.length})
         </button>
         {ORDER.filter((k) => s[k]).map((k) => (
           <button key={k} onClick={() => setFilter(k)}
-            className={`px-2 py-1 rounded border border-cyber-border ${CHANGE_LABEL[k].cls} ${filter === k ? 'bg-cyber-border/60' : ''}`}>
+            className={`px-2 py-1 rounded-sm border border-cyber-border ${CHANGE_LABEL[k].cls} ${filter === k ? 'bg-cyber-border/60' : ''}`}>
             {CHANGE_LABEL[k].label} {s[k]}
           </button>
         ))}
       </div>
       {shown.length > 0 && (
-        <div className="max-h-80 overflow-y-auto border border-cyber-border rounded">
+        <div className="max-h-80 overflow-y-auto border border-cyber-border rounded-sm">
           <table className="w-full text-xs">
             <thead className="text-cyber-muted sticky top-0 bg-cyber-card">
               <tr><th className="text-left px-2 py-1">Change</th><th className="text-left px-2 py-1">Rule</th><th className="text-left px-2 py-1">Why</th></tr>
@@ -184,7 +184,7 @@ export const SigmaSourcesModal: React.FC<{ onClose: () => void }> = ({ onClose }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
       <div className="relative bg-cyber-card border border-cyber-border rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col mx-4">
         <div className="flex items-center justify-between px-6 py-4 border-b border-cyber-border">
           <div>
@@ -192,7 +192,7 @@ export const SigmaSourcesModal: React.FC<{ onClose: () => void }> = ({ onClose }
             <p className="text-xs text-cyber-muted">Keep SigmaHQ (or your own Sigma repository) in sync. Updates keep your enable/disable choices,
               suppressions and local edits; rules removed upstream are disabled, never deleted.</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded text-cyber-muted hover:text-cyber-text" aria-label="Close"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className="p-1.5 rounded-sm text-cyber-muted hover:text-cyber-text" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {isLoading && <LoadingSpinner />}
@@ -203,7 +203,7 @@ export const SigmaSourcesModal: React.FC<{ onClose: () => void }> = ({ onClose }
                   <div className="flex items-center gap-2">
                     <GitBranch className="w-4 h-4 text-sky-400" />
                     <span className="font-medium text-cyber-text">{s.name}</span>
-                    {!s.enabled && <span className="text-[10px] text-cyber-muted border border-cyber-border rounded px-1">paused</span>}
+                    {!s.enabled && <span className="text-[10px] text-cyber-muted border border-cyber-border rounded-sm px-1">paused</span>}
                   </div>
                   <div className="text-xs text-cyber-muted font-mono">{s.url} @ {s.ref}</div>
                   <div className="text-xs text-cyber-muted">

@@ -17,7 +17,7 @@ const VERDICT_STYLE: Record<TriageVerdict, string> = {
 };
 
 export const VerdictBadge: React.FC<{ verdict: TriageVerdict }> = ({ verdict }) => (
-  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${VERDICT_STYLE[verdict]}`}>
+  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm border ${VERDICT_STYLE[verdict]}`}>
     {verdict.replace('_', ' ')}
   </span>
 );
@@ -36,8 +36,8 @@ export const EvidenceList: React.FC<{ evidence: AgentEvidence[] }> = ({ evidence
       const href = evidenceLink(e);
       return (
         <li key={`${e.ref}-${i}`} className="flex items-start gap-2 text-xs">
-          <FileSearch className="w-3 h-3 text-cyber-muted mt-0.5 flex-shrink-0" />
-          <span className="text-[10px] uppercase font-mono text-cyber-muted w-16 flex-shrink-0">{e.type}</span>
+          <FileSearch className="w-3 h-3 text-cyber-muted mt-0.5 shrink-0" />
+          <span className="text-[10px] uppercase font-mono text-cyber-muted w-16 shrink-0">{e.type}</span>
           {href
             ? <Link to={href} className="font-mono text-cyber-accent hover:underline break-all">{e.ref}</Link>
             : <span className="font-mono text-cyber-text break-all">{e.ref}</span>}

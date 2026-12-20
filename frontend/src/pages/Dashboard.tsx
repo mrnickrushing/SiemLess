@@ -173,7 +173,7 @@ const DashboardContent: React.FC<{ data: DashboardStats; lastUpdated: Date | nul
                   <Pie data={pieData} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2} dataKey="value">
                     {pieData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
                   </Pie>
-                  <Tooltip formatter={(value: number, name: string) => [value, name]} contentStyle={{ background: '#1a1f2e', border: '1px solid #2a3148', borderRadius: '6px', color: '#e2e8f0', fontSize: 12 }} />
+                  <Tooltip contentStyle={{ background: '#1a1f2e', border: '1px solid #2a3148', borderRadius: '6px', color: '#e2e8f0', fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="space-y-2 mt-2">
@@ -229,7 +229,7 @@ const DashboardContent: React.FC<{ data: DashboardStats; lastUpdated: Date | nul
                         {(() => { try { return format(parseISO(alert.created_at), 'MMM dd HH:mm:ss'); } catch { return alert.created_at; } })()}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <SeverityBadge severity={alert.severity} size="sm" />
                       <StatusBadge status={alert.status} size="sm" />
                     </div>

@@ -96,7 +96,7 @@ const Cves: React.FC<{ device: string; cve: Health['cve']; readOnly: boolean; on
             <span className="font-mono text-cyber-text">{c.id}</span><span className={COLORS[c.severity]}>{c.score != null ? c.score.toFixed(1) : ''} {c.severity}</span>
             <span className="ml-auto text-cyber-muted">{c.ignored ? 'set aside' : c.exploited ? 'used by attackers' : ''}</span></button>
           {(!c.versioned || c.conditional) && <p className="text-[11px] text-cyber-muted">{!c.versioned ? 'Listed for every version, so it may not apply.' : 'Only together with certain hardware or software.'}</p>}
-          {open === c.id && <div className="mt-1 space-y-1"><p className="text-cyber-muted break-words">{c.description}</p>
+          {open === c.id && <div className="mt-1 space-y-1"><p className="text-cyber-muted wrap-break-word">{c.description}</p>
             <a className="text-cyber-accent hover:underline" href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`} target="_blank" rel="noopener noreferrer">Details and fixes</a>
             {!readOnly && <button type="button" className="ml-4 text-cyber-muted hover:text-cyber-text" disabled={ignore.isPending} onClick={() => ignore.mutate(c)}>{c.ignored ? 'Bring back' : 'Set aside, it does not apply'}</button>}</div>}
         </li>))}</ul>}
@@ -124,7 +124,7 @@ export const HealthSection: React.FC<{ device: string; h: Health; readOnly: bool
       {h.stale && <p className="text-xs text-yellow-400">Last reading {when(h.answered_at)}{h.error ? `: ${h.error}` : ''}. What follows may be out of date.</p>}
       <div className="space-y-3"><Load title="Processor" value={h.cpu} rows={h.history} k="cpu" />
         <Load title="Memory" value={h.mem} rows={h.history} k="mem" extra={h.mem_total ? `${bytes(h.mem_used ?? 0)} of ${bytes(h.mem_total)}` : undefined} /></div>
-      <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{([['Running for', h.uptime_s != null ? span(h.uptime_s) : null], ['Model', h.model], ['Firmware', h.firmware], ['Serial number', h.serial], ['Describes itself as', h.descr]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text break-words min-w-0">{v}</dd></React.Fragment>)}</dl>
+      <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{([['Running for', h.uptime_s != null ? span(h.uptime_s) : null], ['Model', h.model], ['Firmware', h.firmware], ['Serial number', h.serial], ['Describes itself as', h.descr]] as const).filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-cyber-muted">{k}</dt><dd className="text-cyber-text wrap-break-word min-w-0">{v}</dd></React.Fragment>)}</dl>
       {h.ports.length > 0 && <Ports device={device} ports={h.ports} readOnly={readOnly} onDone={done} />}
       <Cves device={device} cve={h.cve} readOnly={readOnly} onDone={done} />
     </div>

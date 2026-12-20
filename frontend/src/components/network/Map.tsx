@@ -47,7 +47,7 @@ export const NetworkMapView: React.FC<{ probe: string; onOpen: (device: string) 
           {(Object.keys(HOW) as MapLink['how'][]).map((h) => <li key={h} className="flex items-center gap-2"><svg width="28" height="4" aria-hidden="true"><line x1="0" y1="2" x2="28" y2="2" stroke="#8892a4" strokeWidth="2" strokeDasharray={DASH[h]} /></svg>{HOW[h]}</li>)}
           <li className="flex items-center gap-2"><svg width="28" height="4" aria-hidden="true"><line x1="0" y1="2" x2="28" y2="2" stroke="#f87171" strokeWidth="2" /></svg>Connection is down</li>
         </ul>
-        <div className="overflow-auto max-h-[70vh] border border-cyber-border/50 rounded">
+        <div className="overflow-auto max-h-[70vh] border border-cyber-border/50 rounded-sm">
           <svg width={width} height={height + 8} role="group" aria-label="Network map" className="block">
             {[...at.values()].map(({ x, y, n }) => {
               const p = n.parent ? at.get(n.parent) : null, l = n.link;
@@ -69,15 +69,15 @@ export const NetworkMapView: React.FC<{ probe: string; onOpen: (device: string) 
               </g>))}
           </svg>
         </div>
-        <p className="text-xs text-cyber-muted min-h-[2rem]" aria-live="polite">{hover ? <><span className="text-cyber-text">{describe(hover)}.</span> {hover.link ? `${linkText(hover.link)}.` : ''}</> : m.mapped_at ? `Connections as of ${when(m.mapped_at)}. They are read every half hour.` : ''}</p>
+        <p className="text-xs text-cyber-muted min-h-8" aria-live="polite">{hover ? <><span className="text-cyber-text">{describe(hover)}.</span> {hover.link ? `${linkText(hover.link)}.` : ''}</> : m.mapped_at ? `Connections as of ${when(m.mapped_at)}. They are read every half hour.` : ''}</p>
         {m.loops.length > 0 && <div className="text-xs text-cyber-muted"><h3 className="text-cyber-text">More connections</h3><ul>{m.loops.map((l) => <li key={l.from + l.to}>{name(l.from)} to {name(l.to)}: {linkText(l)}</li>)}</ul></div>}
       </>}
       {m.managed === 0 && <div className="text-sm text-cyber-muted space-y-2 max-w-2xl"><p className="text-cyber-text">Nothing says yet how these devices are connected.</p>
         <p>Switches and routers know. Switch SNMP on in them and add them to the agent&apos;s config file on its own machine, then restart the agent (version 1.3.0 or later):</p>
-        <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded p-2 overflow-x-auto">{'"snmp": [\n  {"devices": ["192.168.1.2"], "user": "siemless", "auth": "sha256",\n   "auth_password": "…", "priv_password": "…"}\n]'}</pre>
+        <pre className="text-xs font-mono bg-cyber-bg border border-cyber-border rounded-sm p-2 overflow-x-auto">{'"snmp": [\n  {"devices": ["192.168.1.2"], "user": "siemless", "auth": "sha256",\n   "auth_password": "…", "priv_password": "…"}\n]'}</pre>
         <p>The agent only reads. The passwords stay in that file: this server never sees them, and nobody here can add a device.</p></div>}
       {m.unplaced.length > 0 && <div><h3 className="text-xs text-cyber-text">{m.managed ? `On the network, place unknown (${m.unplaced.length + m.hidden})` : `On ${m.networks.join(', ')} (${m.unplaced.length + m.hidden})`}</h3>
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{loose.map((n) => <li key={n.id}><button type="button" onClick={() => n.device_id && onOpen(n.device_id)} className={`w-full text-left border rounded px-2.5 py-1.5 text-xs flex gap-2 items-baseline ${open === n.device_id ? 'border-cyber-accent' : 'border-cyber-border'}`} aria-label={describe(n)}><span className="w-2 h-2 rounded-full shrink-0" style={{ background: COLOR[n.state] }} aria-hidden="true" /><span className="text-cyber-text truncate">{n.label}</span>{n.ip !== n.label && <span className="text-cyber-muted ml-auto font-mono">{n.ip}</span>}</button></li>)}</ul>
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{loose.map((n) => <li key={n.id}><button type="button" onClick={() => n.device_id && onOpen(n.device_id)} className={`w-full text-left border rounded-sm px-2.5 py-1.5 text-xs flex gap-2 items-baseline ${open === n.device_id ? 'border-cyber-accent' : 'border-cyber-border'}`} aria-label={describe(n)}><span className="w-2 h-2 rounded-full shrink-0" style={{ background: COLOR[n.state] }} aria-hidden="true" /><span className="text-cyber-text truncate">{n.label}</span>{n.ip !== n.label && <span className="text-cyber-muted ml-auto font-mono">{n.ip}</span>}</button></li>)}</ul>
         {m.unplaced.length > 12 && <button type="button" className="text-xs text-cyber-accent hover:underline mt-2" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${m.unplaced.length}`}</button>}
         {all && m.hidden > 0 && <p className="text-xs text-cyber-muted">{m.hidden} more are in the list.</p>}</div>}
     </div>

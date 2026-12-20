@@ -81,7 +81,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <div className="px-5 py-4 border-b border-cyber-border flex-shrink-0">
+      <div className="px-5 py-4 border-b border-cyber-border shrink-0">
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-semibold font-mono text-cyber-text truncate">
@@ -93,7 +93,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
               }`}>
                 {asset.criticality}
               </span>
-              <span className="text-xs text-cyber-muted bg-cyber-border/30 px-1.5 py-0.5 rounded">
+              <span className="text-xs text-cyber-muted bg-cyber-border/30 px-1.5 py-0.5 rounded-sm">
                 {asset.asset_type}
               </span>
               {asset.os_type && (
@@ -104,7 +104,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
           <button
             onClick={() => scanMutation.mutate()}
             disabled={scanMutation.isPending}
-            className="cyber-btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1.5 flex-shrink-0"
+            className="cyber-btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1.5 shrink-0"
           >
             {scanMutation.isPending ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -116,7 +116,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
         </div>
         <div className="flex flex-wrap gap-1 mt-2">
           {(asset.ip_addresses ?? []).map((ip) => (
-            <span key={ip} className="text-xs font-mono text-cyber-muted bg-cyber-border/20 px-1.5 py-0.5 rounded">
+            <span key={ip} className="text-xs font-mono text-cyber-muted bg-cyber-border/20 px-1.5 py-0.5 rounded-sm">
               {ip}
             </span>
           ))}
@@ -135,7 +135,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
         </p>
       </div>
 
-      <div className="flex border-b border-cyber-border flex-shrink-0">
+      <div className="flex border-b border-cyber-border shrink-0">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -179,7 +179,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
             )}
             {software?.map((sw) => (
               <div key={sw.id} className="cyber-card p-3 flex items-center gap-3">
-                <Package className="w-4 h-4 text-cyber-muted flex-shrink-0" />
+                <Package className="w-4 h-4 text-cyber-muted shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-cyber-text">{sw.name}</p>
                   {sw.version && (
@@ -189,7 +189,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
                     <p className="text-xs font-mono text-cyber-muted/60 truncate">{sw.cpe}</p>
                   )}
                 </div>
-                <p className="text-xs text-cyber-muted flex-shrink-0">
+                <p className="text-xs text-cyber-muted shrink-0">
                   {formatDate(sw.last_scanned)}
                 </p>
               </div>
@@ -211,7 +211,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
             {vulns?.map((v) => (
               <div key={v.id} className="cyber-card p-3">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className={`w-4 h-4 flex-shrink-0 mt-0.5 ${
+                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${
                     v.severity === 'critical' ? 'text-red-400' :
                     v.severity === 'high' ? 'text-orange-400' :
                     v.severity === 'medium' ? 'text-yellow-400' : 'text-blue-400'
@@ -247,7 +247,7 @@ const AssetDetail: React.FC<{ asset: Asset }> = ({ asset }) => {
             )}
             {events?.items.map((e) => (
               <div key={e.id} className="cyber-card p-3 flex items-center gap-3">
-                <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   e.severity === 'critical' ? 'bg-red-400' :
                   e.severity === 'high' ? 'bg-orange-400' :
                   e.severity === 'medium' ? 'bg-yellow-400' : 'bg-blue-400'
@@ -286,7 +286,7 @@ const Assets: React.FC = () => {
 
   return (
     <div className="flex h-[calc(100vh-4rem)] overflow-hidden">
-      <div className="w-96 flex-shrink-0 border-r border-cyber-border flex flex-col">
+      <div className="w-96 shrink-0 border-r border-cyber-border flex flex-col">
         <div className="px-4 py-3 border-b border-cyber-border">
           <div className="flex items-center gap-2 mb-3">
             <Monitor className="w-4 h-4 text-cyber-accent" />
@@ -363,7 +363,7 @@ const Assets: React.FC = () => {
                 <p className="text-sm font-medium font-mono text-cyber-text truncate flex-1">
                   {asset.hostname}
                 </p>
-                <ChevronRight className="w-4 h-4 text-cyber-muted flex-shrink-0 mt-0.5" />
+                <ChevronRight className="w-4 h-4 text-cyber-muted shrink-0 mt-0.5" />
               </div>
               <div className="flex items-center gap-2 mt-1.5">
                 <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${
