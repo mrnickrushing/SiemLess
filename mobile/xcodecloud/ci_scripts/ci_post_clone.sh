@@ -8,9 +8,10 @@ LOCK="$CI_PRIMARY_REPOSITORY_PATH/mobile"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 CI=1 EXPO_NO_TELEMETRY=1
 # Node from nodejs.org, checksum-verified: Homebrew's node@22 bottle on Apple's builders is linked against a
 # simdjson it doesn't install and aborts on start.
-NODE_BASE=https://nodejs.org/dist/latest-v22.x
-NODE_TGZ=$(curl -fsSL --retry 3 "$NODE_BASE/SHASUMS256.txt" | awk '/darwin-arm64\.tar\.gz$/{print $2}')
-(cd "$TMPDIR" && curl -fsSL --retry 3 -O "$NODE_BASE/$NODE_TGZ" && curl -fsSL --retry 3 "$NODE_BASE/SHASUMS256.txt" | grep " $NODE_TGZ\$" | shasum -a 256 -c - && tar xzf "$NODE_TGZ" -C "$HOME")
+NODE_SUMS=$(curl -fsSL --retry 3 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
+NODE_TGZ=$(printf '%s\n' "$NODE_SUMS" | awk '/darwin-arm64\.tar\.gz$/{print $2}')
+NODE_VER=${NODE_TGZ#node-}; NODE_VER=${NODE_VER%%-darwin*}
+(cd "$TMPDIR" && curl -fsSL --retry 3 -O "https://nodejs.org/dist/$NODE_VER/$NODE_TGZ" && printf '%s\n' "$NODE_SUMS" | grep " $NODE_TGZ\$" | shasum -a 256 -c - && tar xzf "$NODE_TGZ" -C "$HOME")
 export PATH="$HOME/${NODE_TGZ%.tar.gz}/bin:$PATH"
 command -v pod >/dev/null || brew install cocoapods
 node --version; pod --version
@@ -21,7 +22,8 @@ cd "$LOCK" && npm ci
 cd "$APP"
 # The same public settings the store builds use (eas.json, production profile). Secrets kept only in EAS are NOT here.
 if [ -f eas.json ]; then
-  eval "$(node -e 'const e=((require("./eas.json").build||{}).production||{}).env||{};for(const k in e)console.log("export "+k+"=\x27"+String(e[k]).replace(/\x27/g,"\x27\\\x27\x27")+"\x27")')"
+  EAS_ENV=$(node -e 'const e=((require("./eas.json").build||{}).production||{}).env||{};for(const k in e)console.log("export "+k+"=\x27"+String(e[k]).replace(/\x27/g,"\x27\\\x27\x27")+"\x27")')
+  eval "$EAS_ENV"
 fi
 npx expo prebuild --platform ios --no-install
 cd ios
