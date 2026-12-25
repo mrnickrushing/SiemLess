@@ -16,10 +16,12 @@ command -v pod >/dev/null || brew install cocoapods
 node --version; pod --version
 
 cd "$LOCK" && npm ci
+# the same hook EAS runs after installing (ZenFinance builds its shared package here)
+(cd "$APP" && npm run eas-build-post-install --if-present)
 cd "$APP"
 # The same public settings the store builds use (eas.json, production profile). Secrets kept only in EAS are NOT here.
 if [ -f eas.json ]; then
-  eval "$(node -e 'const e=((require("./eas.json").build||{}).production||{}).env||{};for(const k in e)console.log("export "+k+"="+JSON.stringify(String(e[k])))')"
+  eval "$(node -e 'const e=((require("./eas.json").build||{}).production||{}).env||{};for(const k in e)console.log("export "+k+"=\x27"+String(e[k]).replace(/\x27/g,"\x27\\\x27\x27")+"\x27")')"
 fi
 npx expo prebuild --platform ios --no-install
 cd ios
