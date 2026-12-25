@@ -6,8 +6,13 @@ set -eu
 APP="$CI_PRIMARY_REPOSITORY_PATH/mobile"
 LOCK="$CI_PRIMARY_REPOSITORY_PATH/mobile"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 CI=1 EXPO_NO_TELEMETRY=1
-brew install node@22 cocoapods
-brew link --overwrite --force node@22
+# Node from nodejs.org, checksum-verified: Homebrew's node@22 bottle on Apple's builders is linked against a
+# simdjson it doesn't install and aborts on start.
+NODE_BASE=https://nodejs.org/dist/latest-v22.x
+NODE_TGZ=$(curl -fsSL --retry 3 "$NODE_BASE/SHASUMS256.txt" | awk '/darwin-arm64\.tar\.gz$/{print $2}')
+(cd "$TMPDIR" && curl -fsSL --retry 3 -O "$NODE_BASE/$NODE_TGZ" && curl -fsSL --retry 3 "$NODE_BASE/SHASUMS256.txt" | grep " $NODE_TGZ\$" | shasum -a 256 -c - && tar xzf "$NODE_TGZ" -C "$HOME")
+export PATH="$HOME/${NODE_TGZ%.tar.gz}/bin:$PATH"
+command -v pod >/dev/null || brew install cocoapods
 node --version; pod --version
 
 cd "$LOCK" && npm ci
