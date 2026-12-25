@@ -26,8 +26,16 @@ fi
 npx expo prebuild --platform ios --no-install
 cd ios
 echo "export NODE_BINARY=$(command -v node)" > .xcode.env.local
+# Bundling the app's code happens later inside xcodebuild, a separate process that does not see this script's
+# variables. React Native's build phases read .xcode.env.local, so the settings go there too.
+node -e 'let e={};try{e=((require("../eas.json").build||{}).production||{}).env||{}}catch(_){};const ks=new Set([...Object.keys(e),...Object.keys(process.env).filter(k=>/^(EXPO_PUBLIC_|SENTRY_)/.test(k)&&k!=="SENTRY_AUTH_TOKEN")]);for(const k of ks)if(process.env[k]!==undefined)console.log("export "+k+"=\x27"+process.env[k].replace(/\x27/g,"\x27\\\x27\x27")+"\x27")' >> .xcode.env.local
 pod install
 grep -q "DEVELOPMENT_TEAM" SiemLess.xcodeproj/project.pbxproj || sed -i '' 's/\(PRODUCT_BUNDLE_IDENTIFIER = [^;]*;\)/\1 DEVELOPMENT_TEAM = PH4AKDQ4Q7;/' SiemLess.xcodeproj/project.pbxproj
+# Xcode Cloud's build number on every target, so the app, its extensions and any watch app always match.
+if [ -n "${CI_BUILD_NUMBER:-}" ]; then
+  sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $CI_BUILD_NUMBER;/" *.xcodeproj/project.pbxproj
+  find . -name Info.plist -not -path "./Pods/*" -not -path "./build/*" -exec /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $CI_BUILD_NUMBER" {} \; 2>/dev/null || true
+fi
 
 # Point the workspace Xcode Cloud opens at the generated project and its pods.
 rm -rf "$APP/xcodecloud/SiemLess.xcodeproj"
